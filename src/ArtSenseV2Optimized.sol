@@ -1,6 +1,46 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
+/**
+ * @title ArtSenseV2
+ * @author Yavuz Selim Tunçer from Dashone Tech
+ * @notice
+ * ArtSenseV2; iki kademeli fiyatlandırma (preSale / openSale) ile NFT satışını yöneten, belirli bir tarihe kadar iade (refund)
+ * imkanı sunan ve iade edilen NFT’leri sözleşme envanterinde tutup daha sonra yeniden satabilen bir ERC721A sözleşmesidir.
+ *
+ * @notice Genel işleyiş
+ * - Satış aktif edildiğinde kullanıcılar NFT satın alabilir.
+ * - Satış süresince (dueDate’e kadar) satın alınan NFT’ler iade edilebilir.
+ * - İade edilen NFT’ler yakılmaz; sözleşmenin elinde “envanter” olarak tutulur.
+ * - Daha sonraki alımlar sırasında, sistem önce bu envanterdeki iade NFT’leri satar; envanter yetmezse yeni NFT mint eder.
+ *
+ * @notice Fiyatlandırma (2 kademe)
+ * - Satış iki kademeden oluşur:
+ *   1) preSale: belirli bir adede kadar daha düşük (veya farklı) fiyat
+ *   2) openSale: kalan arz için ikinci fiyat
+ * - Hangi kademe fiyatının geçerli olduğu, public satışta mint edilen toplam adet ilerledikçe otomatik belirlenir.
+ * - Envanterdeki iade NFT’ler de satıldıkları anda geçerli olan kademe fiyatından satılır.
+ *
+ * @notice Refund (iade) mantığı
+ * - dueDate’e kadar kullanıcı, sahip olduğu tokenı sözleşmeye iade ederek ücretinin (kesinti sonrası) bir kısmını geri alabilir.
+ * - İade bedeli, tokenın en son satış fiyatı üzerinden hesaplanır ve `refundFeeBps` oranında kesinti uygulanır.
+ * - İade edilen token, tekrar iade edilebilir sayılmaz ve sözleşme envanterine eklenir.
+ *
+ * @notice Web3 ve Web2 satış/ödeme ayrımı
+ * - ONCHAIN (Web3): Ödeme sözleşmeye `paymentToken` ile yapılır.
+ * - OFFCHAIN (Web2): Ödeme zincir dışında alınır; buna rağmen tokenın satış fiyatı sözleşmede kayıt altına alınır.
+ * - Olaylar (event) üzerinden her işlemin ONCHAIN/OFFCHAIN olarak hangi kanaldan ilerlediği izlenebilir.
+ *
+ * @notice Proceeds (nihai ödeme) akışı
+ * - dueDate sonrasında owner, token başına sabit bir nihai ödeme tutarı belirleyebilir.
+ * - Bu ödeme ister sözleşme üzerinden on-chain yapılır, ister off-chain ödendi olarak işaretlenir.
+ * - Proceeds işlenen tokenlar için metadata URI’ı “final” URI’a yönlendirilir.
+ *
+ * @notice Önemli notlar
+ * - Owner mint (rezerv) ile basılan tokenlar satış/refund kapsamına otomatik olarak girmez (satış fiyatı kaydı oluşmadığı için iade edilemez).
+ * - Sözleşme durdurulabilir (pause) ve satış/refund gibi kullanıcı işlemleri geçici olarak kapatılabilir.
+ */
+
 import {ERC721A} from "erc721a/contracts/ERC721A.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
