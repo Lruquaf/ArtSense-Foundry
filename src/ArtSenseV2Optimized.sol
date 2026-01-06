@@ -69,12 +69,13 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     using SafeERC20 for IERC20;
 
     // --- EVENTS ---
+    // NOTE: isOnchainPayment true ise işlem onchain kanalından yapılmıştır. false ise offchain kanalından yapılmıştır.
     event OwnerMinted(address indexed to, uint256 quantity);
-    event Purchased(address indexed buyer, uint256 amount, uint256 totalPaid, Channel paymentChannel);
+    event Purchased(address indexed buyer, uint256 amount, uint256 totalPaid, bool isOnchainPayment);
     event BoughtRefunded(address indexed buyer, uint256 amount, uint256 pricePerToken);
     event Minted(address indexed buyer, uint256 quantity, uint256 totalPaid);
-    event Refunded(address indexed owner, uint256 tokenId, uint256 paidAmount, Channel paymentChannel);
-    event ProceedsPaid(address indexed user, uint256 indexed tokenId, uint256 amount, Channel paymentChannel);
+    event Refunded(address indexed owner, uint256 tokenId, uint256 paidAmount, bool isOnchainPayment);
+    event ProceedsPaid(address indexed user, uint256 indexed tokenId, uint256 amount, bool isOnchainPayment);
     event Withdraw(address indexed to, uint256 amount);
     event Deposit(address indexed from, uint256 amount);
     event ContractURIUpdated(string newURI);
@@ -152,12 +153,6 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     uint256[] public refundedTokens;
 
     bool private refundInProgress;
-
-    enum Channel {
-        NONE,
-        ONCHAIN,
-        OFFCHAIN
-    }
 
     // --- Metadata URI'ları ---
     // Kontrat seviyesi metadata URI'ı (OpenSea vb. için)
@@ -332,9 +327,7 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
             emit Minted(to, fromMint, mintCost);
         }
 
-        Channel channel = charge ? Channel.ONCHAIN : Channel.OFFCHAIN;
-
-        emit Purchased(to, quantity, totalCost, channel);
+        emit Purchased(to, quantity, totalCost, charge);
 
         return totalCost;
     }
@@ -435,9 +428,7 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         tokenInfo[tokenId].salePrice = 0;
         refundedTokens.push(tokenId);
 
-        Channel channel = isOnchainRefund ? Channel.ONCHAIN : Channel.OFFCHAIN;
-
-        emit Refunded(user, tokenId, refundAmount, channel);
+        emit Refunded(user, tokenId, refundAmount, isOnchainRefund);
     }
 
     /**
@@ -464,9 +455,7 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
             paymentToken.safeTransfer(user, amount);
         }
 
-        Channel channel = isOnchain ? Channel.ONCHAIN : Channel.OFFCHAIN;
-
-        emit ProceedsPaid(user, tokenId, amount, channel);
+        emit ProceedsPaid(user, tokenId, amount, isOnchain);
     }
 
     /**

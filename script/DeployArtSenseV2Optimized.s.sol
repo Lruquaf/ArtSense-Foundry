@@ -38,6 +38,7 @@ contract DeployArtSenseV2Optimized is Script {
         console2.log("Payment token:", config.paymentToken);
         console2.log("Refund dueDate:", dueDate);
         console2.log("Max supply:", config.maxSupply);
+        console2.log("Contract owner: ", nft.owner());
 
         vm.stopBroadcast();
 
