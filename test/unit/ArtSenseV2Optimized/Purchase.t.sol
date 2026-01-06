@@ -12,7 +12,7 @@ contract Purchase is Test {
     // Events (isim/parametreler farklıysa kontratına göre düzelt)
     // ------------------------------------------------------------
     event Minted(address indexed buyer, uint256 quantity, uint256 totalPaidUSDC, uint256 publicMintedAfter);
-    event Purchased(address indexed buyer, uint256 quantity, uint256 totalCost, uint8 paymentChannel);
+    event Purchased(address indexed buyer, uint256 quantity, uint256 totalCost, bool isOnchain);
     event BoughtRefunded(address indexed buyer, uint256 tokenId, uint256 salePrice, uint8 paymentChannel);
 
     // ------------------------------------------------------------
@@ -77,8 +77,7 @@ contract Purchase is Test {
         nftContract.setWalletLimitExcludedWallet(ALICE, true);
         vm.stopPrank();
 
-        // --- Admin: Web2 ile ön talep toplama (off-chain ödeme alındı varsayımı)
-        // (saleEnabled kapalı bile olsa çalışıyor varsayıyoruz; setup bunu gerektiriyor)
+        // --- Admin: Web2 ile ön talep toplama
         vm.prank(OWNER);
         nftContract.purchaseForWeb2User(BOB, 1);
         vm.prank(OWNER);
@@ -88,7 +87,6 @@ contract Purchase is Test {
         vm.prank(OWNER);
         nftContract.setSaleEnabled(true);
 
-        // dueDate deploy'da future olmalı (aksi halde purchase testleri anlamsızlaşır)
         assertTrue(nftContract.dueDate() > block.timestamp, "dueDate must be in the future");
     }
 
@@ -96,8 +94,6 @@ contract Purchase is Test {
     // Helpers
     // ============================================================
 
-    /// @dev mevcut publicMinted ve tier parametrelerine göre "mint edilerek" alınacak quantity için beklenen toplam fiyat.
-    /// Envanterden (refundedTokens) satış varsa bu helper onu bilmez; sadece "new mint" tranche fiyatlamasını simüle eder.
     function _expectedCostFromPublicMint(uint256 quantity) internal view returns (uint256) {
         uint256 minted = nftContract.publicMinted();
         uint256 preQ = nftContract.preSaleQuantity();
@@ -112,6 +108,30 @@ contract Purchase is Test {
         return (prePart * p1) + (openPart * p2);
     }
 
+    function _readSalePrice(uint256 tokenId) internal view returns (uint256) {
+        (uint256 salePrice,) = nftContract.tokenInfo(tokenId);
+        return salePrice;
+    }
+
+    function _lastTokenIdOwnedBy(address who) internal view returns (uint256) {
+        uint256 supply = nftContract.totalSupply();
+        bool found;
+        uint256 best;
+
+        for (uint256 tokenId = 0; tokenId < supply + 50; tokenId++) {
+            try nftContract.ownerOf(tokenId) returns (address o) {
+                if (o == who) {
+                    if (!found || tokenId > best) {
+                        best = tokenId;
+                        found = true;
+                    }
+                }
+            } catch {}
+        }
+        require(found, "no token found for owner");
+        return best;
+    }
+
     // ============================================================
     // purchase() - Revert koşulları
     // ============================================================
@@ -121,7 +141,7 @@ contract Purchase is Test {
         nftContract.pause();
 
         vm.prank(ALICE);
-        vm.expectRevert(); // Pausable revert (selector/mesaj OZ versiyonuna göre değişir)
+        vm.expectRevert();
         nftContract.purchase(1);
     }
 
@@ -135,7 +155,6 @@ contract Purchase is Test {
     }
 
     function test_purchase_reverts_whenDueDatePassed() external {
-        // sale açık kalsın; sadece zamanı geçir
         uint256 due = nftContract.dueDate();
         vm.warp(due + 1);
 
@@ -151,8 +170,6 @@ contract Purchase is Test {
     }
 
     function test_purchase_reverts_walletLimitExceeded_forNonExcluded() external {
-        // Setup'ta BOB web2 ile 1 token aldı, maxPerWallet=2.
-        // BOB 2 daha almak isterse 3'e çıkar ve limit aşımı bekleriz.
         assertEq(nftContract.balanceOf(BOB), 1);
 
         vm.prank(BOB);
@@ -161,14 +178,11 @@ contract Purchase is Test {
     }
 
     function test_purchase_allows_excludedWallet_toExceedMaxPerWallet() external {
-        // ALICE excluded => maxPerWallet sınırı uygulanmamalı
-        vm.startPrank(OWNER);
-        nftContract.purchaseForWeb2User(ALICE, 2); // ALICE balance=2
-        vm.stopPrank();
+        vm.prank(OWNER);
+        nftContract.purchaseForWeb2User(ALICE, 2);
 
         assertEq(nftContract.balanceOf(ALICE), 2);
 
-        // maxPerWallet=2 olmasına rağmen 1 daha purchase yapabilsin
         vm.prank(ALICE);
         nftContract.purchase(1);
 
@@ -180,9 +194,6 @@ contract Purchase is Test {
     // ============================================================
 
     function test_purchase_transfersUSDC_andIncrementsPublicMinted() external {
-        // Envanterden satış olmadığı varsayımıyla (refundedTokens yokken),
-        // purchase -> mint eder -> publicMinted artar + USDC transfer olur.
-
         uint256 q = 2;
         uint256 cost = _expectedCostFromPublicMint(q);
 
@@ -192,32 +203,28 @@ contract Purchase is Test {
         uint256 supplyBefore = nftContract.totalSupply();
 
         vm.prank(ALICE);
-        // Event isimleri/parametreleri farklıysa expectEmit bloklarını kapatabilirsin.
-        // vm.expectEmit(true, false, false, true);
-        // emit Purchased(ALICE, q, cost, /*ONCHAIN*/ 0);
+        vm.expectEmit(true, false, false, true);
+        emit Purchased(ALICE, q, cost, true);
         nftContract.purchase(q);
 
-        assertEq(usdc.balanceOf(ALICE), buyerBalBefore - cost, "buyer USDC should decrease by cost");
-        assertEq(usdc.balanceOf(address(nftContract)), contractBalBefore + cost, "contract USDC should increase");
+        assertEq(usdc.balanceOf(ALICE), buyerBalBefore - cost);
+        assertEq(usdc.balanceOf(address(nftContract)), contractBalBefore + cost);
 
-        assertEq(nftContract.publicMinted(), mintedBefore + q, "publicMinted should increase by minted qty");
-        assertEq(nftContract.totalSupply(), supplyBefore + q, "totalSupply should increase by q");
-        assertEq(nftContract.balanceOf(ALICE), q, "buyer should receive q tokens");
+        assertEq(nftContract.publicMinted(), mintedBefore + q);
+        assertEq(nftContract.totalSupply(), supplyBefore + q);
+        assertEq(nftContract.balanceOf(ALICE), q);
     }
 
     function test_purchase_reverts_ifAllowanceOrBalanceInsufficient() external {
-        // ERIC'in approve'unu sıfırla ve purchase dene -> ERC20 transferFrom revert
         vm.prank(ERIC);
         usdc.approve(address(nftContract), 0);
 
         vm.prank(ERIC);
-        vm.expectRevert(); // USDCMock implementasyonuna göre revert tipi değişir
+        vm.expectRevert();
         nftContract.purchase(1);
     }
 
     function test_purchase_reverts_whenPublicSoldOut_forMintPortion() external {
-        // refunded envanter yokken, satın alma doğrudan mint'e gider ve PUBLIC_SUPPLY sınırı test edilebilir.
-        // Wallet limit engel olmasın diye OWNER'ı limitten muaf yapalım (ya da maxPerWallet'i büyütelim).
         vm.prank(OWNER);
         nftContract.setWalletLimitExcludedWallet(OWNER, true);
 
@@ -225,7 +232,6 @@ contract Purchase is Test {
         uint256 minted = nftContract.publicMinted();
 
         if (minted >= pub) {
-            // Zaten sold out ise, 1 token bile alamamalı
             vm.prank(OWNER);
             vm.expectRevert(ArtSenseV2.ArtSenseV2__PublicSoldOut.selector);
             nftContract.purchase(1);
@@ -234,10 +240,109 @@ contract Purchase is Test {
 
         uint256 remaining = pub - minted;
 
-        // remaining + 1 => sold out revert
         vm.prank(OWNER);
         vm.expectRevert(ArtSenseV2.ArtSenseV2__PublicSoldOut.selector);
         nftContract.purchase(remaining + 1);
+    }
+
+    // ============================================================
+    // SOLD OUT sanity (deterministic)
+    // ============================================================
+
+    function test_purchase_reverts_whenSoldOut_sanity() external {
+        vm.startPrank(OWNER);
+        nftContract.setMaxPerWallet(500);
+        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        vm.stopPrank();
+
+        uint256 pub = nftContract.PUBLIC_SUPPLY();
+        uint256 minted = nftContract.publicMinted();
+        uint256 remaining = pub - minted;
+
+        vm.prank(ALICE);
+        nftContract.purchase(remaining);
+
+        assertEq(nftContract.publicMinted(), pub);
+
+        vm.prank(ALICE);
+        vm.expectRevert(ArtSenseV2.ArtSenseV2__PublicSoldOut.selector);
+        nftContract.purchase(1);
+    }
+
+    // ============================================================
+    // Tier pricing tests (salePrice + cost)
+    // ============================================================
+
+    function test_tierPricing_boundary_preSaleToOpenSale_salePriceRecordedCorrectly() external {
+        vm.startPrank(OWNER);
+        nftContract.setMaxPerWallet(500);
+        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        vm.stopPrank();
+
+        uint256 preQ = nftContract.preSaleQuantity();
+        uint256 minted = nftContract.publicMinted();
+
+        if (minted < preQ) {
+            uint256 need = preQ - minted;
+            vm.prank(ALICE);
+            nftContract.purchase(need);
+            assertEq(nftContract.publicMinted(), preQ);
+        }
+
+        uint256 openPrice = nftContract.openSalePrice();
+
+        vm.prank(ALICE);
+        nftContract.purchase(1);
+
+        uint256 lastTokenId = _lastTokenIdOwnedBy(ALICE);
+        assertEq(_readSalePrice(lastTokenId), openPrice, "salePrice must equal openSalePrice after boundary");
+    }
+
+    function test_tierPricing_splitPurchase_costMatches_prePlusOpen() external {
+        vm.startPrank(OWNER);
+        nftContract.setMaxPerWallet(500);
+        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        vm.stopPrank();
+
+        uint256 preQ = nftContract.preSaleQuantity();
+        uint256 minted = nftContract.publicMinted();
+
+        if (minted < preQ - 1) {
+            uint256 need = (preQ - 1) - minted;
+            vm.prank(ALICE);
+            nftContract.purchase(need);
+            minted = nftContract.publicMinted();
+        }
+
+        if (minted >= preQ) {
+            uint256 openP = nftContract.openSalePrice();
+            uint256 beforeBal = usdc.balanceOf(ALICE);
+
+            vm.prank(ALICE);
+            nftContract.purchase(2);
+
+            uint256 afterBal = usdc.balanceOf(ALICE);
+            assertEq(beforeBal - afterBal, 2 * openP, "cost should be 2*openSalePrice");
+            return;
+        }
+
+        assertEq(minted, preQ - 1);
+
+        uint256 p1 = nftContract.preSalePrice();
+        uint256 p2 = nftContract.openSalePrice();
+        uint256 expected = p1 + p2;
+
+        uint256 aliceBefore = usdc.balanceOf(ALICE);
+        uint256 contractBefore = usdc.balanceOf(address(nftContract));
+
+        vm.prank(ALICE);
+        nftContract.purchase(2);
+
+        uint256 aliceAfter = usdc.balanceOf(ALICE);
+        uint256 contractAfter = usdc.balanceOf(address(nftContract));
+
+        assertEq(aliceBefore - aliceAfter, expected, "split cost must equal p1+p2");
+        assertEq(contractAfter - contractBefore, expected, "contract receives p1+p2");
     }
 
     // ============================================================
@@ -267,13 +372,11 @@ contract Purchase is Test {
         vm.warp(due + 1);
 
         vm.prank(OWNER);
-        // Eğer senin tasarımında Web2 dueDate sonrası da yapılabiliyorsa, bu testi kaldır/uyarla.
         vm.expectRevert(ArtSenseV2.ArtSenseV2__SaleOff.selector);
         nftContract.purchaseForWeb2User(DAVID, 1);
     }
 
     function test_purchaseForWeb2User_appliesWalletLimit_likePurchase() external {
-        // DAVID excluded değil; maxPerWallet=2
         vm.prank(OWNER);
         nftContract.purchaseForWeb2User(DAVID, 2);
         assertEq(nftContract.balanceOf(DAVID), 2);
@@ -293,45 +396,11 @@ contract Purchase is Test {
         vm.prank(OWNER);
         nftContract.purchaseForWeb2User(DAVID, 1);
 
-        // ERC20 transfer YOK
-        assertEq(usdc.balanceOf(address(nftContract)), contractBalBefore, "contract USDC should not change");
-        assertEq(usdc.balanceOf(DAVID), davidBalBefore, "DAVID USDC should not change");
+        assertEq(usdc.balanceOf(address(nftContract)), contractBalBefore);
+        assertEq(usdc.balanceOf(DAVID), davidBalBefore);
 
-        // Token state değişir
-        assertEq(nftContract.balanceOf(DAVID), 1, "DAVID should receive token");
-        assertEq(nftContract.totalSupply(), supplyBefore + 1, "totalSupply should increase");
-        assertEq(nftContract.publicMinted(), mintedBefore + 1, "publicMinted should increase for minted portion");
+        assertEq(nftContract.balanceOf(DAVID), 1);
+        assertEq(nftContract.totalSupply(), supplyBefore + 1);
+        assertEq(nftContract.publicMinted(), mintedBefore + 1);
     }
-
-    // ============================================================
-    // (Opsiyonel) Envanter (refund) üzerinden satış path'i
-    // ============================================================
-    // Aşağıdaki test, kontratta refund fonksiyonu varsa LIFO inventory path'ini test etmek için.
-    // Refund fonksiyonunun ismi/signature'ı farklıysa uyarlaman gerekir.
-    //
-    // function test_purchase_usesRefundedInventory_first_andDoesNotIncreasePublicMinted() external {
-    //     // 1) ALICE purchase ile 2 mint etsin
-    //     vm.prank(ALICE);
-    //     nftContract.purchase(2);
-    //
-    //     // 2) dueDate gelmeden tokenlardan 1'ini refund etsin (refund token kontrata geri döner ve refundedTokens push)
-    //     // tokenId bulmak için: ERC721A startTokenId'a göre ownerOf ile keşfedebilirsin
-    //     uint256 tokenId = 0; // startTokenId=0 varsayımı; gerekirse 1 yap
-    //     vm.prank(ALICE);
-    //     nftContract.refund(tokenId);
-    //
-    //     uint256 mintedBefore = nftContract.publicMinted();
-    //     uint256 supplyBefore = nftContract.totalSupply();
-    //
-    //     // 3) BOB purchase(1) yapsın; envanterde 1 token olduğundan mint etmeden satılmalı
-    //     // publicMinted artmamalı, totalSupply artmamalı, ama BOB balance artmalı
-    //     vm.prank(OWNER);
-    //     nftContract.setMaxPerWallet(10);
-    //
-    //     vm.prank(BOB);
-    //     nftContract.purchase(1);
-    //
-    //     assertEq(nftContract.publicMinted(), mintedBefore, "publicMinted must not change if inventory sufficient");
-    //     assertEq(nftContract.totalSupply(), supplyBefore, "totalSupply must not change if inventory sufficient");
-    // }
 }

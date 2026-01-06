@@ -297,6 +297,83 @@ contract ArtSenseV2RefundFlow is Test {
         assertEq(usdc.balanceOf(address(nft)), contractUsdcBefore, "contract USDC must not change");
     }
 
+    function test_inventorySale_afterRefund_purchaseUsesInventory_noMintCountersChange() external {
+        // GIVEN: ALICE'in refundable bir token'ı olsun (setup'ta ALICE web2 + onchain alıyor zaten)
+        uint256 tokenId = _getLastTokenOfOwner(ALICE);
+
+        // Refund için approve
+        vm.prank(ALICE);
+        nft.approve(address(nft), tokenId);
+
+        uint256 publicMintedBeforeRefund = nft.publicMinted();
+        uint256 supplyBeforeRefund = nft.totalSupply();
+
+        // Contract'ın refund ödeyebildiğini de görmek için (opsiyonel)
+        uint256 contractUsdcBeforeRefund = usdc.balanceOf(address(nft));
+        uint256 aliceUsdcBeforeRefund = usdc.balanceOf(ALICE);
+
+        uint256 salePriceBefore = _readSalePrice(tokenId);
+        uint256 expectedRefund = (salePriceBefore * (10_000 - uint256(nft.refundFeeBps()))) / 10_000;
+
+        // WHEN: ALICE refund eder => token kontrata gelir ve envantere girer
+        vm.prank(ALICE);
+        nft.refund(tokenId);
+
+        // THEN: token kontrata geçmiş olmalı, salePrice sıfırlanmalı, counters değişmemeli
+        assertEq(nft.ownerOf(tokenId), address(nft), "refunded token must be held by contract");
+        assertEq(_readSalePrice(tokenId), 0, "salePrice must be zeroed after refund");
+
+        assertEq(nft.publicMinted(), publicMintedBeforeRefund, "refund must not change publicMinted");
+        assertEq(nft.totalSupply(), supplyBeforeRefund, "refund must not change totalSupply");
+
+        // on-chain refund USDC transferi (opsiyonel ama faydalı)
+        assertEq(usdc.balanceOf(ALICE), aliceUsdcBeforeRefund + expectedRefund, "ALICE should receive refund USDC");
+        assertEq(
+            usdc.balanceOf(address(nft)), contractUsdcBeforeRefund - expectedRefund, "contract should pay refund USDC"
+        );
+
+        // AND WHEN: BOB purchase(1) yapar => envanterden satılmalı, mint olmamalı
+        // Setup'ta BOB 17 token aldı; maxPerWallet=20 => +1 OK.
+        uint256 mintedBeforePurchase = nft.publicMinted();
+        uint256 supplyBeforePurchase = nft.totalSupply();
+
+        uint256 expectedCost = _expectedCostFromPublicMint(1);
+        uint256 bobUsdcBefore = usdc.balanceOf(BOB);
+        uint256 contractUsdcBeforePurchase = usdc.balanceOf(address(nft));
+
+        vm.prank(BOB);
+        nft.purchase(1);
+
+        // THEN: publicMinted ve totalSupply değişmemeli (inventory yeterliydi => no mint)
+        assertEq(nft.publicMinted(), mintedBeforePurchase, "publicMinted must not increase when selling inventory");
+        assertEq(nft.totalSupply(), supplyBeforePurchase, "totalSupply must not increase when selling inventory");
+
+        // token BOB'a geçmiş olmalı (bu en güçlü inventory kanıtı)
+        assertEq(nft.ownerOf(tokenId), BOB, "purchase must deliver refunded inventory token to buyer");
+
+        // ERC20: BOB ödeme yapmış olmalı, sözleşme almış olmalı
+        assertEq(usdc.balanceOf(BOB), bobUsdcBefore - expectedCost, "BOB should pay expected cost");
+        assertEq(
+            usdc.balanceOf(address(nft)),
+            contractUsdcBeforePurchase + expectedCost,
+            "contract should receive purchase USDC"
+        );
+    }
+
+    function _expectedCostFromPublicMint(uint256 quantity) internal view returns (uint256) {
+        uint256 minted = nft.publicMinted();
+        uint256 preQ = nft.preSaleQuantity();
+        uint256 p1 = nft.preSalePrice();
+        uint256 p2 = nft.openSalePrice();
+
+        uint256 remainingPre = minted >= preQ ? 0 : (preQ - minted);
+
+        uint256 prePart = quantity <= remainingPre ? quantity : remainingPre;
+        uint256 openPart = quantity - prePart;
+
+        return (prePart * p1) + (openPart * p2);
+    }
+
     // ============================================================
     // SalePrice reader adapters (projene göre uyarlarsın)
     // ============================================================
