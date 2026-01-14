@@ -2,7 +2,6 @@
 pragma solidity 0.8.30;
 
 import {Test, console} from "forge-std/Test.sol";
-import {StdInvariant} from "forge-std/StdInvariant.sol";
 
 import {ArtSenseV2} from "../../../src/ArtSenseV2Optimized.sol";
 import {DeployArtSenseV2Optimized} from "../../../script/DeployArtSenseV2Optimized.s.sol";
@@ -10,32 +9,32 @@ import {HelperConfig} from "../../../script/HelperConfig.s.sol";
 import {USDCMock} from "../../../src/USDCMock.sol";
 
 contract ArtSenseV2Handler is Test {
-    ArtSenseV2 internal nft;
-    USDCMock internal usdc;
-    address internal owner;
-    address[] internal users;
+    ArtSenseV2 public nft;
+    USDCMock public usdc;
+    address public owner;
+    address[] public users;
 
     // startTokenId keşfi
-    uint256 internal nextMintTokenId;
+    uint256 public nextMintTokenId;
 
     // Ghost state
     uint256 public actualContractUSDC;
     uint256 public expectedContractUSDC;
 
-    mapping(uint256 => address) internal _ghostOwnerOf;
-    mapping(uint256 => bool) internal _isTracked;
-    uint256[] internal _trackedTokenIds;
+    mapping(uint256 => address) public _ghostOwnerOf;
+    mapping(uint256 => bool) public _isTracked;
+    uint256[] public _trackedTokenIds;
 
-    mapping(uint256 => bool) internal _ghostIsReserve;
+    mapping(uint256 => bool) public _ghostIsReserve;
 
-    uint256[] internal inventory; // contract-owned refundable inventory tokenIds (salePrice=0)
+    uint256[] public inventory; // contract-owned refundable inventory tokenIds (salePrice=0)
 
-    mapping(uint256 => bool) internal _proceedsPaid;
-    uint256[] internal _proceedsPaidTokenIds;
+    mapping(uint256 => bool) public _proceedsPaid;
+    uint256[] public _proceedsPaidTokenIds;
 
-    uint256 internal ghostPublicMinted; // tranche ilerleyişini biz takip ediyoruz
-    mapping(address => uint256) internal ghostUserUSDC; // opsiyonel: takip etmek istersen
-    uint256 internal ghostContractUSDC; // opsiyonel
+    uint256 public ghostPublicMinted; // tranche ilerleyişini biz takip ediyoruz
+    mapping(address => uint256) public ghostUserUSDC; // opsiyonel: takip etmek istersen
+    uint256 public ghostContractUSDC; // opsiyonel
 
     constructor(ArtSenseV2 _nft, USDCMock _usdc, address _owner, address[] memory _users) {
         nft = _nft;
@@ -45,6 +44,10 @@ contract ArtSenseV2Handler is Test {
     }
 
     // ------------------------- Public getters for invariants -------------------------
+
+    function debugNftAddr() external view returns (address) {
+        return address(nft);
+    }
 
     function ghostOwnerOf(uint256 tokenId) external view returns (address) {
         return _ghostOwnerOf[tokenId];
@@ -217,13 +220,15 @@ contract ArtSenseV2Handler is Test {
 
         if (block.timestamp >= nft.dueDate()) return;
 
-        if (!(nft.saleEnabled()) && nft.publicMinted() + qty > nft.PUBLIC_SUPPLY()) nft.setSaleEnabled(true);
-
         uint256 maxPer = nft.maxPerWallet();
         bool excluded = _isExcluded(to);
 
         // qty bound
         qty = excluded ? bound(qty, 1, maxPer + 5) : bound(qty, 1, maxPer);
+
+        vm.startPrank(owner);
+        if (!(nft.saleEnabled()) && nft.publicMinted() + qty > nft.PUBLIC_SUPPLY()) nft.setSaleEnabled(true);
+        vm.stopPrank();
 
         // wallet limit (balanceOf okumak muhasebe değil; ok)
         uint256 owned = nft.balanceOf(to);
@@ -265,12 +270,17 @@ contract ArtSenseV2Handler is Test {
             for (uint256 i = 0; i < qty; i++) {
                 _trackToken(soldTokenIds[i], to);
             }
+            ghostPublicMinted += mintPortion;
+            console.log("purchaseForWeb2User SUCCESS");
+            console.log("after totalSupply", nft.totalSupply());
+            console.log("after publicMinted", nft.publicMinted());
         } catch {
             // rollback
             for (uint256 i = 0; i < invSell; i++) {
                 inventory.push(soldTokenIds[invSell - 1 - i]);
             }
             nextMintTokenId -= mintPortion;
+            console.log("purchaseForWeb2User REVERT");
         }
     }
 
@@ -382,6 +392,7 @@ contract ArtSenseV2Handler is Test {
 
         // ownerOf revert etmeyecek token seçiyoruz zaten tracked
         address holder;
+        if (nft.ownerOf(tokenId) == address(nft)) return;
         try nft.ownerOf(tokenId) returns (address o) {
             holder = o;
         } catch {
@@ -399,10 +410,9 @@ contract ArtSenseV2Handler is Test {
             uint256 holderAfter = usdc.balanceOf(holder);
             uint256 contractAfter = usdc.balanceOf(address(nft));
 
-            expectedContractUSDC = contractBefore - proceeds;
-            actualContractUSDC = contractAfter;
-
             if (isOnchain) {
+                expectedContractUSDC = contractBefore - proceeds;
+                actualContractUSDC = contractAfter;
                 assertEq(holderAfter - holderBefore, proceeds, "proceeds onchain: holder delta != proceeds");
                 assertEq(contractBefore - contractAfter, proceeds, "proceeds onchain: contract delta != proceeds");
             } else {
@@ -470,7 +480,7 @@ contract ArtSenseV2Handler is Test {
             uint256 contractAfter = usdc.balanceOf(address(nft));
 
             actualContractUSDC = contractAfter;
-            expectedContractUSDC = contractBefore + amt;
+            expectedContractUSDC = contractBefore - amt;
 
             assertEq(toAfter - toBefore, amt, "withdraw: to delta != amt");
             assertEq(contractBefore - contractAfter, amt, "withdraw: contract delta != amt");
@@ -560,27 +570,60 @@ contract ArtSenseV2Handler is Test {
     function _expectedCostForPurchase(uint256 qty, uint256 mintPortion) internal view returns (uint256) {
         uint256 invPortion = qty - mintPortion;
 
-        // Sabit parametreleri kontrattan okumak OK
+        // Sabit parametreler
         uint256 preQ = nft.preSaleQuantity();
         uint256 p1 = nft.preSalePrice();
         uint256 p2 = nft.openSalePrice();
 
-        // Inventory tokens: "mevcut tier" fiyatı = ghostPublicMinted'e göre
+        console.log("----- EXPECTED COST DEBUG -----");
+        console.log("qty", qty);
+        console.log("mintPortion", mintPortion);
+        console.log("invPortion", invPortion);
+
+        console.log("ghostPublicMinted", ghostPublicMinted);
+        console.log("preSaleQuantity", preQ);
+        console.log("preSalePrice", p1);
+        console.log("openSalePrice", p2);
+
+        // Inventory pricing
         uint256 currentTierPrice = (ghostPublicMinted < preQ) ? p1 : p2;
         uint256 costInv = invPortion * currentTierPrice;
 
-        if (mintPortion == 0) return costInv;
+        console.log("currentTierPrice (inventory)", currentTierPrice);
+        console.log("inventory cost", costInv);
 
-        // Mint portion: ghostPublicMinted tranche ilerler ve boundary split olabilir
+        if (mintPortion == 0) {
+            console.log("NO MINT PORTION -> total cost", costInv);
+            console.log("--------------------------------");
+            return costInv;
+        }
+
+        // Mint pricing
         if (ghostPublicMinted >= preQ) {
-            return costInv + (mintPortion * p2);
+            uint256 total = costInv + (mintPortion * p2);
+            console.log("ALL MINT IN OPEN SALE");
+            console.log("mint cost", mintPortion * p2);
+            console.log("total cost", total);
+            console.log("--------------------------------");
+            return total;
         }
 
         uint256 remainingPre = preQ - ghostPublicMinted;
         uint256 prePart = mintPortion <= remainingPre ? mintPortion : remainingPre;
         uint256 openPart = mintPortion - prePart;
 
-        return costInv + (prePart * p1) + (openPart * p2);
+        console.log("remainingPre", remainingPre);
+        console.log("prePart (mint)", prePart);
+        console.log("openPart (mint)", openPart);
+
+        uint256 totalCost = costInv + (prePart * p1) + (openPart * p2);
+
+        console.log("mint pre cost", prePart * p1);
+        console.log("mint open cost", openPart * p2);
+        console.log("TOTAL EXPECTED COST", totalCost);
+        console.log("--------------------------------");
+
+        return totalCost;
     }
 
     function _ensureUserHasUSDC(address user, uint256 needed) internal {

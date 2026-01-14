@@ -11,14 +11,14 @@ import {USDCMock} from "../../../src/USDCMock.sol";
 import {ArtSenseV2Handler} from "./Handler.t.sol";
 
 contract ArtSenseV2Invariant is StdInvariant, Test {
-    ArtSenseV2Handler internal handler;
+    ArtSenseV2Handler public handler;
 
-    ArtSenseV2 internal nft;
-    HelperConfig.NetworkConfig internal cfg;
-    USDCMock internal usdc;
-    address internal OWNER;
+    ArtSenseV2 public nft;
+    HelperConfig.NetworkConfig public cfg;
+    USDCMock public usdc;
+    address public OWNER;
 
-    address[] internal users;
+    address[] public users;
 
     function setUp() public {
         DeployArtSenseV2Optimized deployer = new DeployArtSenseV2Optimized();
@@ -69,6 +69,8 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
 
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
+
+        assertEq(address(nft), handler.debugNftAddr(), "nft addr mismatch right after handler deploy");
     }
 
     // ============================================================
@@ -118,7 +120,7 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
         }
     }
 
-    function invariant_contractUSDCBalanceMatchesExpectedBalance() external view {
+    function statefulFuzz_contractUSDCBalanceMatchesExpectedBalance() external view {
         assertEq(
             handler.actualContractUSDC(),
             handler.expectedContractUSDC(),
