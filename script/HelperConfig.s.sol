@@ -11,7 +11,7 @@ abstract contract NetworkConstants {
     uint256 public constant ANVIL_CHAIN_ID = 31337;
 
     address public constant SEPOLIA_USDC_REAL = address(0);
-    address public constant SEPOLIA_USDC_MOCK = address(0);
+    address public constant SEPOLIA_USDC_MOCK = 0x7D9BA2B52FE55349bECFCbe9EBD26b7c4c023F30;
 
     uint256 public constant USDC_INITIAL_SUPPLY = 1_000_000_000_000; // 1,000,000 USDC (6 decimals)
 }
@@ -81,7 +81,7 @@ contract HelperConfig is Script, NetworkConstants {
             priceTier1: 10_000_000,
             priceTier2: 20_000_000,
             nftAddress: address(0),
-            account: address(0)
+            account: 0x7dD935C530e0Dc017ff5b1110182296f0793f363
         });
     }
 

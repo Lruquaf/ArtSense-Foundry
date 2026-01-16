@@ -1,0 +1,49 @@
+{
+  "transactions": [
+    {
+      "hash": "0x8f9bc3b10790f4a8598c0d922e0016db3fde530dea6b4020d77e04c7c6ac3f4e",
+      "transactionType": "CALL",
+      "contractName": null,
+      "contractAddress": "0xb3dbacb826739e4b41cdad5d6db8c1b435c8a170",
+      "function": "setSaleEnabled(bool)",
+      "arguments": [
+        "false"
+      ],
+      "transaction": {
+        "from": "0x7dd935c530e0dc017ff5b1110182296f0793f363",
+        "to": "0xb3dbacb826739e4b41cdad5d6db8c1b435c8a170",
+        "gas": "0x8e5e",
+        "value": "0x0",
+        "input": "0x3020a18e0000000000000000000000000000000000000000000000000000000000000000",
+        "nonce": "0x4",
+        "chainId": "0xaa36a7"
+      },
+      "additionalContracts": [],
+      "isFixedGasLimit": false
+    }
+  ],
+  "receipts": [
+    {
+      "status": "0x1",
+      "cumulativeGasUsed": "0x38667da",
+      "logs": [],
+      "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "type": "0x2",
+      "transactionHash": "0x8f9bc3b10790f4a8598c0d922e0016db3fde530dea6b4020d77e04c7c6ac3f4e",
+      "transactionIndex": "0x4e",
+      "blockHash": "0x400941912d40625dd887070d6852faced14f649c1f00a13acc9d6ca6f2fb8ddc",
+      "blockNumber": "0x997318",
+      "gasUsed": "0x6159",
+      "effectiveGasPrice": "0x38974543",
+      "from": "0x7dd935c530e0dc017ff5b1110182296f0793f363",
+      "to": "0xb3dbacb826739e4b41cdad5d6db8c1b435c8a170",
+      "contractAddress": null
+    }
+  ],
+  "libraries": [],
+  "pending": [],
+  "returns": {},
+  "timestamp": 1768569325785,
+  "chain": 11155111,
+  "commit": "062af2e"
+}

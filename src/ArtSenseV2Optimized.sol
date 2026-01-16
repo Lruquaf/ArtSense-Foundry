@@ -680,17 +680,6 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         return owners;
     }
 
-    // // NOTE: bu fonksiyon mint sürecinde de kullanıldığı için kendi internal check fonksiyonumuzu yazıp transferFromları override ederek içine koymalıyız.
-    // function _beforeTokenTransfers(address from, address to, uint256 startTokenId, uint256 quantity) internal override {
-    //     if (!(from == owner() || from == address(this))) {
-    //         // Kullanıcı -> kontrat transferi sadece refund() akışı sırasında serbest
-    //         if (!refundInProgress) revert ArtSenseV2__RefundTransferOnly();
-    //         if (tokenInfo[startTokenId].proceedStatus) revert ArtSenseV2__UntransferrableToken();
-    //     }
-
-    //     super._beforeTokenTransfers(from, to, startTokenId, quantity);
-    // }
-
     function transferFrom(address from, address to, uint256 tokenId) public payable override {
         _transferPrechecks(from, tokenId);
         super.transferFrom(from, to, tokenId);

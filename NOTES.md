@@ -7,6 +7,6 @@
 //       - not alınan kısımların analizi. +
 //       - fonksiyon sırası değişmesi ve eventlerin ayrılması/düzenlenmesi. +
 //       - errorlara isim düzenlemesi: "ArtSenseV2__" +
-//       - çapraz işlem süreçleri kısıtımız yok.
+//       - çapraz işlem süreçleri kısıtımız yok. +
 //       - token info struct +
 //       - proceed olan tokenın uri güncellenmesi. +
