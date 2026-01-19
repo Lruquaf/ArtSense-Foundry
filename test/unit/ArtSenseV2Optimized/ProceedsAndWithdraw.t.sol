@@ -125,7 +125,7 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
 
         // tokenURI testleri için base/final set edelim (supply>0 zaten var)
         vm.prank(OWNER);
-        nft.setBaseTokenURIs("ipfs://base/", "ipfs://final/");
+        nft.setTokenURIs("ipfs://base/", "ipfs://final/");
     }
 
     // ============================================================
@@ -337,7 +337,7 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         vm.prank(OWNER);
         vm.expectEmit(false, false, false, true);
         emit BatchMetadataUpdate(0, toId);
-        nft.setBaseTokenURIs("ipfs://base2/", "ipfs://final2/");
+        nft.setTokenURIs("ipfs://base2/", "ipfs://final2/");
     }
 
     // ============================================================

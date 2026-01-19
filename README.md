@@ -1,66 +1,204 @@
-## Foundry
+# ArtSenseV2 – NFT Satış, İade ve Envanter Yönetim Protokolü
 
-**Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust.**
+## Genel Bakış
 
-Foundry consists of:
+ArtSenseV2, ERC721A tabanlı bir NFT satış protokolüdür. Protokol; iki kademeli fiyatlandırma (preSale / openSale), zaman sınırlı iade (refund) mekanizması ve iade edilen NFT’lerin yakılmak yerine sözleşme envanterinde tutulup tekrar satılması prensibi üzerine kuruludur.
 
-- **Forge**: Ethereum testing framework (like Truffle, Hardhat and DappTools).
-- **Cast**: Swiss army knife for interacting with EVM smart contracts, sending transactions and getting chain data.
-- **Anvil**: Local Ethereum node, akin to Ganache, Hardhat Network.
-- **Chisel**: Fast, utilitarian, and verbose solidity REPL.
+Bu yapı sayesinde:
+- Kullanıcılar, belirlenen süre boyunca satın aldıkları NFT’leri iade edebilir.
+- Proje, iade edilen NFT’leri tekrar satışa sunarak arzı verimli şekilde yönetir.
+- Satış, iade ve nihai ödeme (proceeds) süreçleri hem **on-chain (Web3)** hem de **off-chain (Web2)** akışlara uyumlu şekilde izlenebilir.
 
-## Documentation
+---
 
-https://book.getfoundry.sh/
+## Temel Kavramlar
 
-## Usage
+### NFT Arz Yapısı
 
-### Build
+Toplam arz üç ana bileşenden oluşur:
 
-```shell
-$ forge build
-```
+- **MAX_SUPPLY**: Koleksiyonun toplam token limiti  
+- **RESERVE_SUPPLY**: Owner tarafından mint edilebilecek rezerv tokenlar  
+- **PUBLIC_SUPPLY**: Public satış için ayrılan tokenlar  
 
-### Test
+> `MAX_SUPPLY = RESERVE_SUPPLY + PUBLIC_SUPPLY`  
+Bu ilişki sözleşme seviyesinde garanti altına alınır.
 
-```shell
-$ forge test
-```
+---
 
-### Format
+## Satış Modeli
 
-```shell
-$ forge fmt
-```
+### İki Kademeli (Tranche) Fiyatlandırma
 
-### Gas Snapshots
+Public satış iki aşamalıdır:
 
-```shell
-$ forge snapshot
-```
+1. **preSale**
+   - İlk `preSaleQuantity` adet token
+   - `preSalePrice` fiyatından satılır
 
-### Anvil
+2. **openSale**
+   - Kalan public arz
+   - `openSalePrice` fiyatından satılır
 
-```shell
-$ anvil
-```
+Hangi fiyatın geçerli olduğu, public olarak mint edilmiş toplam token sayısına göre otomatik belirlenir.
 
-### Deploy
+---
 
-```shell
-$ forge script script/Counter.s.sol:CounterScript --rpc-url <your_rpc_url> --private-key <your_private_key>
-```
+## Envanter (Refunded Token) Mantığı
 
-### Cast
+Protokolde iade edilen NFT’ler **yakılmaz**. Bunun yerine:
 
-```shell
-$ cast <subcommand>
-```
+- NFT, sözleşmenin adresine transfer edilir
+- `refundedTokens` listesine eklenir
+- Daha sonraki satın alma işlemlerinde:
+  - Önce bu envanterdeki NFT’ler satılır
+  - Envanter yetmezse yeni NFT mint edilir
 
-### Help
+Envanter satışları **LIFO (Last In – First Out)** mantığıyla yapılır.
 
-```shell
-$ forge --help
-$ anvil --help
-$ cast --help
-```
+> Önemli: Envanterden yapılan satışlar public mint sayacını artırmaz.  
+> Tranche ilerlemesi yalnızca **yeni mint** ile olur.
+
+---
+
+## Satın Alma Akışları
+
+### Web3 (On-chain) Satın Alma
+
+- Kullanıcı `purchase` fonksiyonunu çağırır
+- Ödeme ERC20 (ör. USDC) ile on-chain yapılır
+- Token fiyatı ve ödeme bilgisi sözleşmede kaydedilir
+- Event’lerde işlem `ONCHAIN` olarak işaretlenir
+
+### Web2 (Off-chain) Satın Alma
+
+- Ödeme zincir dışında alınır
+- Owner, kullanıcı adına mint/satış işlemini başlatır
+- Ödeme on-chain yapılmaz
+- Tokenın satış fiyatı yine sözleşmede kaydedilir
+- Event’lerde işlem `OFFCHAIN` olarak işaretlenir
+
+Bu yapı sayesinde Web2 ve Web3 satışlar aynı muhasebe ve iade kurallarına tabi olur.
+
+---
+
+## Refund (İade) Mekanizması
+
+### Refund Süresi
+
+Refund işlemleri yalnızca `dueDate` zamanına kadar mümkündür.  
+`dueDate` sonrasında:
+
+- Satış kapanır
+- Refund kapanır
+- Proceeds dönemi başlar
+
+### Refund Koşulları
+
+Bir NFT’nin iade edilebilir olması için:
+
+- Token daha önce satılmış olmalıdır
+- Token için kayıtlı bir `salePrice` bulunmalıdır
+- Token daha önce refund edilmemiş olmalıdır
+
+Owner tarafından mint edilen (reserve) tokenlar otomatik olarak refund kapsamı dışındadır.
+
+### Refund İşleyişi
+
+- Kullanıcı tokenını sözleşmeye iade eder
+- İade bedeli, tokenın son satış fiyatına göre hesaplanır
+- `refundFeeBps` oranında kesinti uygulanır
+- Kalan tutar kullanıcıya ödenir (on-chain veya off-chain)
+- Token envantere eklenir
+
+---
+
+## Transfer Kısıtları
+
+Protokol tasarımı gereği:
+
+- Kullanıcılar arası serbest NFT transferi hedeflenmez
+- Kullanıcıların token transfer edebildiği tek senaryo refund akışıdır
+- Refund dışında kullanıcı transferleri engellenir
+- Proceeds işlenmiş tokenlar transfer edilemez
+
+Bu kurallar, sözleşme içi transfer kontrolleri ile enforce edilir.
+
+---
+
+## Proceeds (Nihai Ödeme) Mekanizması
+
+`dueDate` sonrasında owner:
+
+- Token başına sabit bir nihai ödeme tutarı (`auctionProceedsPerToken`) belirler
+- Her token için proceeds işlemi başlatabilir
+
+Proceeds iki şekilde işlenebilir:
+
+- **On-chain**: ERC20 ile doğrudan ödeme yapılır
+- **Off-chain**: Ödeme zincir dışında yapılır, sözleşmede işaretlenir
+
+Bir token için proceeds yalnızca **bir kez** işlenebilir.
+
+Proceeds işlenen tokenların metadata URI’ı otomatik olarak **final URI**’a yönlendirilir.
+
+---
+
+## Ödeme Tokenı
+
+- Protokol ERC20 tabanlı bir ödeme tokenı kullanır
+- Tokenın 6 decimal olması beklenir (USDC / USDT uyumlu)
+- Owner, ödeme tokenını değiştirebilir
+- Decimal kontrolü sözleşme seviyesinde yapılır
+
+---
+
+## Yönetim (Admin) Yetkileri
+
+Owner aşağıdaki işlemleri yapabilir:
+
+- Satışı açma / kapama
+- Reserve mint
+- Fiyat ve tranche ayarlarını güncelleme
+- Refund parametrelerini değiştirme
+- DueDate güncelleme
+- Proceeds tutarını belirleme
+- Ödeme tokenı değiştirme
+- Sözleşmeyi pause / unpause etme
+- Sözleşmedeki ERC20 bakiyeyi çekme
+
+---
+
+## Metadata Yönetimi
+
+- Base token URI ve final token URI ayrı ayrı tanımlanır
+- Proceeds sonrası tokenlar final URI’a geçer
+- EIP-4906 standardı desteklenir
+- Toplu metadata güncellemeleri için `BatchMetadataUpdate` event’i kullanılır
+
+---
+
+## Hedef Kitle
+
+Bu protokol:
+
+- NFT projeleri
+- Sanat ve koleksiyon platformları
+- Web2 + Web3 hibrit satış yapan ekipler
+- Refund opsiyonu sunmak isteyen projeler
+
+için tasarlanmıştır.
+
+---
+
+## Sonuç
+
+ArtSenseV2, klasik NFT satış sözleşmelerinin ötesine geçerek:
+
+- Kullanıcı dostu iade mekanizması
+- Verimli arz ve envanter yönetimi
+- On-chain ve off-chain satış uyumu
+- Net zaman bazlı süreçler
+
+sunan, modüler ve genişletilebilir bir satış protokolüdür.
+

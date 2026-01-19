@@ -68,7 +68,9 @@ interface IERC4906 {
 contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     using SafeERC20 for IERC20;
 
-    // --- EVENTS ---
+    /*//////////////////////////////////////////////////////////////
+                                EVENTS
+    //////////////////////////////////////////////////////////////*/
     // NOTE: isOnchainPayment true ise işlem onchain kanalından yapılmıştır. false ise offchain kanalından yapılmıştır.
     event OwnerMinted(address indexed to, uint256 quantity);
     event Purchased(address indexed buyer, uint256 amount, uint256 totalPaid, bool isOnchainPayment);
@@ -80,7 +82,9 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     event Deposit(address indexed from, uint256 amount);
     event ContractURIUpdated(string newURI);
 
-    // --- Custom Errors ---
+    /*//////////////////////////////////////////////////////////////
+                        CUSTOM ERRORS
+    //////////////////////////////////////////////////////////////*/
     error ArtSenseV2__ZeroAddress();
     error ArtSenseV2__InvalidPaymentTokenDecimals();
     error ArtSenseV2__MaxSupplyZero();
@@ -103,74 +107,146 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     error ArtSenseV2__RefundTransferOnly();
     error ArtSenseV2__UntransferrableToken();
 
+    /*//////////////////////////////////////////////////////////////
+                        GLOBAL VARIABLES
+    //////////////////////////////////////////////////////////////*/
     // --- Koleksiyon sayıları ---
-    // Toplam koleksiyon limiti
-    uint256 public MAX_SUPPLY;
-    // Rezerv olarak ayrılan token sayısı (owner mint için)
-    uint256 public RESERVE_SUPPLY;
-    // Public mint için ayrılan arz
-    uint256 public PUBLIC_SUPPLY;
-    // Basis puanların paydası (10000 = %100)
+
+    /// @notice Koleksiyonun toplam arz üst sınırı (reserve + public).
+    uint256 public immutable MAX_SUPPLY;
+
+    /// @notice Owner mint için ayrılmış rezerv arz.
+    uint256 public immutable RESERVE_SUPPLY;
+
+    /// @notice Public satış (kullanıcı alımı) için ayrılmış arz.
+    uint256 public immutable PUBLIC_SUPPLY;
+
+    /// @notice Basis points paydası (10_000 = %100).
     uint96 public constant BPS_DENOM = 10_000;
 
     // --- Ödeme tokeni (USDC gibi) ---
-    // Ödeme için kullanılacak ERC20 tokenı (6 ondalık beklenir)
-    IERC20 public paymentToken;
-    // Ödeme tokeninin desimal sayısı (doğrulama için)
-    uint8 public paymentTokenDecimals;
 
-    // --- Tranche / tier miktarları ---
-    // 1. tranche (tier) limiti
+    /// @notice Satış/refund/proceeds ödemelerinde kullanılan ERC20 tokenı.
+    IERC20 public paymentToken;
+
+    /// @notice Ödeme tokenının decimals değeri.
+    uint8 public constant TOKEN_DECIMALS = 6;
+
+    // --- Tranche miktarları ---
+
+    /// @notice İlk kademe (preSale) için ayrılan public miktar eşiği.
     uint256 public preSaleQuantity;
-    // 2. tranche (tier) limiti
+
+    /// @notice İkinci kademe (openSale) için ayrılan public miktar (preSale sonrası).
     uint256 public openSaleQuantity;
 
-    // --- Her tranche için fiyatlar (payment token cinsinden) ---
+    // --- Tranche fiyatları ---
+
+    /// @notice preSale kademe fiyatı (paymentToken cinsinden).
     uint256 public preSalePrice;
+
+    /// @notice openSale kademe fiyatı (paymentToken cinsinden).
     uint256 public openSalePrice;
 
-    // --- Mint / sale durumu ---
-    // Public sale açık mı
+    // --- Satış durumu sayaçları ---
+
+    /// @notice Satışın aktif olup olmadığını belirtir.
     bool public saleEnabled;
-    // Public olarak şimdiye kadar mint edilen miktar
+
+    /// @notice Public satış kapsamında “yeni mint edilen” toplam token adedi (refunded resale bu sayacı arttırmaz).
     uint256 public publicMinted;
-    // Owner tarafından reserve'den mint edilen miktar
+
+    /// @notice Owner tarafından reserve’den mint edilen toplam adet.
     uint256 public reservedMinted;
 
     // --- Refund parametreleri ---
-    // Alım veya iade yapılabilecek son zaman (timestamp)
+
+    /// @notice Satış ve refund için son zaman damgası; proceeds işlemleri için başlangıç eşiği.
     uint256 public dueDate;
-    // İade işleminden alınacak kesinti (basis points)
+
+    /// @notice Refund kesintisi (basis points).
     uint96 public refundFeeBps;
 
     // --- Cüzdan başına limit ---
+
+    /// @notice Cüzdan başına maksimum sahip olunabilecek token sayısı.
     uint256 public maxPerWallet;
-    // --- Cüzdan başına limitten muaf olan adresler ---
+
+    /// @notice Cüzdan başına limitten muaf adresler.
     mapping(address wallet => bool isExcluded) public walletLimitExcludedAddresses;
 
-    // --- İade edilmiş (kontrata aktarılan) token takibi ---
-    // Kontrata aktarılmış (refunded) tokenId'lerin listesi
+    // --- Refunded envanter ---
+
+    /// @notice Refund ile sözleşmeye dönen tokenId listesi (LIFO: son giren önce çıkar).
     uint256[] public refundedTokens;
 
+    /// @dev Refund akışı sırasında transfer kısıtını gevşetmek için kullanılan iç bayrak.
     bool private refundInProgress;
 
+    /// @notice Ödeme kanalını belirtir: NONE, ONCHAIN, OFFCHAIN.
+    enum Channel {
+        NONE,
+        ONCHAIN,
+        OFFCHAIN
+    }
+
     // --- Metadata URI'ları ---
-    // Kontrat seviyesi metadata URI'ı (OpenSea vb. için)
+
+    /// @notice Contract-level metadata URI (OpenSea contractURI standardı için).
     string private _baseContractURI;
-    // Tüm tokenlar için ortak metadata URI'ı
+
+    /// @notice Proceeds işlenmemiş tokenlar için temel tokenURI.
     string private _baseTokenURI;
+
+    /// @notice Proceeds işlenmiş tokenlar için nihai tokenURI.
     string private _finalTokenURI;
 
-    /// @dev Müzayede sonrası her bir token için ödenecek varsayılan nihai ödeme (paymentToken cinsinden, tüm tokenlar için ortak)
+    /// @notice Token başına proceeds tutarı (paymentToken cinsinden).
     uint256 public auctionProceedsPerToken;
 
+    /// @notice Token bazlı muhasebe ve durum bilgisi.
+    /// @dev
+    /// - `salePrice`: tokenın son satış fiyatı; 0 ise token refund kapsamı dışıdır veya refund edilmiştir.
+    /// - `proceedStatus`: token için proceeds işlenip işlenmediği.
     struct TokenInfo {
         uint256 salePrice;
         bool proceedStatus;
     }
 
+    /// @notice TokenId → TokenInfo eşlemesi.
     mapping(uint256 tokenId => TokenInfo info) public tokenInfo;
 
+    /*//////////////////////////////////////////////////////////////
+                            CONSTRUCTOR
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice ArtSenseV2 sözleşmesini kurar ve ilk yapılandırma parametrelerini set eder.
+    /// @dev
+    /// Bu kurulum sırasında aşağıdaki invariant’lar garanti altına alınır:
+    /// - `paymentToken_` sıfır adres olamaz ve `decimals()` değeri `TOKEN_DECIMALS` (örn. 6) olmalıdır.
+    /// - `maxSupply_` sıfır olamaz.
+    /// - `reserveSupply_ + publicSupply_ == maxSupply_` olmalıdır.
+    /// - `dueDate_` geçmişte (veya şimdi) olamaz; `dueDate` satış/refund bitişi ve proceeds başlangıç eşiğidir.
+    /// - `refundFeeBps_ < BPS_DENOM` olmalıdır (>= %100 olamaz).
+    /// - `preSaleQty_ + openSaleQty_ == publicSupply_` olmalıdır (public arz tranche’lara eksiksiz dağılmalıdır).
+    ///
+    /// Tranche mantığı:
+    /// - `preSaleQuantity` ve `openSaleQuantity` toplamı `PUBLIC_SUPPLY`’yi oluşturur.
+    /// - Fiyatlar `preSalePrice` ve `openSalePrice` olarak kaydedilir; ödeme birimi `paymentToken`’dır.
+    ///
+    /// @param name_ ERC721 koleksiyon adı.
+    /// @param symbol_ ERC721 koleksiyon sembolü.
+    /// @param paymentToken_ Satış/refund/proceeds süreçlerinde kullanılan ERC20 ödeme token adresi (örn. USDC).
+    /// @param maxSupply_ Koleksiyon toplam arz üst sınırı (reserve + public).
+    /// @param reserveSupply_ Sadece ownerMint için ayrılmış rezerv arz.
+    /// @param publicSupply_ Kullanıcı satışları (purchase / purchaseForWeb2User) için ayrılmış arz.
+    /// @param dueDate_ Satış ve refund için son zaman; proceeds işlemleri için başlangıç eşiği (timestamp).
+    /// @param refundFeeBps_ Refund kesintisi (basis points). `BPS_DENOM=10_000` ise 100 = %1.
+    /// @param maxPerWallet_ Cüzdan başına maksimum sahip olunabilecek token adedi (muaf adresler hariç).
+    /// @param preSaleQty_ Pre-sale tranche’i için ayrılan public miktar.
+    /// @param openSaleQty_ Open-sale tranche’i için ayrılan public miktar.
+    /// @param preSalePrice_ Pre-sale tranche fiyatı (paymentToken cinsinden).
+    /// @param openSalePrice_ Open-sale tranche fiyatı (paymentToken cinsinden).
     constructor(
         string memory name_,
         string memory symbol_,
@@ -188,8 +264,8 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     ) ERC721A(name_, symbol_) Ownable(msg.sender) {
         if (paymentToken_ == address(0)) revert ArtSenseV2__ZeroAddress();
         paymentToken = IERC20(paymentToken_);
-        paymentTokenDecimals = IERC20Decimals(paymentToken_).decimals();
-        if (paymentTokenDecimals != 6) revert ArtSenseV2__InvalidPaymentTokenDecimals();
+        uint8 paymentTokenDecimals = IERC20Decimals(paymentToken_).decimals();
+        if (paymentTokenDecimals != TOKEN_DECIMALS) revert ArtSenseV2__InvalidPaymentTokenDecimals();
 
         if (maxSupply_ == 0) revert ArtSenseV2__MaxSupplyZero();
         if (reserveSupply_ + publicSupply_ != maxSupply_) revert ArtSenseV2__SupplyMismatch();
@@ -211,11 +287,16 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         openSalePrice = openSalePrice_;
     }
 
-    /**
-     * @dev Owner için rezervden mint yapar
-     * @param to Hedef adres
-     * @param quantity Mint edilecek adet
-     */
+    /// @notice Owner’ın rezerv arzdan (reserve supply) toplu mint yapmasını sağlar.
+    /// @dev
+    /// - Bu fonksiyon yalnızca `onlyOwner` ile çağrılabilir.
+    /// - Mint edilen tokenlar, public satış muhasebesine dahil edilmez (`publicMinted` artmaz).
+    /// - Rezerv mint tokenlarının “refund kapsamına girmemesi” hedefleniyorsa,
+    ///   bu tokenlar için `tokenInfo[tokenId].salePrice` kaydı tutulmamalıdır (default 0 kalır).
+    /// - `reservedMinted + quantity` toplamı `RESERVE_SUPPLY`’yi aşamaz.
+    ///
+    /// @param to Mint edilen NFT’lerin gönderileceği alıcı adres.
+    /// @param quantity Mint edilecek adet.
     function ownerMint(address to, uint256 quantity) external onlyOwner {
         if (quantity == 0) revert ArtSenseV2__ZeroQuantity();
         if (reservedMinted + quantity > RESERVE_SUPPLY) revert ArtSenseV2__ReserveExceeded();
@@ -224,9 +305,22 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         emit OwnerMinted(to, quantity);
     }
 
-    /**
-     * @dev Web3 kullanıcılarının satın alma / mint fonksiyonu
-     */
+    /*//////////////////////////////////////////////////////////////
+                            PURCHASE FLOWS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Web3 kullanıcılarının on-chain ödeme ile NFT satın almasını sağlar.
+    /// @dev
+    /// Bu fonksiyon yalnızca `saleEnabled == true` ve `block.timestamp < dueDate` koşulları sağlanıyorsa çalışır.
+    /// Akış şu şekildedir:
+    /// 1. `_purchasePrechecks` ile temel geçerlilik kontrolleri yapılır.
+    /// 2. `_fulfillPurchase` çağrılır ve:
+    ///    - Önce sözleşme envanterindeki refund edilmiş tokenlar (LIFO) satılır.
+    ///    - Gerekirse kalan miktar kadar yeni token mint edilir.
+    ///    - Toplam ödenmesi gereken tutar hesaplanır.
+    /// 3. Hesaplanan `totalCost`, `paymentToken` kullanılarak kullanıcıdan sözleşmeye transfer edilir.
+    ///
+    /// @param quantity Satın alınmak istenen toplam NFT adedi (refund + yeni mint toplamı).
     function purchase(uint256 quantity) external whenNotPaused {
         if (!saleEnabled) revert ArtSenseV2__SaleOff();
         _purchasePrechecks(_msgSender(), quantity);
@@ -237,9 +331,16 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         paymentToken.safeTransferFrom(_msgSender(), address(this), totalCost);
     }
 
-    /**
-     * @dev Web2 üzerinden alım yapan kullanıcılar için owner mint
-     */
+    /// @notice Web2 (off-chain ödeme) kullanıcıları için satın alma kaydı oluşturur.
+    /// @dev
+    /// - Yalnızca `onlyOwner` tarafından çağrılabilir.
+    /// - On-chain ödeme yapılmaz; ödeme zincir dışı varsayılır.
+    /// - `_fulfillPurchase` çağrılırken `charge = false` kullanılır.
+    /// - Mint edilen veya refund envanterinden verilen tokenlar için yine `tokenInfo.salePrice` kaydı tutulur.
+    /// - Bu fonksiyon, backend / admin panel entegrasyonları için tasarlanmıştır.
+    ///
+    /// @param to NFT’lerin gönderileceği kullanıcı adresi.
+    /// @param quantity Satın alınmak istenen toplam NFT adedi.
     function purchaseForWeb2User(address to, uint256 quantity) external onlyOwner {
         _purchasePrechecks(to, quantity);
 
@@ -247,6 +348,18 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         _fulfillPurchase(to, quantity, false);
     }
 
+    /// @dev Satın alma işlemleri için ortak ön kontrolleri uygular.
+    /// @notice Bu fonksiyon hem Web3 hem Web2 satın alma akışları tarafından kullanılır.
+    ///
+    /// Kontroller:
+    /// - `to` adresi sıfır olamaz.
+    /// - `quantity` sıfır olamaz.
+    /// - `block.timestamp < dueDate` olmalıdır (satış süresi dolmamış olmalıdır).
+    /// - `walletLimitExcludedAddresses[to] == false` ise,
+    ///   `balanceOf(to) + quantity <= maxPerWallet` olmalıdır.
+    ///
+    /// @param to NFT’lerin gönderileceği adres.
+    /// @param quantity Talep edilen NFT adedi.
     function _purchasePrechecks(address to, uint256 quantity) internal view {
         if (to == address(0)) revert ArtSenseV2__ZeroAddress();
         if (quantity == 0) revert ArtSenseV2__ZeroQuantity();
@@ -256,13 +369,28 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         }
     }
 
-    /**
-     * @dev Mint + refunded satış çekirdeği
-     * @param to NFT'lerin gideceği adres
-     * @param quantity Toplam istenen adet
-     * @param charge Eğer true ise totalCost hesaplanır ve döndürülür (web3)
-     * @return totalCost Ödenmesi gereken toplam tutar
-     */
+    /// @notice Satın alma işleminin çekirdeğini oluşturan fonksiyon.
+    /// @dev
+    /// Bu fonksiyon hem Web3 (on-chain) hem Web2 (off-chain) satın alma akışlarında kullanılır.
+    ///
+    /// Satın alma iki aşamada gerçekleşir:
+    /// 1. **Refunded Token Satışı**
+    ///    - Sözleşmenin elinde refund edilmiş token varsa, öncelikle bunlar satılır.
+    ///    - LIFO (Last-In-First-Out) mantığı uygulanır.
+    ///    - Fiyat, satış anındaki geçerli tranche fiyatıdır.
+    /// 2. **Yeni Mint**
+    ///    - Gerekirse kalan miktar kadar yeni token mint edilir.
+    ///    - Mint edilen tokenlar tranche ilerlemesine göre fiyatlandırılır.
+    ///    - `publicMinted` yalnızca yeni mint edilen miktar kadar artırılır.
+    ///
+    /// `charge` parametresi:
+    /// - `true`  → Toplam maliyet hesaplanır ve döndürülür (Web3 akışı).
+    /// - `false` → Ödeme yapılmaz; ancak fiyat ve satış bilgileri zincir üzerinde kaydedilir (Web2 akışı).
+    ///
+    /// @param to NFT’lerin gönderileceği adres.
+    /// @param quantity Talep edilen toplam NFT adedi.
+    /// @param charge On-chain ödeme yapılıp yapılmayacağını belirler.
+    /// @return totalCost Hesaplanan toplam maliyet (paymentToken cinsinden).
     function _fulfillPurchase(address to, uint256 quantity, bool charge) internal returns (uint256 totalCost) {
         uint256 refundedCount = refundedTokens.length;
         uint256 fromRefunded = refundedCount < quantity ? refundedCount : quantity;
@@ -332,12 +460,16 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         return totalCost;
     }
 
-    /**
-     * @dev Verilen başlangıç public mint sayısına göre, istenen miktar için toplam fiyatı hesaplar
-     * @param currentPublicMinted Şu ana kadar public olarak mint edilen miktar
-     * @param quantity Hesaplanacak adet
-     * @return total Toplam ücret (payment token cinsinden)
-     */
+    /// @notice Belirli bir başlangıç mint durumuna göre toplam fiyatı hesaplar.
+    /// @dev
+    /// Tranche (kademe) mantığı uygulanır:
+    /// - İlk olarak preSale tranche’i doldurulur.
+    /// - Sonrasında openSale tranche fiyatı uygulanır.
+    /// Bu fonksiyon state değiştirmez; yalnızca hesaplama amaçlıdır.
+    ///
+    /// @param currentPublicMinted Şu ana kadar public olarak mint edilmiş token sayısı.
+    /// @param quantity Hesaplanacak NFT adedi.
+    /// @return total Hesaplanan toplam fiyat (paymentToken cinsinden).
     function computeTotalPrice(uint256 currentPublicMinted, uint256 quantity) public view returns (uint256 total) {
         uint256 remaining = quantity;
         uint256 cursor = currentPublicMinted;
@@ -349,13 +481,16 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         }
     }
 
-    /**
-     * @dev Verilen public mint sayısına göre bir sonraki token için hangi tranche fiyatının uygulanacağını ve maksimum alınabilecek miktarı döner
-     * @param mintedPublicSoFar Şu ana kadar public mint edilmiş miktar
-     * @param want Kaç adet almak istendiği
-     * @return price Uygulanacak tranche fiyatı
-     * @return canTake Bu çağrıda alınabilecek maksimum adet (want ile sınırlı)
-     */
+    /// @notice Verilen mint durumuna göre uygulanacak tranche fiyatını ve alınabilecek maksimum miktarı döndürür.
+    /// @dev
+    /// - `mintedPublicSoFar + 1` indeksi preSale sınırı içindeyse preSale fiyatı uygulanır.
+    /// - Aksi halde openSale fiyatı uygulanır.
+    /// - `canTake`, ilgili tranche’te kalan miktar ile `want` arasındaki minimum değerdir.
+    ///
+    /// @param mintedPublicSoFar Şu ana kadar mint edilmiş public token sayısı.
+    /// @param want Talep edilen NFT adedi.
+    /// @return price Uygulanacak tranche fiyatı.
+    /// @return canTake Bu tranche’ten alınabilecek maksimum adet.
     function _currentTrancheInfo(uint256 mintedPublicSoFar, uint256 want)
         internal
         view
@@ -373,11 +508,23 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         }
     }
 
-    /**
-     * @dev Kullanıcının tokenını kontrata iade etmesini sağlar
-     * @dev Kullanıcı öncelikle kontratı token için approve etmelidir (web3 akışı)
-     * @param tokenId İade edilecek tokenId
-     */
+    /*//////////////////////////////////////////////////////////////
+                            REFUND FLOWS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Web3 kullanıcılarının sahip oldukları tokenı iade (refund) etmelerini sağlar.
+    /// @dev
+    /// Bu fonksiyon yalnızca `block.timestamp <= dueDate` olduğu sürece çalışır.
+    /// Refund akışı şu şekildedir:
+    /// 1. `_refundPrechecks` ile tokenın refund edilebilirliği doğrulanır.
+    /// 2. `_processRefund` çağrılır ve:
+    ///    - Token, kullanıcıdan sözleşmeye transfer edilir.
+    ///    - Refund kesintisi (refundFeeBps) uygulanır.
+    ///    - Token sözleşme envanterine (refundedTokens) eklenir.
+    /// 3. Hesaplanan `refundAmount`, `paymentToken` kullanılarak kullanıcıya on-chain transfer edilir.
+    ///
+    /// @dev Kullanıcı, bu fonksiyonu çağırmadan önce ilgili `tokenId` için sözleşmeye `approve` vermiş olmalıdır.
+    /// @param tokenId İade edilmek istenen NFT’nin tokenId değeri.
     function refund(uint256 tokenId) external whenNotPaused {
         // Kullanıcı kendi tokenını iade ediyor
         _refundPrechecks(tokenId);
@@ -385,27 +532,56 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         paymentToken.safeTransfer(_msgSender(), refundAmount);
     }
 
-    /**
-     * @dev Web2 üzerinden refund yapmak isteyen kullanıcının NFT'sini kontrata geri gönderir
-     * @param tokenId İade edilecek tokenId
-     */
+    /// @notice Web2 (off-chain ödeme) kullanıcıları için refund işlemini başlatır.
+    /// @dev
+    /// - Yalnızca `onlyOwner` tarafından çağrılabilir.
+    /// - Bu akışta ödeme zincir dışı yapılmış veya yapılacak varsayılır.
+    /// - Token, kullanıcıdan sözleşmeye transfer edilir ancak on-chain ödeme yapılmaz.
+    /// - Refund işlemi zincir üzerinde yalnızca muhasebe ve envanter güncellemesi olarak kaydedilir.
+    ///
+    /// @param tokenId İade edilecek NFT’nin tokenId değeri.
     function refundForWeb2User(uint256 tokenId) external onlyOwner {
         address user = ownerOf(tokenId);
         _refundPrechecks(tokenId);
         _processRefund(tokenId, user, false);
     }
 
+    /// @notice Bir tokenın refund edilebilir olup olmadığını kontrol eder.
+    /// @dev Bu fonksiyon refund akışlarının tamamı için ortak ön koşulları uygular.
+    ///
+    /// Kontroller:
+    /// - `block.timestamp <= dueDate` olmalıdır (refund süresi dolmamış olmalıdır).
+    /// - `tokenInfo[tokenId].salePrice != 0` olmalıdır:
+    ///   - Bu koşul, tokenın daha önce satılmış olduğunu ve
+    ///     owner mint veya daha önce refund edilmiş bir token olmadığını garanti eder.
+    ///
+    /// @param tokenId Refund uygunluğu kontrol edilecek tokenId.
     function _refundPrechecks(uint256 tokenId) internal view {
         if (block.timestamp > dueDate) revert ArtSenseV2__RefundEnded();
         if (tokenInfo[tokenId].salePrice == 0) revert ArtSenseV2__NotRefundable();
     }
 
-    /**
-     * @dev Refund çekirdeği (web2 + web3 ortak)
-     * @param tokenId İade edilecek tokenId
-     * @param user Token sahibi (iade alacak kişi)
-     * @param isOnchainRefund true ise paymentToken ile refund ödemesi yapılır
-     */
+    /// @notice Refund işleminin çekirdeğini oluşturan ortak fonksiyon (Web2 + Web3).
+    /// @dev
+    /// Bu fonksiyon, refund akışının kritik mantığını içerir:
+    /// - Refund kesintisi (`refundFeeBps`) uygulanır.
+    /// - Token, kullanıcıdan sözleşmeye transfer edilir.
+    /// - Token, sözleşme envanterine (refundedTokens) eklenir.
+    /// - Token için `salePrice` sıfırlanır; böylece tekrar refund edilmesi engellenir.
+    ///
+    /// Transfer güvenliği:
+    /// - Refund sırasında `refundInProgress` bayrağı geçici olarak `true` yapılır.
+    /// - Bu bayrak, transfer kısıtlarını gevşetmek için kullanılır ve
+    ///   yalnızca refund akışı süresince aktif kalır.
+    ///
+    /// Web2 / Web3 farkı:
+    /// - `isOnchainRefund == true` ise, ödeme on-chain yapılır (üst fonksiyonda).
+    /// - `isOnchainRefund == false` ise, ödeme off-chain varsayılır ve yalnızca kayıt tutulur.
+    ///
+    /// @param tokenId İade edilecek NFT’nin tokenId değeri.
+    /// @param user Tokenın mevcut sahibi (refund alacak adres).
+    /// @param isOnchainRefund On-chain ödeme yapılıp yapılmayacağını belirtir.
+    /// @return refundAmount Kesinti sonrası kullanıcıya iade edilmesi gereken net tutar.
     function _processRefund(uint256 tokenId, address user, bool isOnchainRefund)
         internal
         returns (uint256 refundAmount)
@@ -431,11 +607,34 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         emit Refunded(user, tokenId, refundAmount, isOnchainRefund);
     }
 
-    /**
-     * @dev dueDate sonrasında, ilgili token için nihai ödemeyi on-chain olarak kullanıcıya yapar ve NFT'yi yakar
-     * @notice Sadece owner çağırır; ödeme kontrat bakiyesinden yapılır
-     * @param tokenId Nihai ödemesi yapılacak ve yakılacak tokenId
-     */
+    /*//////////////////////////////////////////////////////////////
+                        PROCEEDS / FINALIZATION
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice `dueDate` sonrasında ilgili token için “nihai ödeme (proceeds)” işlemini tamamlar.
+    /// @dev
+    /// Bu fonksiyon yalnızca `onlyOwner` tarafından çağrılabilir ve iki amaçla kullanılır:
+    /// - **ONCHAIN**: Sözleşme bakiyesinden token sahibine `paymentToken` transferi yaparak proceeds ödemesini tamamlamak.
+    /// - **OFFCHAIN**: Ödemenin zincir dışında yapıldığını varsayarak yalnızca zincir üzerinde durum işaretlemek.
+    ///
+    /// Çalışma koşulları:
+    /// - `block.timestamp > dueDate` olmalıdır (proceeds dönemi başlamış olmalıdır).
+    /// - `auctionProceedsPerToken != 0` olmalıdır (proceeds tutarı set edilmelidir).
+    /// - `tokenInfo[tokenId].proceedStatus == false` olmalıdır (aynı token için bir kez işlenebilir).
+    ///
+    /// Durum güncelleme sırası (CEI yaklaşımı):
+    /// - `proceedStatus` transferden önce `true` yapılır. Böylece olası reentrancy senaryolarında (özellikle ödeme tokenı değiştirilebilir olduğu için)
+    ///   aynı token için tekrarlı ödeme ihtimali azaltılır.
+    ///
+    /// Ödeme:
+    /// - `isOnchain == true` ise sözleşme bakiyesi kontrol edilir ve yeterli değilse revert edilir.
+    /// - `isOnchain == false` ise ödeme yapılmaz; yalnızca event ile kayıt bırakılır.
+    ///
+    /// @param tokenId Proceeds uygulanacak tokenId.
+    /// @param isOnchain `true` ise on-chain ödeme yapılır, `false` ise off-chain ödendiği varsayılır.
+    /// @custom:security Proceeds ödemesi için kullanılan `paymentToken` harici çağrı yaptığı için (ERC20 transfer),
+    /// reentrancy riskini azaltmak adına durum önce güncellenir. Token değiştirilebilir olduğundan, yalnızca güvenilir ödeme tokenları kullanılmalıdır.
+
     function payProceeds(uint256 tokenId, bool isOnchain) external onlyOwner {
         if (block.timestamp <= dueDate) revert ArtSenseV2__ProceedsNotAvailableYet();
         if (auctionProceedsPerToken == 0) revert ArtSenseV2__ProceedsNotSet();
@@ -458,11 +657,20 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         emit ProceedsPaid(user, tokenId, amount, isOnchain);
     }
 
-    /**
-     * @dev Kontrattaki ödeme tokenlerini owner'a çeker (refund dönemi bittikten sonra)
-     * @param to Hangi adrese çekileceği
-     * @param amount Çekilecek miktar
-     */
+    /*//////////////////////////////////////////////////////////////
+                        OWNER-ONLY FUNCTIONS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Refund dönemi bittikten sonra sözleşmedeki `paymentToken` bakiyesini owner tarafından çekmeyi sağlar.
+    /// @dev
+    /// - Yalnızca `onlyOwner` çağırabilir.
+    /// - `block.timestamp > dueDate` koşulu aranır; böylece refund dönemi devam ederken sözleşme bakiyesi boşaltılamaz.
+    /// - Sözleşme bakiyesi `amount` kadar değilse revert edilir.
+    ///
+    /// @param to Çekim yapılacak alıcı adres.
+    /// @param amount Çekilecek `paymentToken` miktarı.
+    /// @custom:security Withdraw, refund ödemelerinin güvenliği için dueDate sonrası kısıtlanmıştır.
+
     function withdraw(address to, uint256 amount) external onlyOwner {
         if (to == address(0)) revert ArtSenseV2__ZeroAddress();
         uint256 bal = paymentToken.balanceOf(address(this));
@@ -472,10 +680,13 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         emit Withdraw(to, amount);
     }
 
-    /**
-     * @dev Owner'ın kontrata ödeme tokeni deposit etmesini sağlar (örn: USDC)
-     * @param amount Deposit edilecek miktar
-     */
+    /// @notice Owner’ın sözleşmeye `paymentToken` yatırmasını (deposit) sağlar.
+    /// @dev
+    /// - Yalnızca `onlyOwner` çağırabilir.
+    /// - Owner, bu fonksiyonu çağırmadan önce `paymentToken` üzerinde sözleşmeye `approve` vermiş olmalıdır.
+    /// - Deposit; refund/proceeds gibi ödemeleri finanse etmek veya operasyonel bakiye sağlamak için kullanılabilir.
+    ///
+    /// @param amount Yatırılacak `paymentToken` miktarı.
     function deposit(uint256 amount) external onlyOwner {
         if (amount == 0) revert ArtSenseV2__ZeroQuantity();
 
@@ -485,99 +696,143 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         emit Deposit(_msgSender(), amount);
     }
 
-    /**
-     * @dev Satış (public mint) açık/kapalı yapılır
-     * @param isEnabled true ise satış aktif, false ise pasif
-     */
+    /*//////////////////////////////////////////////////////////////
+                        ADMIN / CONFIGURATION
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Public satış (mint) durumunu açar veya kapatır.
+    /// @dev
+    /// - `true` olarak ayarlandığında public satış fonksiyonları (`purchase`, `purchaseForWeb2User`) aktif hale gelir.
+    /// - `false` iken public satış başlatılamaz; ancak refund ve admin fonksiyonları çalışmaya devam edebilir.
+    /// - Satış süresinin ayrıca `dueDate` ile sınırlı olduğu unutulmamalıdır.
+    ///
+    /// @param isEnabled `true` ise satış aktif, `false` ise pasif.
     function setSaleEnabled(bool isEnabled) external onlyOwner {
         saleEnabled = isEnabled;
     }
 
-    /**
-     * @dev Cüzdan başına mint sınırını ayarlar
-     * @param newLimit Yeni limit
-     */
+    /// @notice Cüzdan başına maksimum sahip olunabilecek NFT sayısını ayarlar.
+    /// @dev
+    /// - Bu limit yalnızca satın alma/mint işlemleri sırasında kontrol edilir.
+    /// - Halihazırda bu limiti aşmış adresler için geriye dönük bir yaptırım uygulanmaz.
+    /// - `walletLimitExcludedAddresses` ile muaf tutulan adresler bu kısıttan etkilenmez.
+    ///
+    /// @param newLimit Yeni cüzdan başına maksimum NFT adedi.
     function setMaxPerWallet(uint256 newLimit) external onlyOwner {
         maxPerWallet = newLimit;
     }
 
+    /// @notice Belirli bir adresi cüzdan başına mint limitinden muaf tutar veya muafiyeti kaldırır.
+    /// @dev
+    /// - Muaf adresler için `maxPerWallet` kontrolü uygulanmaz.
+    /// - Genellikle admin, treasury veya backend cüzdanları için kullanılır.
+    ///
+    /// @param wallet İşlem yapılacak adres.
+    /// @param isExcluded `true` ise muaf, `false` ise limite tabi.
     function setWalletLimitExcludedWallet(address wallet, bool isExcluded) external onlyOwner {
         walletLimitExcludedAddresses[wallet] = isExcluded;
     }
 
-    /**
-     * @dev Ödeme tokenini değiştirir (ör. farklı USDC adresi)
-     * @param newToken Yeni ödeme token adresi
-     */
+    /// @notice Satış, refund ve proceeds işlemlerinde kullanılan ödeme tokenini günceller.
+    /// @dev
+    /// - Yeni token adresi sıfır olamaz.
+    /// - Tokenın `decimals()` değeri `TOKEN_DECIMALS` ile birebir eşleşmelidir.
+    /// - Bu fonksiyon, sözleşmenin ödeme tokenine dair tüm varsayımlarını değiştirdiği için
+    ///   yalnızca güvenilir ve davranışı bilinen ERC20 tokenlar kullanılmalıdır.
+    ///
+    /// @param newToken Yeni ödeme tokeni adresi.
     function setPaymentToken(address newToken) external onlyOwner {
         if (newToken == address(0)) revert ArtSenseV2__ZeroAddress();
         paymentToken = IERC20(newToken);
-        paymentTokenDecimals = IERC20Decimals(newToken).decimals();
-        if (paymentTokenDecimals != 6) revert ArtSenseV2__InvalidPaymentTokenDecimals();
+        uint8 paymentTokenDecimals = IERC20Decimals(newToken).decimals();
+        if (paymentTokenDecimals != TOKEN_DECIMALS) revert ArtSenseV2__InvalidPaymentTokenDecimals();
     }
 
-    /**
-     * @dev Tranche miktarlarını günceller
-     * @param q1 t1 miktarı
-     * @param q2 t2 miktarı
-     */
+    /// @notice Public satış için tranche (kademe) miktarlarını günceller.
+    /// @dev
+    /// - `q1 + q2 == PUBLIC_SUPPLY` olmalıdır.
+    /// - Bu fonksiyon yalnızca miktarları günceller; mevcut `publicMinted` değeriyle uyumlu olacak
+    ///   şekilde dikkatli kullanılmalıdır (özellikle satış devam ederken).
+    ///
+    /// @param q1 Pre-sale tranche miktarı.
+    /// @param q2 Open-sale tranche miktarı.
     function setSaleQuantities(uint256 q1, uint256 q2) external onlyOwner {
         if (q1 + q2 != PUBLIC_SUPPLY) revert ArtSenseV2__TierQuantityMismatch();
         preSaleQuantity = q1;
         openSaleQuantity = q2;
     }
 
-    /**
-     * @dev Tranche fiyatlarını günceller
-     * @param p1 1. tranche fiyatı
-     * @param p2 2. tranche fiyatı
-     */
+    /// @notice Public satış tranche fiyatlarını günceller.
+    /// @dev
+    /// - Fiyatlar yalnızca ileriye dönük olarak etkilidir.
+    /// - Daha önce satılmış veya refund edilmiş tokenların `salePrice` kayıtları değişmez.
+    ///
+    /// @param p1 Pre-sale tranche fiyatı (paymentToken cinsinden).
+    /// @param p2 Open-sale tranche fiyatı (paymentToken cinsinden).
     function setSalePrices(uint256 p1, uint256 p2) external onlyOwner {
         preSalePrice = p1;
         openSalePrice = p2;
     }
 
-    /**
-     * @dev İade (refund) parametrelerini günceller
-     * @param refundFeeBps_ İade işleminden alınacak fee (basis points)
-     */
+    /// @notice Refund kesinti oranını günceller.
+    /// @dev
+    /// - `refundFeeBps < BPS_DENOM` olmak zorundadır.
+    /// - Yeni oran yalnızca bundan sonraki refund işlemleri için geçerlidir.
+    /// - Daha önce yapılmış refund işlemlerini etkilemez.
+    ///
+    /// @param refundFeeBps_ Refund kesintisi (basis points).
     function setRefundParams(uint96 refundFeeBps_) external onlyOwner {
         if (refundFeeBps_ >= BPS_DENOM) revert ArtSenseV2__RefundFeeTooHigh();
         refundFeeBps = refundFeeBps_;
     }
 
-    /**
-     * @dev Son işlem tarihini günceller
-     * @param dueDate_ Yeni son işlem tarihi (timestamp)
-     */
+    /// @notice Satış ve refund için geçerli olan son tarihi (`dueDate`) günceller.
+    /// @dev
+    /// - `dueDate_` geçmişte veya şu anki blok zamanına eşit olamaz.
+    /// - `dueDate`, şu süreçler için kritik eşiktir:
+    ///   - Satış ve refund işlemleri bu tarihten sonra yapılamaz.
+    ///   - Proceeds işlemleri bu tarihten sonra yapılabilir.
+    /// - Satış veya refund devam ederken değiştirilmesi, operasyonel dikkat gerektirir.
+    ///
+    /// @param dueDate_ Yeni son işlem zamanı (timestamp).
     function setDueDate(uint256 dueDate_) external onlyOwner {
         if (dueDate_ <= block.timestamp) revert ArtSenseV2__DueDateInPast();
         dueDate = dueDate_;
     }
 
-    /**
-     * @dev Müzayede sonrası her bir token için ödenecek varsayılan nihai ödeme tutarını ayarlar
-     * @param amount Her token için ödenecek paymentToken miktarı (örn: USDC, 6 decimals)
-     */
+    /// @notice Müzayede veya nihai satış sonrası, her bir token için ödenecek proceeds tutarını ayarlar.
+    /// @dev
+    /// - Bu değer sıfır olamaz.
+    /// - Proceeds işlemleri (`payProceeds`) bu değer set edilmeden çalışmaz.
+    /// - Tüm tokenlar için ortak ve sabit bir tutar uygulanır.
+    ///
+    /// @param amount Her token için ödenecek `paymentToken` miktarı.
     function setAuctionProceeds(uint256 amount) external onlyOwner {
         if (amount == 0) revert ArtSenseV2__ZeroQuantity();
         auctionProceedsPerToken = amount;
     }
 
-    /**
-     * @dev Kontrat seviyesi metadata URI'ını ayarlar (OpenSea vb. için)
-     * @param newContractURI Yeni kontrat URI'ı
-     */
+    /// @notice Kontrat seviyesinde kullanılan metadata URI’ını günceller (OpenSea vb. için).
+    /// @dev
+    /// - Bu URI genellikle koleksiyon bilgileri (royalty, açıklama vb.) için kullanılır.
+    /// - Güncelleme sonrası `ContractURIUpdated` event’i yayılır.
+    ///
+    /// @param newContractURI Yeni kontrat metadata URI’ı.
     function setBaseContractURI(string calldata newContractURI) external onlyOwner {
         _baseContractURI = newContractURI;
         emit ContractURIUpdated(newContractURI);
     }
 
-    /**
-     * @dev Tüm tokenlar için ortak metadata URI'ını ayarlar
-     * @param newBaseTokenURI Yeni token URI'ı
-     */
-    function setBaseTokenURIs(string calldata newBaseTokenURI, string calldata newFinalTokenURI) external onlyOwner {
+    /// @notice Tüm tokenlar için kullanılan base ve final metadata URI’larını günceller.
+    /// @dev
+    /// - `baseTokenURI`: Proceeds yapılmamış tokenlar için.
+    /// - `finalTokenURI`: Proceeds yapılmış tokenlar için (`proceedStatus == true`).
+    /// - EIP-4906 standardına uygun olarak, tüm tokenların metadata’sının güncellendiği
+    ///   `BatchMetadataUpdate` event’i emit edilir.
+    ///
+    /// @param newBaseTokenURI Güncel base token URI.
+    /// @param newFinalTokenURI Proceeds sonrası kullanılacak final token URI.
+    function setTokenURIs(string calldata newBaseTokenURI, string calldata newFinalTokenURI) external onlyOwner {
         _baseTokenURI = newBaseTokenURI;
         _finalTokenURI = newFinalTokenURI;
         // EIP-4906: Tüm tokenların metadata'sının güncellendiğini bildir
@@ -587,60 +842,86 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         }
     }
 
-    /**
-     * @dev Sözleşmeyi durdurur (pause) — yalnızca owner
-     */
+    /// @notice Sözleşmeyi acil durumlarda durdurur (pause).
+    /// @dev
+    /// - `whenNotPaused` modifier’ı olan fonksiyonlar bu çağrıdan sonra çalışmaz.
+    /// - Refund ve admin fonksiyonlarının durumu tasarıma göre ayrıca değerlendirilmelidir.
+    ///
+    /// @custom:security Acil durum müdahalesi için kullanılır.
     function pause() external onlyOwner {
         _pause();
     }
 
-    /**
-     * @dev Sözleşmeyi tekrar aktif eder (unpause) — yalnızca owner
-     */
+    /// @notice Pause edilmiş sözleşmeyi tekrar aktif hale getirir.
+    /// @dev
+    /// - `pause` sonrası durdurulan kullanıcı işlemleri tekrar çalışır.
+    ///
+    /// @custom:security Pause sonrası kontrollü yeniden açma için kullanılır.
     function unpause() external onlyOwner {
         _unpause();
     }
 
-    /**
-     * @dev Şu an public mint için uygulanacak tek bir tokenın fiyatı
-     * @return price Anlık tranche fiyatı
-     */
+    /*//////////////////////////////////////////////////////////////
+                        METADATA & VIEW HELPERS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Public satış için şu anda uygulanacak tekil NFT fiyatını döndürür.
+    /// @dev
+    /// - Bu fonksiyon yalnızca bilgilendirme amaçlıdır; state değiştirmez.
+    /// - Fiyat, `publicMinted` değerine göre geçerli tranche (pre-sale veya open-sale) üzerinden hesaplanır.
+    /// - Refund edilmiş tokenların satışında da aynı tranche fiyatı uygulanır.
+    ///
+    /// @return price Anlık geçerli tranche fiyatı (paymentToken cinsinden).
     function currentPrice() external view returns (uint256) {
         (uint256 price,) = _currentTrancheInfo(publicMinted, 1);
         return price;
     }
 
-    /**
-     * @dev Kontrat seviyesi metadata URI'ını döner (OpenSea vb. için)
-     * @return Kontrat metadata URI'ı
-     */
+    /// @notice Kontrat seviyesinde kullanılan metadata URI’ını döndürür.
+    /// @dev
+    /// - Bu URI genellikle OpenSea gibi platformlarda koleksiyon bilgileri (royalty, açıklama vb.) için kullanılır.
+    /// - `setBaseContractURI` fonksiyonu ile güncellenebilir.
+    ///
+    /// @return Kontrat metadata URI’ı.
     function contractURI() external view returns (string memory) {
         return _baseContractURI;
     }
 
-    /**
-     * @dev Belirtilen tokenId için metadata URI'ını döner
-     * @param tokenId Sorgulanacak tokenId
-     * @return Token metadata URI'ı
-     */
+    /// @notice Belirli bir tokenId için metadata URI’ını döndürür.
+    /// @dev
+    /// Metadata seçimi token durumuna bağlıdır:
+    /// - `tokenInfo[tokenId].proceedStatus == false` → `_baseTokenURI`
+    /// - `tokenInfo[tokenId].proceedStatus == true`  → `_finalTokenURI`
+    ///
+    /// Bu yapı, tokenın nihai sürecinin (proceeds) tamamlanıp tamamlanmadığını
+    /// metadata seviyesinde ayırt etmeyi sağlar.
+    ///
+    /// @param tokenId Metadata URI’ı sorgulanacak tokenId.
+    /// @return Token metadata URI’ı.
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         if (!_exists(tokenId)) revert URIQueryForNonexistentToken();
         return tokenInfo[tokenId].proceedStatus ? _finalTokenURI : _baseTokenURI;
     }
 
-    /**
-     * @dev İade edilmiş (kontratta bulunan) tokenId listesini döner
-     * @return Array içinde tokenId'ler
-     */
+    /// @notice Sözleşme envanterinde bulunan (refund edilmiş) tüm tokenId’leri döndürür.
+    /// @dev
+    /// - Bu liste, LIFO (Last-In-First-Out) mantığı ile satışa sunulan refund edilmiş tokenları temsil eder.
+    /// - Liste yalnızca bilgilendirme amaçlıdır; indeks sırası satış önceliğini yansıtır.
+    ///
+    /// @return refundedTokens Kontratta bulunan refund edilmiş tokenId dizisi.
     function getRefundedTokens() external view returns (uint256[] memory) {
         return refundedTokens;
     }
 
-    /**
-     * @dev Belirli bir adresin sahip olduğu tüm tokenId'leri döner
-     * @param owner_ Sorgulanacak adres
-     * @return tokenIds Sahip olunan tokenId dizisi
-     */
+    /// @notice Belirli bir adresin sahip olduğu tüm tokenId’leri döndürür.
+    /// @dev
+    /// - Bu fonksiyon zincir üzerinde iterasyon yaptığı için **gas açısından pahalıdır**.
+    /// - Genellikle off-chain çağrılar (RPC / indexer) için tasarlanmıştır.
+    /// - `ERC721A`’nin optimize edilmiş yapısına rağmen, büyük koleksiyonlarda
+    ///   doğrudan on-chain kullanımı önerilmez.
+    ///
+    /// @param owner_ Tokenları listelenecek adres.
+    /// @return tokenIds İlgili adresin sahip olduğu tokenId dizisi.
     function tokensOfOwner(address owner_) external view returns (uint256[] memory) {
         uint256 balance = balanceOf(owner_);
         if (balance == 0) {
@@ -661,10 +942,13 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         return tokenIds;
     }
 
-    /**
-     * @dev Mint edilmiş tüm tokenların owner bilgilerini döner
-     * @return owners TokenId sırasına göre owner adresleri
-     */
+    /// @notice Mint edilmiş tüm tokenların mevcut owner adreslerini döndürür.
+    /// @dev
+    /// - Dizi indeksi, `tokenId` ile birebir eşleşir.
+    /// - Yakılmış veya mevcut olmayan tokenlar için `address(0)` döndürülür.
+    /// - Bu fonksiyon yüksek gas maliyetine sahiptir ve yalnızca off-chain analiz amaçlı kullanılmalıdır.
+    ///
+    /// @return owners TokenId sırasına göre owner adresleri.
     function getAllOwners() external view returns (address[] memory) {
         uint256 totalSupply = totalSupply();
         address[] memory owners = new address[](totalSupply);
@@ -680,6 +964,23 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         return owners;
     }
 
+    /*//////////////////////////////////////////////////////////////
+                    TRANSFER RESTRICTIONS & OVERRIDES
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice ERC721 `transferFrom` fonksiyonunun kısıtlı versiyonu.
+    /// @dev
+    /// Bu sözleşmede NFT transferleri **varsayılan olarak kapalıdır**.
+    /// Transfer yalnızca aşağıdaki durumlarda mümkündür:
+    /// - `from == owner()` → Owner yönetimsel transferler yapabilir.
+    /// - `from == address(this)` → Sözleşme, refund edilmiş tokenları yeniden satabilir.
+    /// - Kullanıcı transferleri **yalnızca refund akışı sırasında** mümkündür.
+    ///
+    /// Refund dışındaki tüm kullanıcı transferleri revert edilir.
+    ///
+    /// @param from Tokenı gönderen adres.
+    /// @param to Tokenın gönderileceği adres.
+    /// @param tokenId Transfer edilecek tokenId.
     function transferFrom(address from, address to, uint256 tokenId) public payable override {
         _transferPrechecks(from, tokenId);
         super.transferFrom(from, to, tokenId);
@@ -695,6 +996,28 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         super.safeTransferFrom(from, to, tokenId, data);
     }
 
+    /// @notice Transfer işlemleri için merkezi güvenlik kontrolü.
+    /// @dev
+    /// Bu fonksiyon, sözleşmenin **transfer güvenlik modelinin temelini** oluşturur.
+    ///
+    /// Kurallar:
+    /// - `from == owner()` → Serbest transfer (admin operasyonları).
+    /// - `from == address(this)` → Refund edilmiş tokenların yeniden satışı.
+    /// - Diğer tüm adresler (kullanıcılar):
+    ///     - Yalnızca `refundInProgress == true` iken transfer yapabilir.
+    ///     - Bu durumda transferin hedefi zorunlu olarak `address(this)` olur
+    ///       (refund fonksiyonu içinde hardcode edilmiştir).
+    ///     - `proceedStatus == true` olan tokenlar **hiçbir koşulda transfer edilemez**.
+    ///
+    /// Güvenlik Varsayımı:
+    /// - `refundInProgress` flag’i **yalnızca refund fonksiyonu içinde**
+    ///   kısa süreli olarak `true` yapılır.
+    /// - Kullanıcılar, refund dışında herhangi bir şekilde transfer başlatamaz.
+    ///
+    /// @param from Tokenı gönderen adres.
+    /// @param tokenId Kontrol edilecek tokenId.
+    /// @custom:security Bu tasarım, NFT’lerin serbest dolaşımını engeller ve
+    /// sözleşmenin finansal mantığı (refund, resale, proceeds) dışına çıkılmasını önler.
     function _transferPrechecks(address from, uint256 tokenId) internal view {
         if (!(from == owner() || from == address(this))) {
             // Kullanıcı -> kontrat transferi sadece refund() akışı sırasında serbest
@@ -703,11 +1026,18 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         }
     }
 
-    /**
-     * @dev Interface destek bilgisini döner
-     * @param interfaceId Sorgulanan interface id
-     * @return true ise destekleniyor
-     */
+    /*//////////////////////////////////////////////////////////////
+                        INTERFACE SUPPORT
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Sözleşmenin desteklediği ERC standartlarını bildirir.
+    /// @dev
+    /// - ERC721A standart interface’leri desteklenir.
+    /// - EIP-4906 (`MetadataUpdate`, `BatchMetadataUpdate`) desteklenir.
+    ///   Bu sayede metadata güncellemeleri marketplace’lere doğru şekilde bildirilir.
+    ///
+    /// @param interfaceId Sorgulanan interface kimliği.
+    /// @return true Eğer interface destekleniyorsa.
     function supportsInterface(bytes4 interfaceId) public view override(ERC721A) returns (bool) {
         // EIP-4906 interface ID: 0x49064906
         return interfaceId == bytes4(0x49064906) || super.supportsInterface(interfaceId);

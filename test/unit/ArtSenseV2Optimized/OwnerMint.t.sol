@@ -117,7 +117,7 @@ contract OwnerMint is Test {
         vm.prank(OWNER);
         vm.expectEmit(false, false, false, true);
         emit BatchMetadataUpdate(0, totalSupply - 1);
-        nftContract.setBaseTokenURIs("ipfs://base2/", "ipfs://final2/");
+        nftContract.setTokenURIs("ipfs://base2/", "ipfs://final2/");
 
         assertEq(nftContract.tokenURI(0), "ipfs://base2/");
         // assertEq(nftContract.finalTokenURI(), "ipfs://final2/");

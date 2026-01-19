@@ -91,7 +91,7 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
 
         // TokenURI (opsiyonel)
         vm.prank(OWNER);
-        nft.setBaseTokenURIs("ipfs://base/", "ipfs://final/");
+        nft.setTokenURIs("ipfs://base/", "ipfs://final/");
     }
 
     // ============================================================

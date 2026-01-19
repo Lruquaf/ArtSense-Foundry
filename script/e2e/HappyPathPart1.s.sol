@@ -70,7 +70,7 @@ contract HappyPath1 is Script {
         nft.setWalletLimitExcludedWallet(ACTS[1], true);
 
         nft.setBaseContractURI("ipfs://contract-uri");
-        nft.setBaseTokenURIs("ipfs://base-token-uri/", "ipfs://final-token-uri/");
+        nft.setTokenURIs("ipfs://base-token-uri/", "ipfs://final-token-uri/");
 
         // seed USDC to users (for onchain purchases/refunds)
         // 1,000,000 USDC each

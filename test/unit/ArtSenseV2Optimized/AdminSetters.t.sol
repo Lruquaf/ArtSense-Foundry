@@ -303,7 +303,7 @@ contract AdminSetters is Test {
     function test_setBaseTokenURIs_onlyOwner() external {
         vm.prank(BOB);
         vm.expectRevert();
-        nftContract.setBaseTokenURIs("ipfs://base/", "ipfs://final/");
+        nftContract.setTokenURIs("ipfs://base/", "ipfs://final/");
     }
 
     // Bu event testi supply>0 gerektiriyor -> burada yapmıyoruz.

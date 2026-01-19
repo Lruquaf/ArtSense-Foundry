@@ -70,7 +70,7 @@ contract Admin is Script {
         } else if (a == keccak256("tokenuris")) {
             string memory baseUri = vm.envString("BASE_URI");
             string memory finalUri = vm.envString("FINAL_URI");
-            ArtSenseV2(nft).setBaseTokenURIs(baseUri, finalUri);
+            ArtSenseV2(nft).setTokenURIs(baseUri, finalUri);
             console.log("setBaseTokenURIs:", baseUri, finalUri);
         } else if (a == keccak256("pause")) {
             bool paused = vm.envBool("PAUSED");
