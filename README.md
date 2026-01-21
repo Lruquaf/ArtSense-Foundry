@@ -202,3 +202,72 @@ ArtSenseV2, klasik NFT satış sözleşmelerinin ötesine geçerek:
 
 sunan, modüler ve genişletilebilir bir satış protokolüdür.
 
+---
+
+## 🔐 Security, Disclosure & Contact Information
+
+### Security Contact
+
+If you discover a security vulnerability, unexpected behavior, or potential exploit in the ArtSenseV2 protocol, **please report it responsibly**.
+
+**Security Contact Email:**  
+📧 `security@artsense.xyz`
+
+- This address is actively monitored by the ArtSense core team.
+- Please **do not disclose vulnerabilities publicly** before contacting us.
+- We aim to acknowledge security reports within **48 hours**.
+- This contact address also serves as the official channel for **bug bounty–related communications**.
+
+---
+
+### 🐞 Bug Bounty & Responsible Disclosure
+
+ArtSenseV2 welcomes responsible disclosure from security researchers and auditors.
+
+Please report issues related to (but not limited to):
+
+- Smart contract vulnerabilities
+- Economic or incentive exploits
+- Access control or authorization flaws
+- Refund, inventory, or proceeds manipulation
+- Denial-of-service or griefing vectors
+
+When submitting a report, please include:
+- A clear description of the issue
+- Affected contract(s) and function(s)
+- Steps to reproduce (proof-of-concept if available)
+- Potential impact assessment
+
+> Bug bounty rewards (if applicable) are evaluated on a **case-by-case basis**, depending on severity, impact, and reproducibility.
+
+---
+
+### 📬 General Contact
+
+For non-security-related inquiries (integrations, partnerships, documentation questions):
+
+📧 `contact@artsense.xyz`
+
+---
+
+### 🚀 Deployed Contracts
+
+Below are the official deployment addresses of the ArtSenseV2 protocol.
+
+> ⚠️ Always verify contract addresses from this repository before interacting.
+
+#### Mainnet
+| Contract            | Address |
+| ------------------- | ------- |
+| ArtSenseV2Optimized | `0x...` |
+
+#### Testnets
+| Network | Contract            | Address |
+| ------- | ------------------- | ------- |
+| Sepolia | ArtSenseV2Optimized | `0x...` |
+
+Additional deployments will be added as the protocol expands to new networks.
+
+---
+
+
