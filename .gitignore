@@ -13,3 +13,8 @@ docs/
 
 # Dotenv file
 .env
+
+# Coverage files
+/coverage-artsense
+lcov-artsense.info
+lcov.info

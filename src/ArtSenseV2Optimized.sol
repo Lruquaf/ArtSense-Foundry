@@ -1007,7 +1007,7 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     ///     - Yalnızca `refundInProgress == true` iken transfer yapabilir.
     ///     - Bu durumda transferin hedefi zorunlu olarak `address(this)` olur
     ///       (refund fonksiyonu içinde hardcode edilmiştir).
-    ///     - `proceedStatus == true` olan tokenlar **hiçbir koşulda transfer edilemez**.
+    /// - `proceedStatus == true` olan tokenlar **hiçbir koşulda transfer edilemez**.
     ///
     /// Güvenlik Varsayımı:
     /// - `refundInProgress` flag’i **yalnızca refund fonksiyonu içinde**
@@ -1022,8 +1022,8 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         if (!(from == owner() || from == address(this))) {
             // Kullanıcı -> kontrat transferi sadece refund() akışı sırasında serbest
             if (!refundInProgress) revert ArtSenseV2__RefundTransferOnly();
-            if (tokenInfo[tokenId].proceedStatus) revert ArtSenseV2__UntransferrableToken();
         }
+        if (tokenInfo[tokenId].proceedStatus) revert ArtSenseV2__UntransferrableToken();
     }
 
     /*//////////////////////////////////////////////////////////////

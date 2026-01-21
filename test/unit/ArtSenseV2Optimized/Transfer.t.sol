@@ -234,6 +234,26 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
     }
 
     // ============================================================
+    // 7) UNTRANSFERRABLE: proceedStatus=true iken owner bile transfer edemez
+    // ============================================================
+
+    function test_ownerCannotTransfer_whenTokenMarkedProceeds() external afterDueDateWithProceedsSet {
+        uint256 tokenId = ownerReserveToken;
+
+        // ownerReserveToken zaten OWNER'da
+        assertEq(nft.ownerOf(tokenId), OWNER);
+
+        // proceedStatus'ü true yap
+        vm.prank(OWNER);
+        nft.payProceeds(tokenId, false); // onchain/offchain fark etmez; proceedStatus setleniyorsa yeter
+
+        // Artık transfer imkansız
+        vm.prank(OWNER);
+        vm.expectRevert(ArtSenseV2.ArtSenseV2__UntransferrableToken.selector);
+        nft.transferFrom(OWNER, CAROL, tokenId);
+    }
+
+    // ============================================================
     // Helpers
     // ============================================================
 
