@@ -80,6 +80,15 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     event ProceedsPaid(address indexed user, uint256 indexed tokenId, uint256 amount, bool isOnchainPayment);
     event Withdraw(address indexed to, uint256 amount);
     event Deposit(address indexed from, uint256 amount);
+    event SaleEnabledUpdated(bool indexed isEnabled);
+    event MaxPerWalletUpdated(uint256 indexed newLimit);
+    event WalletLimitExclusionUpdated(address indexed wallet, bool indexed isExcluded);
+    event PaymentTokenUpdated(address indexed previousToken, address indexed newToken);
+    event SaleQuantitiesUpdated(uint256 q1, uint256 q2);
+    event SalePricesUpdated(uint256 p1, uint256 p2);
+    event RefundParamsUpdated(uint96 indexed refundFeeBps);
+    event DueDateUpdated(uint256 indexed previousDueDate, uint256 indexed newDueDate);
+    event AuctionProceedsPerTokenUpdated(uint256 indexed previousAmount, uint256 indexed newAmount);
     event ContractURIUpdated(string newURI);
 
     /*//////////////////////////////////////////////////////////////
@@ -705,10 +714,12 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     /// - `true` olarak ayarlandığında public satış fonksiyonları (`purchase`, `purchaseForWeb2User`) aktif hale gelir.
     /// - `false` iken public satış başlatılamaz; ancak refund ve admin fonksiyonları çalışmaya devam edebilir.
     /// - Satış süresinin ayrıca `dueDate` ile sınırlı olduğu unutulmamalıdır.
+    /// - Başarılı güncellemede `SaleEnabledUpdated(isEnabled)` event’i yayınlanır.
     ///
     /// @param isEnabled `true` ise satış aktif, `false` ise pasif.
     function setSaleEnabled(bool isEnabled) external onlyOwner {
         saleEnabled = isEnabled;
+        emit SaleEnabledUpdated(isEnabled);
     }
 
     /// @notice Cüzdan başına maksimum sahip olunabilecek NFT sayısını ayarlar.
@@ -716,21 +727,25 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     /// - Bu limit yalnızca satın alma/mint işlemleri sırasında kontrol edilir.
     /// - Halihazırda bu limiti aşmış adresler için geriye dönük bir yaptırım uygulanmaz.
     /// - `walletLimitExcludedAddresses` ile muaf tutulan adresler bu kısıttan etkilenmez.
+    /// - Başarılı güncellemede `MaxPerWalletUpdated(newLimit)` event’i yayınlanır.
     ///
     /// @param newLimit Yeni cüzdan başına maksimum NFT adedi.
     function setMaxPerWallet(uint256 newLimit) external onlyOwner {
         maxPerWallet = newLimit;
+        emit MaxPerWalletUpdated(newLimit);
     }
 
     /// @notice Belirli bir adresi cüzdan başına mint limitinden muaf tutar veya muafiyeti kaldırır.
     /// @dev
     /// - Muaf adresler için `maxPerWallet` kontrolü uygulanmaz.
     /// - Genellikle admin, treasury veya backend cüzdanları için kullanılır.
+    /// - Başarılı güncellemede `WalletLimitExclusionUpdated(wallet, isExcluded)` event’i yayınlanır.
     ///
     /// @param wallet İşlem yapılacak adres.
     /// @param isExcluded `true` ise muaf, `false` ise limite tabi.
     function setWalletLimitExcludedWallet(address wallet, bool isExcluded) external onlyOwner {
         walletLimitExcludedAddresses[wallet] = isExcluded;
+        emit WalletLimitExclusionUpdated(wallet, isExcluded);
     }
 
     /// @notice Satış, refund ve proceeds işlemlerinde kullanılan ödeme tokenini günceller.
@@ -739,13 +754,19 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     /// - Tokenın `decimals()` değeri `TOKEN_DECIMALS` ile birebir eşleşmelidir.
     /// - Bu fonksiyon, sözleşmenin ödeme tokenine dair tüm varsayımlarını değiştirdiği için
     ///   yalnızca güvenilir ve davranışı bilinen ERC20 tokenlar kullanılmalıdır.
+    /// - Başarılı güncellemede `PaymentTokenUpdated(previousToken, newToken)` event’i yayınlanır.
     ///
     /// @param newToken Yeni ödeme tokeni adresi.
     function setPaymentToken(address newToken) external onlyOwner {
         if (newToken == address(0)) revert ArtSenseV2__ZeroAddress();
+
+        address previousToken = address(paymentToken);
+
         paymentToken = IERC20(newToken);
         uint8 paymentTokenDecimals = IERC20Decimals(newToken).decimals();
         if (paymentTokenDecimals != TOKEN_DECIMALS) revert ArtSenseV2__InvalidPaymentTokenDecimals();
+
+        emit PaymentTokenUpdated(previousToken, newToken);
     }
 
     /// @notice Public satış için tranche (kademe) miktarlarını günceller.
@@ -753,6 +774,7 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     /// - `q1 + q2 == PUBLIC_SUPPLY` olmalıdır.
     /// - Bu fonksiyon yalnızca miktarları günceller; mevcut `publicMinted` değeriyle uyumlu olacak
     ///   şekilde dikkatli kullanılmalıdır (özellikle satış devam ederken).
+    /// - Başarılı güncellemede `SaleQuantitiesUpdated(q1, q2)` event’i yayınlanır.
     ///
     /// @param q1 Pre-sale tranche miktarı.
     /// @param q2 Open-sale tranche miktarı.
@@ -760,18 +782,21 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
         if (q1 + q2 != PUBLIC_SUPPLY) revert ArtSenseV2__TierQuantityMismatch();
         preSaleQuantity = q1;
         openSaleQuantity = q2;
+        emit SaleQuantitiesUpdated(q1, q2);
     }
 
     /// @notice Public satış tranche fiyatlarını günceller.
     /// @dev
     /// - Fiyatlar yalnızca ileriye dönük olarak etkilidir.
     /// - Daha önce satılmış veya refund edilmiş tokenların `salePrice` kayıtları değişmez.
+    /// - Başarılı güncellemede `SalePricesUpdated(p1, p2)` event’i yayınlanır.
     ///
     /// @param p1 Pre-sale tranche fiyatı (paymentToken cinsinden).
     /// @param p2 Open-sale tranche fiyatı (paymentToken cinsinden).
     function setSalePrices(uint256 p1, uint256 p2) external onlyOwner {
         preSalePrice = p1;
         openSalePrice = p2;
+        emit SalePricesUpdated(p1, p2);
     }
 
     /// @notice Refund kesinti oranını günceller.
@@ -779,11 +804,13 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     /// - `refundFeeBps < BPS_DENOM` olmak zorundadır.
     /// - Yeni oran yalnızca bundan sonraki refund işlemleri için geçerlidir.
     /// - Daha önce yapılmış refund işlemlerini etkilemez.
+    /// - Başarılı güncellemede `RefundParamsUpdated(refundFeeBps_)` event’i yayınlanır.
     ///
     /// @param refundFeeBps_ Refund kesintisi (basis points).
     function setRefundParams(uint96 refundFeeBps_) external onlyOwner {
         if (refundFeeBps_ >= BPS_DENOM) revert ArtSenseV2__RefundFeeTooHigh();
         refundFeeBps = refundFeeBps_;
+        emit RefundParamsUpdated(refundFeeBps_);
     }
 
     /// @notice Satış ve refund için geçerli olan son tarihi (`dueDate`) günceller.
@@ -793,11 +820,16 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     ///   - Satış ve refund işlemleri bu tarihten sonra yapılamaz.
     ///   - Proceeds işlemleri bu tarihten sonra yapılabilir.
     /// - Satış veya refund devam ederken değiştirilmesi, operasyonel dikkat gerektirir.
+    /// - Başarılı güncellemede `DueDateUpdated(previousDueDate, dueDate_)` event’i yayınlanır.
     ///
     /// @param dueDate_ Yeni son işlem zamanı (timestamp).
     function setDueDate(uint256 dueDate_) external onlyOwner {
         if (dueDate_ <= block.timestamp) revert ArtSenseV2__DueDateInPast();
+
+        uint256 previousDueDate = dueDate;
+
         dueDate = dueDate_;
+        emit DueDateUpdated(previousDueDate, dueDate_);
     }
 
     /// @notice Müzayede veya nihai satış sonrası, her bir token için ödenecek proceeds tutarını ayarlar.
@@ -805,11 +837,16 @@ contract ArtSenseV2 is ERC721A, Ownable, Pausable, IERC4906 {
     /// - Bu değer sıfır olamaz.
     /// - Proceeds işlemleri (`payProceeds`) bu değer set edilmeden çalışmaz.
     /// - Tüm tokenlar için ortak ve sabit bir tutar uygulanır.
+    /// - Başarılı güncellemede `AuctionProceedsPerTokenUpdated(previousAmount, amount)` event’i yayınlanır.
     ///
     /// @param amount Her token için ödenecek `paymentToken` miktarı.
     function setAuctionProceeds(uint256 amount) external onlyOwner {
         if (amount == 0) revert ArtSenseV2__ZeroQuantity();
+
+        uint256 previousAmount = auctionProceedsPerToken;
+
         auctionProceedsPerToken = amount;
+        emit AuctionProceedsPerTokenUpdated(previousAmount, amount);
     }
 
     /// @notice Kontrat seviyesinde kullanılan metadata URI’ını günceller (OpenSea vb. için).
