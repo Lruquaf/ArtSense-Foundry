@@ -1,0 +1,32 @@
+name: artsense-infra
+
+services:
+    dashboard:
+        container_name: artsense-infra-dashboard
+        build:
+            context: ..
+            dockerfile: apps/dashboard/Dockerfile
+            args:
+                # Pass env vars as build args so they're embedded in the bundle at build time
+                # These are read from .env file in infra/ directory
+                - NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
+                - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
+                - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS}
+        ports:
+            - "5173:5173"
+        environment:
+            - PORT=5173
+        env_file:
+            - ../apps/dashboard/.env.local
+        restart: unless-stopped
+
+    worker:
+        container_name: artsense-infra-worker
+        build:
+            context: ..
+            dockerfile: apps/worker/Dockerfile
+        ports:
+            - "3000:3000"
+        env_file:
+            - ../apps/worker/.env.local
+        restart: unless-stopped

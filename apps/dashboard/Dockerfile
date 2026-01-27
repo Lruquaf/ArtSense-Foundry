@@ -1,0 +1,43 @@
+FROM node:20-alpine AS builder
+WORKDIR /repo
+
+# Build dependencies (cache layer)
+RUN apk add --no-cache python3 make g++
+
+# Copy only package files first for better caching
+COPY package.json package-lock.json* ./
+COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
+COPY apps/dashboard/package.json apps/dashboard/tsconfig.json apps/dashboard/next.config.js apps/dashboard/postcss.config.js apps/dashboard/tailwind.config.ts ./apps/dashboard/
+
+# Install dependencies (this layer will be cached if package files don't change)
+RUN npm ci --prefer-offline --no-audit
+
+# Copy source code
+COPY packages/contracts ./packages/contracts
+COPY apps/dashboard ./apps/dashboard
+# Copy only the required ABI file
+COPY out/ArtSenseV2Optimized.sol/ArtSenseV2.json ./out/ArtSenseV2Optimized.sol/ArtSenseV2.json
+
+# Build packages
+# Accept build args for environment variables (passed from docker-compose)
+ARG NEXT_PUBLIC_THIRDWEB_CLIENT_ID
+ARG NEXT_PUBLIC_ALCHEMY_API_KEY
+ARG NEXT_PUBLIC_CONTRACT_ADDRESS
+
+# Set as environment variables for Next.js build
+ENV NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
+ENV NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
+ENV NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS}
+
+RUN npm -w @fragmented-art/contracts run build
+RUN npm -w @fragmented-art/dashboard run build
+
+FROM node:20-alpine
+WORKDIR /repo
+ENV NODE_ENV=production
+ENV PORT=5173
+
+COPY --from=builder /repo ./
+
+EXPOSE 5173
+CMD ["npm","-w","@fragmented-art/dashboard","run","start"]

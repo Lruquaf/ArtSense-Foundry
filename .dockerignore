@@ -1,0 +1,36 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/.cache
+**/.DS_Store
+
+.git
+.gitignore
+README.md
+*.md
+
+# Foundry build artifacts (ABI lazım, out kalsın)
+cache
+broadcast
+coverage-artsense
+lcov*.info
+
+# Test files
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+test/
+
+# Development files
+**/.env.local
+**/.env.example
+.vscode
+.idea
+
+# Documentation
+DEV-HANDBOOK.md
+SECURITY.md
+aderyn-report.md
+coverage-summary.md

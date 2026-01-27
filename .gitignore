@@ -18,3 +18,7 @@ docs/
 /coverage-artsense
 lcov-artsense.info
 lcov.info
+
+# Node Modules
+node_modules/
+infra/.env
