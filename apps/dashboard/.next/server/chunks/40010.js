@@ -1,1 +1,0 @@
-"use strict";exports.id=40010,exports.ids=[40010],exports.modules={40010:(a,b,c)=>{c.r(b),c.d(b,{assertInsightEnabled:()=>e});var d=c(37114);async function e(a){let b=await (0,d.T8)();if(!a.every(a=>b.includes(a.id)))throw Error(`Insight is not available for chains ${a.filter(a=>!b.includes(a.id)).map(a=>a.id).join(", ")}`)}}};

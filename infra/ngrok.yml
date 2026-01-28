@@ -1,0 +1,7 @@
+version: "2"
+authtoken: ${NGROK_AUTHTOKEN}
+tunnels:
+  dashboard:
+    proto: http
+    addr: dashboard:5173
+    inspect: true

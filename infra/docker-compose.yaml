@@ -16,9 +16,12 @@ services:
             - "5173:5173"
         environment:
             - PORT=5173
+            # Webhook signing key (runtime environment variable, not build-time)
+            - ALCHEMY_WEBHOOK_SIGNING_KEY=${ALCHEMY_WEBHOOK_SIGNING_KEY:-}
         env_file:
             - ../apps/dashboard/.env.local
         restart: unless-stopped
+        # Dashboard doesn't depend on ngrok - ngrok depends on dashboard
 
     worker:
         container_name: artsense-infra-worker
@@ -30,3 +33,16 @@ services:
         env_file:
             - ../apps/worker/.env.local
         restart: unless-stopped
+
+    ngrok:
+        container_name: artsense-infra-ngrok
+        image: ngrok/ngrok:latest
+        command: http dashboard:5173 --log=stdout
+        environment:
+            - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+        ports:
+            - "4040:4040"  # ngrok web interface
+        restart: unless-stopped
+        depends_on:
+            dashboard:
+                condition: service_started

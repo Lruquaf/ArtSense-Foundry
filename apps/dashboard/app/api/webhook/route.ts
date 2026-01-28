@@ -21,6 +21,7 @@ export async function GET() {
  * POST: Receive Alchemy webhook events
  */
 export async function POST(request: NextRequest) {
+	console.log("[webhook] POST request received");
 	try {
 		// Get signing key from environment
 		const signingKey = process.env.ALCHEMY_WEBHOOK_SIGNING_KEY;
@@ -42,8 +43,22 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
+		console.log("[webhook] Signature header present, reading body...");
+		console.log(`[webhook] Signature: ${signature.substring(0, 20)}... (length: ${signature.length})`);
+
 		// Read raw body (for signature verification)
 		const body = await request.text();
+		console.log(`[webhook] Body length: ${body.length} characters`);
+		
+		// Check if signing key is configured
+		if (!signingKey || signingKey.length === 0) {
+			console.error("[webhook] Signing key is empty or not configured");
+			return NextResponse.json(
+				{ error: "Webhook signing key not configured" },
+				{ status: 500 },
+			);
+		}
+		console.log(`[webhook] Signing key length: ${signingKey.length} characters`);
 
 		// Process webhook
 		const result = await processWebhook(body, signature, signingKey);
@@ -55,6 +70,8 @@ export async function POST(request: NextRequest) {
 				{ status: 400 },
 			);
 		}
+
+		console.log(`[webhook] Successfully processed ${result.eventsProcessed} events`);
 
 		// Success response (Alchemy expects 2xx status)
 		return NextResponse.json({

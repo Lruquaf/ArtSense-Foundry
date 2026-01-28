@@ -1,1 +1,0 @@
-"use strict";(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[78983],{78983:(e,t,a)=>{a.r(t),a.d(t,{eth_estimateGas:()=>u});var s=a(51169);async function u(e,t){let a=await e({method:"eth_estimateGas",params:[t]});return(0,s.uU)(a)}}}]);

@@ -55,7 +55,33 @@ ngrok authtoken 2abc123def456ghi789jkl012mno345pqr678stu901vwx234yz_
 
 ---
 
-## 🚀 ADIM 2: Next.js Dev Server Başlatma
+## 🚀 ADIM 2: Docker Container'ı Rebuild Etme (Gerekli!)
+
+**ÖNEMLİ:** Yeni eklenen API route'ları Docker container'ında görünmesi için rebuild gerekli!
+
+### 2.1 Docker Container'ı Rebuild
+
+```bash
+cd "/Users/yavuzselim/Desktop/Dashone/Fragmented Art/infra"
+docker-compose build dashboard
+docker-compose up -d dashboard
+```
+
+Veya tüm servisleri rebuild etmek için:
+```bash
+cd "/Users/yavuzselim/Desktop/Dashone/Fragmented Art/infra"
+docker-compose down
+docker-compose build
+docker-compose up -d
+```
+
+### 2.2 Container Log'larını Kontrol
+
+```bash
+docker-compose logs -f dashboard
+```
+
+## 🚀 ADIM 3: Next.js Dev Server Başlatma (Local Development için)
 
 ### 2.1 Environment Variables Ayarlama
 

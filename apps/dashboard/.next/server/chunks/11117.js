@@ -1,1 +1,0 @@
-"use strict";exports.id=11117,exports.ids=[11117],exports.modules={11117:(a,b,c)=>{c.r(b),c.d(b,{default:()=>d});let d={connecting:"スマートアカウントに接続中",failedToConnect:"スマートアカウントへの接続に失敗しました",wrongNetworkScreen:{failedToSwitch:"ネットワークの切り替えに失敗しました",subtitle:"ウォレットが必要なネットワークに接続されていません",title:"ネットワークが違います"}}}};

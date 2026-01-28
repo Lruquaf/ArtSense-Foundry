@@ -1,1 +1,0 @@
-"use strict";exports.id=37447,exports.ids=[37447],exports.modules={37447:(a,b,c)=>{c.r(b),c.d(b,{eth_estimateGas:()=>e});var d=c(87755);async function e(a,b){let c=await a({method:"eth_estimateGas",params:[b]});return(0,d.uU)(c)}}};
