@@ -11,8 +11,26 @@ lib/
 # Docs
 docs/
 
-# Dotenv file
+# Environment files - ignore all env files except .env.example (template)
 .env
+.env.*
+*.env
+*.env.local
+*.env.*.local
+.envrc
+.env.backup
+.env.production
+.env.development
+.env.test
+.env.staging
+# Recursive patterns for all directories
+**/.env
+**/.env.local
+**/.env.*
+**/.env.*.local
+# Allow .env.example as template (must come after ignore patterns)
+!.env.example
+!**/.env.example
 
 # Coverage files
 /coverage-artsense
@@ -21,4 +39,3 @@ lcov.info
 
 # Node Modules
 node_modules/
-infra/.env
