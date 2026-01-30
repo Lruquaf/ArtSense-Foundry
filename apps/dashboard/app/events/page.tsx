@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { shortenAddress } from "@/lib/format";
 import { type ParsedEvent } from "@/lib/events";
 
@@ -42,35 +42,56 @@ export default function EventsPage() {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [filterType, setFilterType] = useState<string>("all");
+	const [backfillLoading, setBackfillLoading] = useState(false);
+	const [backfillError, setBackfillError] = useState<string | null>(null);
+
+	const fetchEvents = useCallback(async () => {
+		try {
+			setLoading(true);
+			const url =
+				filterType === "all"
+					? "/api/events?limit=100"
+					: `/api/events?type=${filterType}&limit=100`;
+			const response = await fetch(url);
+			if (!response.ok) {
+				throw new Error(`HTTP error! status: ${response.status}`);
+			}
+			const data = await response.json();
+			setEvents(data.events || []);
+			setError(null);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Failed to fetch events");
+			console.error("[events] Fetch error:", err);
+		} finally {
+			setLoading(false);
+		}
+	}, [filterType]);
 
 	useEffect(() => {
-		const fetchEvents = async () => {
-			try {
-				setLoading(true);
-				const url =
-					filterType === "all"
-						? "/api/events?limit=100"
-						: `/api/events?type=${filterType}&limit=100`;
-				const response = await fetch(url);
-				if (!response.ok) {
-					throw new Error(`HTTP error! status: ${response.status}`);
-				}
-				const data = await response.json();
-				setEvents(data.events || []);
-				setError(null);
-			} catch (err) {
-				setError(err instanceof Error ? err.message : "Failed to fetch events");
-				console.error("[events] Fetch error:", err);
-			} finally {
-				setLoading(false);
-			}
-		};
-
 		fetchEvents();
-		const interval = setInterval(fetchEvents, 5000); // Her 5 saniyede bir güncelle
-
+		const interval = setInterval(fetchEvents, 5000);
 		return () => clearInterval(interval);
-	}, [filterType]);
+	}, [fetchEvents]);
+
+	const handleBackfill = async () => {
+		setBackfillError(null);
+		setBackfillLoading(true);
+		try {
+			const res = await fetch("/api/events/backfill", { method: "POST" });
+			const data = await res.json();
+			if (!res.ok) {
+				throw new Error(data.message || data.error || "Backfill failed");
+			}
+			await fetchEvents();
+		} catch (err) {
+			setBackfillError(
+				err instanceof Error ? err.message : "Failed to load history",
+			);
+			console.error("[events] Backfill error:", err);
+		} finally {
+			setBackfillLoading(false);
+		}
+	};
 
 	const eventTypes = [
 		"all",
@@ -93,8 +114,21 @@ export default function EventsPage() {
 				<h1 className="mt-2 text-3xl font-semibold">Events</h1>
 			</header>
 
-			{/* Filter */}
-			<div className="mb-6 flex flex-wrap gap-2">
+			{/* Backfill + Filter */}
+			<div className="mb-6 flex flex-wrap items-center gap-2">
+				<button
+					onClick={handleBackfill}
+					disabled={backfillLoading}
+					className="rounded-full border border-emerald-500 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+				>
+					{backfillLoading ? "Yükleniyor…" : "Tüm geçmişi yükle"}
+				</button>
+				{backfillError && (
+					<span className="text-sm text-red-600 dark:text-red-400">
+						{backfillError}
+					</span>
+				)}
+				<span className="ml-2 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700" />
 				{eventTypes.map((type) => (
 					<button
 						key={type}
@@ -136,8 +170,9 @@ export default function EventsPage() {
 			{!loading && events.length === 0 && (
 				<div className="rounded-xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
 					<p className="text-neutral-500 dark:text-neutral-400">
-						No events found. Events will appear here when they are emitted from the
-						contract.
+						Henüz event yok. Kontrattan event yayıldıkça burada görünecek; creation
+						anından itibaren tüm geçmişi görmek için &quot;Tüm geçmişi yükle&quot;
+						butonuna tıklayın.
 					</p>
 				</div>
 			)}

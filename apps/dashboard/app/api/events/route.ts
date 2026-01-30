@@ -1,6 +1,6 @@
 // Event feed API endpoint
 import { NextRequest, NextResponse } from "next/server";
-import { eventStore, type EventType } from "@/lib/events";
+import { eventStore, type EventType, serializeEventArgs } from "@/lib/events";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,8 +35,14 @@ export async function GET(request: NextRequest) {
 		// Limit results
 		const limited = events.slice(0, Math.min(limit, 1000));
 
+		// Serialize events: convert BigInt values to strings for JSON serialization
+		const serializedEvents = limited.map((event) => ({
+			...event,
+			args: serializeEventArgs(event.args),
+		}));
+
 		return NextResponse.json({
-			events: limited,
+			events: serializedEvents,
 			total: events.length,
 			returned: limited.length,
 			timestamp: new Date().toISOString(),
