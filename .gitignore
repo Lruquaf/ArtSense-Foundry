@@ -1,12 +1,9 @@
-# Compiler files
-cache/
-out/
-lib/
-
-# Ignores development broadcast logs
-!/broadcast
-/broadcast/*/31337/
-/broadcast/**/dry-run/
+# Foundry artifacts (foundry project lives in foundry/; ignore if generated at root by mistake)
+/cache/
+/out/
+/coverage-artsense
+/lcov-artsense.info
+/lcov.info
 
 # Docs
 docs/
@@ -23,19 +20,16 @@ docs/
 .env.development
 .env.test
 .env.staging
-# Recursive patterns for all directories
 **/.env
 **/.env.local
 **/.env.*
 **/.env.*.local
-# Allow .env.example as template (must come after ignore patterns)
 !.env.example
 !**/.env.example
 
-# Coverage files
-/coverage-artsense
-lcov-artsense.info
-lcov.info
-
 # Node Modules
 node_modules/
+
+# Next.js build output (do not commit)
+**/.next/
+.next/

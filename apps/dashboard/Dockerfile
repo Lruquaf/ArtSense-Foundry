@@ -15,8 +15,8 @@ RUN npm ci --prefer-offline --no-audit
 # Copy source code
 COPY packages/contracts ./packages/contracts
 COPY apps/dashboard ./apps/dashboard
-# Copy only the required ABI file
-COPY out/ArtSenseV2Optimized.sol/ArtSenseV2.json ./out/ArtSenseV2Optimized.sol/ArtSenseV2.json
+# Copy only the required ABI file (foundry project lives in foundry/)
+COPY foundry/out/ArtSenseV2Optimized.sol/ArtSenseV2.json ./foundry/out/ArtSenseV2Optimized.sol/ArtSenseV2.json
 
 # Build packages
 # Accept build args for environment variables (passed from docker-compose)
