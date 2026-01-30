@@ -228,6 +228,9 @@ endif
 	web2purchase refundweb2 payproceeds ownermint deposit withdraw \
 	web2purchase-anvil refundweb2-anvil payproceeds-anvil ownermint-anvil deposit-anvil withdraw-anvil \
 	web2purchase-eth-sepolia refundweb2-eth-sepolia payproceeds-eth-sepolia ownermint-eth-sepolia deposit-eth-sepolia withdraw-eth-sepolia \
+	web2purchase-batch web2purchase-batch-anvil web2purchase-batch-eth-sepolia \
+	payproceeds-batch payproceeds-batch-anvil payproceeds-batch-eth-sepolia \
+	update-latest-deployment \
 	status status-anvil status-eth-sepolia \
 	anvil-fastforward \
 	happy1-anvil happy2-anvil happy-anvil \
@@ -289,6 +292,16 @@ help:
 	@echo "  make deposit     [NET=...] AMOUNT=10.25                         deposit(AMOUNT USDC, auto converts; script approves if needed)"
 	@echo "  make withdraw    [NET=...] TO=0x.. AMOUNT=5.75                  withdraw(TO, AMOUNT USDC, auto converts)"
 	@echo ""
+	@echo "BATCH (JSON list)"
+	@echo "  BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch [NET=...]"
+	@echo "  BATCH_JSON=script/data/payproceeds_batch.json   make payproceeds-batch [NET=...]"
+	@echo "  make web2purchase-batch-anvil | web2purchase-batch-eth-sepolia"
+	@echo "  make payproceeds-batch-anvil | payproceeds-batch-eth-sepolia"
+	@echo ""
+	@echo "DEPLOYMENT DATA"
+	@echo "  make update-latest-deployment   Regenerate LatestDeployment.json from broadcast/ and out/"
+	@echo "  (Runs automatically after make deploy and make deploy-usdc-mock.)"
+	@echo ""
 	@echo "NOTE"
 	@echo "  All admin and interaction commands are state-changing."
 	@echo "  On eth-mainnet they require CONFIRM_MAINNET=true."
@@ -325,6 +338,7 @@ anvil:
 
 deploy: require-auth require-verify-key require-mainnet-confirm
 	$(call FORGE_DEPLOY_SCRIPT,$(DEPLOY_SCRIPT_V2_5))
+	@$(MAKE) update-latest-deployment
 
 # Backwards-compatible deploy aliases
 deploy-anvil:
@@ -463,6 +477,39 @@ payproceeds-anvil:
 payproceeds-eth-sepolia:
 	@$(MAKE) payproceeds NET=eth-sepolia TOKEN_ID=$(TOKEN_ID) ONCHAIN=$(ONCHAIN)
 
+# -----------------------------------------------------------------------------
+# Batch (JSON-driven)
+# -----------------------------------------------------------------------------
+# BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch NET=anvil
+BATCH_JSON ?= script/data/purchaseweb2_batch.json
+
+web2purchase-batch: require-auth require-mainnet-confirm
+	$(call REQUIRE,BATCH_JSON,Example: BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch NET=anvil)
+	BATCH_JSON=$(BATCH_JSON) $(call FORGE_SCRIPT,script/Interactions/PurchaseWeb2Batch.s.sol:PurchaseWeb2Batch)
+
+web2purchase-batch-anvil:
+	@$(MAKE) web2purchase-batch NET=anvil BATCH_JSON=$(BATCH_JSON)
+
+web2purchase-batch-eth-sepolia:
+	@$(MAKE) web2purchase-batch NET=eth-sepolia BATCH_JSON=$(BATCH_JSON)
+
+# BATCH_JSON=script/data/payproceeds_batch.json make payproceeds-batch NET=anvil
+payproceeds-batch: require-auth require-mainnet-confirm
+	$(call REQUIRE,BATCH_JSON,Example: BATCH_JSON=script/data/payproceeds_batch.json make payproceeds-batch NET=anvil)
+	BATCH_JSON=$(BATCH_JSON) $(call FORGE_SCRIPT,script/Interactions/PayProceedsBatch.s.sol:PayProceedsBatch)
+
+payproceeds-batch-anvil:
+	@$(MAKE) payproceeds-batch NET=anvil BATCH_JSON=$(BATCH_JSON)
+
+payproceeds-batch-eth-sepolia:
+	@$(MAKE) payproceeds-batch NET=eth-sepolia BATCH_JSON=$(BATCH_JSON)
+
+# -----------------------------------------------------------------------------
+# LatestDeployment.json (post-deploy)
+# -----------------------------------------------------------------------------
+update-latest-deployment:
+	node scripts/update-latest-deployment.js
+
 # ownerMint(TO, QTY)
 ownermint: require-auth require-mainnet-confirm
 	$(call REQUIRE,TO,Example: make ownermint NET=$(NET) TO=0xabc... QTY=2)
@@ -572,6 +619,7 @@ DEPLOY_USDC_MOCK ?= script/DeployUSDCMock.s.sol:DeployUSDCMock
 
 deploy-usdc-mock: require-auth require-verify-key
 	$(call FORGE_DEPLOY_SCRIPT,$(DEPLOY_USDC_MOCK))
+	@$(MAKE) update-latest-deployment
 
 
 build:

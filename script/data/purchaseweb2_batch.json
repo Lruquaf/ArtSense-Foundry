@@ -1,0 +1,8 @@
+{
+  "count": 3,
+  "items": [
+    { "name": "Ahmet Yılmaz", "qty": 2, "to": "0xA0fAD6aaD392D81B803fbb48954f6cA7CC2Aa44A" },
+    { "name": "Ayşe Kaya", "qty": 1, "to": "0x96a03850D44136dA09Cc639240fc27A61b68E2f9" },
+    { "name": "Mehmet Demir", "qty": 1, "to": "0x994D675be96f71203F3a01EC4d6861beea9BcA3D" }
+  ]
+}

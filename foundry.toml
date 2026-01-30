@@ -7,6 +7,8 @@ via_ir = true
 fs_permissions = [
     { access = "read", path = "./broadcast" },
     { access = "read", path = "./deployments" },
+    # Batch scripts: JSON listesi (script/data/purchaseweb2_batch.json, payproceeds_batch.json)
+    { access = "read", path = "./script/data" },
 ]
 
 remappings = [
