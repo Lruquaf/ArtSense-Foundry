@@ -1,7 +1,12 @@
 # Compiler files
-cache/
-out/
-lib/
+/cache/
+/out/
+/lib/
+
+# Folders for Admin Dashboard
+foundry/
+apps/
+packages/
 
 # Ignores development broadcast logs
 !/broadcast
@@ -18,3 +23,4 @@ docs/
 /coverage-artsense
 lcov-artsense.info
 lcov.info
+node_modules
