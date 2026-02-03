@@ -9,5 +9,9 @@
 		"build": "npm -ws run build",
 		"dev": "npm -ws run dev",
 		"lint": "npm -ws run lint"
+	},
+	"dependencies": {
+		"@types/cors": "^2.8.19",
+		"cors": "^2.8.6"
 	}
 }

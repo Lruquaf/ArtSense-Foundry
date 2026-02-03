@@ -11,6 +11,9 @@
 /coverage-artsense
 /lcov-artsense.info
 /lcov.info
+/lib/
+foundry/broadcast/**/run-*.json
+!foundry/broadcast/**/run-latest.json
 
 # Docs
 docs/
@@ -44,6 +47,9 @@ node_modules/
 # TypeScript / Node build output
 **/dist/
 dist/
+
+# Old dashboard Prisma (moved to packages/db)
+apps/dashboard/prisma/
 
 # Logs and misc
 *.log

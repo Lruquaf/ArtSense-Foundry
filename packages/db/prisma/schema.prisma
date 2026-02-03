@@ -1,0 +1,28 @@
+// Prisma schema – veritabanı işleri (packages/db)
+generator client {
+	provider = "prisma-client-js"
+}
+
+datasource db {
+	provider = "postgresql"
+	url      = env("DATABASE_URL")
+}
+
+model Event {
+	id               String   @id // txHash-logIndex (lowercase)
+	type             String   @db.VarChar(50)
+	contractAddress  String   @db.VarChar(42)
+	transactionHash  String   @db.VarChar(66)
+	blockNumber      BigInt
+	blockTimestamp   BigInt
+	logIndex         Int
+	args             Json
+
+	createdAt        DateTime @default(now())
+
+	@@index([blockNumber(sort: Desc)])
+	@@index([type])
+	@@index([contractAddress])
+	@@index([createdAt(sort: Desc)])
+	@@map("events")
+}

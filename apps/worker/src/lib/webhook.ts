@@ -2,8 +2,8 @@
 import { createHash, createHmac } from "crypto";
 import { decodeEventLog, type Abi } from "viem";
 import { ArtSenseV2ABI } from "@fragmented-art/contracts";
-import { getContractAddress } from "./web3";
-import { eventStore, type ParsedEvent, type EventType } from "./events";
+import { getContractAddress } from "./config.js";
+import { addEvent, type ParsedEvent, type EventType } from "@fragmented-art/db";
 
 /**
  * Alchemy webhook signature verification
@@ -72,20 +72,33 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 	try {
 		const contractAddress = getContractAddress()?.toLowerCase();
 		if (!contractAddress) {
-			console.warn("[webhook] Contract address not configured");
+			console.warn("[webhook] ❌ Contract address not configured");
+			console.warn("[webhook] Check NEXT_PUBLIC_CONTRACT_ADDRESS or CONTRACT_ADDRESS env var");
 			return parsed;
 		}
+		console.log(`[webhook] ✅ Contract address configured: ${contractAddress}`);
 
 		// Log raw payload for debugging
-		console.log("[webhook] Received payload, checking structure...");
+		console.log("[webhook] 🔍 Analyzing payload structure...");
 		
 		const data = payload as Record<string, unknown>;
 		
-		console.log("[webhook] Payload structure check:");
+		console.log("[webhook] 📊 Payload structure analysis:");
 		console.log("  - Top-level keys:", Object.keys(data).join(", "));
 		console.log("  - Has 'block' key:", "block" in data);
 		console.log("  - Has 'event' key:", "event" in data);
 		console.log("  - Has 'logs' key:", "logs" in data);
+		console.log("  - Has 'webhookId' key:", "webhookId" in data);
+		console.log("  - Has 'id' key:", "id" in data);
+		console.log("  - Has 'type' key:", "type" in data);
+		
+		// Log payload type if available
+		if (data.type) {
+			console.log(`[webhook] 📋 Webhook type: ${data.type}`);
+		}
+		if (data.webhookId) {
+			console.log(`[webhook] 🆔 Webhook ID: ${data.webhookId}`);
+		}
 		
 		// Debug: Log block structure if exists
 		if (data.block && typeof data.block === "object") {
@@ -106,6 +119,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 		console.log(JSON.stringify(payload, null, 2));
 
 		// Extract logs from different payload formats
+		console.log("[webhook] 🔍 Starting log extraction...");
 		const logs: Array<{
 			address: string;
 			topics: string[];
@@ -151,14 +165,24 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 
 			// Direct logs from block.logs
 			if (block.logs) {
-				console.log(`[webhook] Found ${block.logs.length} logs in block.logs`);
+				console.log(`[webhook] 📋 Format 1a: Found ${block.logs.length} logs in block.logs`);
+				let matchingLogs = 0;
 				for (const log of block.logs) {
 					// GraphQL'de address direkt field olarak gelir, account.address değil
 					const logAddress = (log.address || log.account?.address)?.toLowerCase();
+					if (!logAddress) {
+						console.warn(`[webhook] ⚠️  Log missing address field`);
+						continue;
+					}
+					
 					if (logAddress === contractAddress) {
+						matchingLogs++;
 						const txHash = log.transaction?.hash || "";
 						if (!txHash) {
-							console.warn(`[webhook] Log missing transaction hash:`, log);
+							console.warn(`[webhook] ⚠️  Log missing transaction hash:`, {
+								logIndex: log.index,
+								address: logAddress,
+							});
 						}
 						logs.push({
 							address: log.address || log.account?.address || "",
@@ -177,11 +201,12 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 								: undefined,
 							transactionHash: txHash,
 						});
-						console.log(`[webhook] Added log: ${txHash}-${log.index || 0}`);
+						console.log(`[webhook] ✅ Added matching log: ${txHash}-${log.index || 0} (address: ${logAddress})`);
 					} else {
-						console.debug(`[webhook] Log address mismatch: ${logAddress} !== ${contractAddress}`);
+						console.log(`[webhook] ⏭️  Skipped log (address mismatch): ${logAddress} !== ${contractAddress}`);
 					}
 				}
+				console.log(`[webhook] 📊 Format 1a summary: ${matchingLogs}/${block.logs.length} logs matched contract address`);
 			}
 
 			// Logs from block.transactions (fallback format)
@@ -233,6 +258,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 						number?: number | string;
 						timestamp?: number | string;
 						logs?: Array<{
+							address?: string; // Some formats have direct address
 							account?: {
 								address?: string;
 							};
@@ -249,36 +275,51 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 					if (block.logs && Array.isArray(block.logs)) {
 						console.log(`  - Block.logs length: ${block.logs.length}`);
 						for (const log of block.logs) {
-							const logAddress = (log.account?.address || "")?.toLowerCase();
+							// Try both address formats: direct address or account.address
+							const logAddress = (log.address || log.account?.address || "")?.toLowerCase();
+							if (!logAddress) {
+								console.warn(`[webhook] Log missing address field:`, log);
+								continue;
+							}
+							
 							if (logAddress === contractAddress) {
 								const txHash = log.transaction?.hash || "";
 								if (!txHash) {
 									console.warn(`[webhook] Log missing transaction hash:`, log);
 									continue;
 								}
+								
+								const blockNum = typeof block.number === "string" 
+									? parseInt(block.number, 10) 
+									: block.number || 0;
+								const blockTs = block.timestamp
+									? typeof block.timestamp === "string"
+										? parseInt(block.timestamp, 10)
+										: block.timestamp
+									: undefined;
+								
 								logs.push({
-									address: log.account?.address || "",
+									address: log.address || log.account?.address || "",
 									topics: log.topics || [],
 									data: log.data || "0x",
 									logIndex: typeof log.index === "string" ? parseInt(log.index, 10) : log.index || 0,
-									blockNumber:
-										typeof block.number === "string"
-											? parseInt(block.number, 10)
-											: block.number || 0,
-									blockTimestamp: block.timestamp
-										? typeof block.timestamp === "string"
-											? parseInt(block.timestamp, 10)
-											: block.timestamp
-										: undefined,
+									blockNumber: blockNum,
+									blockTimestamp: blockTs,
 									transactionHash: txHash,
 								});
-								console.log(`[webhook] Added log from event.data.block.logs: ${txHash}-${log.index || 0}`);
+								console.log(`[webhook] ✅ Added log from event.data.block.logs: ${txHash}-${log.index || 0} (block ${blockNum})`);
 							} else {
-								console.debug(`[webhook] Log address mismatch: ${logAddress} !== ${contractAddress}`);
+								console.debug(`[webhook] Log address mismatch: ${logAddress} !== ${contractAddress} (skipping)`);
 							}
 						}
+					} else {
+						console.log("  - Block.logs is not an array or missing");
 					}
+				} else {
+					console.log("  - event.data.block not found");
 				}
+			} else {
+				console.log("  - event.data not found");
 			}
 			
 			// Check if event has activity array (Address Activity webhook - fallback)
@@ -312,19 +353,29 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 		}
 
 		// Decode each log using ABI
-		console.log(`[webhook] Attempting to decode ${logs.length} logs`);
+		console.log(`[webhook] 🔓 Step 3.1: Attempting to decode ${logs.length} logs using ArtSenseV2 ABI`);
+		let decodedCount = 0;
+		let failedCount = 0;
+		
 		for (const log of logs) {
 			try {
 				// Ensure topics array has at least event signature (first topic)
 				if (!log.topics || log.topics.length === 0) {
-					console.warn(`[webhook] Log missing topics: ${log.transactionHash}-${log.logIndex}`);
+					console.warn(`[webhook] ⚠️  Log missing topics: ${log.transactionHash}-${log.logIndex}`);
+					failedCount++;
 					continue;
 				}
 
 				if (!log.transactionHash) {
-					console.warn(`[webhook] Log missing transaction hash: ${log.logIndex}`);
+					console.warn(`[webhook] ⚠️  Log missing transaction hash: ${log.logIndex}`);
+					failedCount++;
 					continue;
 				}
+
+				console.log(`[webhook] 🔍 Decoding log ${log.transactionHash}-${log.logIndex}:`);
+				console.log(`[webhook]   - Topics count: ${log.topics.length}`);
+				console.log(`[webhook]   - First topic (event signature): ${log.topics[0]?.substring(0, 20)}...`);
+				console.log(`[webhook]   - Data length: ${log.data.length} chars`);
 
 				// viem expects a tuple type: [signature, ...args]
 				const topicsTuple = log.topics as [`0x${string}`, ...`0x${string}`[]];
@@ -338,7 +389,8 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 				if (decoded.eventName) {
 					const txHash = String(log.transactionHash).toLowerCase();
 					const eventId = `${txHash}-${log.logIndex}`;
-					console.log(`[webhook] Successfully decoded event: ${decoded.eventName} (${eventId})`);
+					decodedCount++;
+					console.log(`[webhook] ✅ Successfully decoded event: ${decoded.eventName} (${eventId})`);
 
 					// Convert args to Record<string, unknown>
 					// decoded.args can be readonly unknown[] or Record<string, unknown>
@@ -379,25 +431,43 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 				}
 			} catch (error) {
 				// Log decode hatası (bu contract'a ait olmayan event olabilir)
+				failedCount++;
 				console.warn(
-					`[webhook] Failed to decode log ${log.transactionHash || "unknown"}-${log.logIndex}:`,
+					`[webhook] ❌ Failed to decode log ${log.transactionHash || "unknown"}-${log.logIndex}:`,
 					error instanceof Error ? error.message : String(error),
 				);
-				if (process.env.NODE_ENV === "development") {
-					console.log(`[webhook] Log details:`, {
-						topics: log.topics,
-						data: log.data,
-						address: log.address,
-					});
-				}
+				console.log(`[webhook] Log details:`, {
+					topics: log.topics?.map(t => t.substring(0, 20) + "..."),
+					dataLength: log.data?.length,
+					address: log.address,
+					blockNumber: log.blockNumber,
+				});
 			}
 		}
 
+		console.log(`[webhook] 📊 Decoding summary: ${decodedCount} decoded, ${failedCount} failed, ${logs.length} total logs`);
+
 		if (parsed.length > 0) {
-			console.log(`[webhook] Successfully parsed ${parsed.length} events`);
+			console.log(`[webhook] ✅ Successfully parsed ${parsed.length} events from ${logs.length} logs`);
+			console.log(`[webhook] Event types:`, parsed.map(e => e.type).join(", "));
+		} else if (logs.length > 0) {
+			console.warn(`[webhook] ⚠️  Found ${logs.length} logs but parsed 0 events`);
+			console.warn(`[webhook] Possible reasons:`);
+			console.warn(`  - Logs don't match ArtSenseV2 ABI`);
+			console.warn(`  - ABI is missing or incorrect`);
+			console.warn(`  - Event signatures don't match`);
+		} else {
+			console.log(`[webhook] ℹ️  No logs found in payload for contract ${contractAddress}`);
+			console.log(`[webhook] This could mean:`);
+			console.log(`  - No events were emitted in this block`);
+			console.log(`  - Webhook is not configured correctly`);
+			console.log(`  - Contract address mismatch`);
 		}
 	} catch (error) {
-		console.error("[webhook] Parse error:", error);
+		console.error("[webhook] ❌ Parse error:", error);
+		if (error instanceof Error) {
+			console.error("[webhook] Error stack:", error.stack);
+		}
 	}
 
 	return parsed;
@@ -412,30 +482,81 @@ export async function processWebhook(
 	signingKey: string,
 ): Promise<{ success: boolean; eventsProcessed: number; error?: string }> {
 	try {
+		// Early return for empty body (handled in route, but double-check here)
+		if (body.length === 0) {
+			console.log("[webhook] ℹ️  Empty body - skipping processing");
+			return { success: true, eventsProcessed: 0 };
+		}
+
+		console.log("[webhook] 🔐 Step 1: Verifying signature...");
+		
 		// Verify signature
 		if (!signature) {
+			console.error("[webhook] ❌ No signature provided");
 			return { success: false, eventsProcessed: 0, error: "Missing signature" };
 		}
 
 		const isValid = verifyAlchemySignature(body, signature, signingKey);
 		if (!isValid) {
+			console.error("[webhook] ❌ Signature verification failed");
+			console.error("[webhook] Check ALCHEMY_WEBHOOK_SIGNING_KEY matches Alchemy Dashboard");
 			return { success: false, eventsProcessed: 0, error: "Invalid signature" };
 		}
+		console.log("[webhook] ✅ Signature verified successfully");
 
 		// Parse payload
-		const payload = JSON.parse(body);
-		const events = parseAlchemyWebhook(payload);
-
-		// Store events
-		console.log(`[webhook] Storing ${events.length} events`);
-		for (const event of events) {
-			eventStore.add(event);
-			console.log(`[webhook] Stored event: ${event.type} (${event.id})`);
+		console.log("[webhook] 📝 Step 2: Parsing JSON payload...");
+		let payload: unknown;
+		try {
+			payload = JSON.parse(body);
+			console.log("[webhook] ✅ JSON parsed successfully");
+		} catch (parseError) {
+			console.error("[webhook] ❌ JSON parse error:", parseError);
+			console.error("[webhook] Body preview:", body.substring(0, 200));
+			return {
+				success: false,
+				eventsProcessed: 0,
+				error: `JSON parse error: ${parseError instanceof Error ? parseError.message : "Unknown"}`,
+			};
 		}
 
-		return { success: true, eventsProcessed: events.length };
+		// Parse events from payload
+		console.log("[webhook] 🔍 Step 3: Parsing events from payload...");
+		const events = parseAlchemyWebhook(payload);
+		console.log(`[webhook] ✅ Parsed ${events.length} event(s) from payload`);
+
+		if (events.length === 0) {
+			console.warn("[webhook] ⚠️  No events parsed from payload");
+			console.warn("[webhook] This could mean:");
+			console.warn("  - Payload format is not recognized");
+			console.warn("  - No logs match the contract address");
+			console.warn("  - Events are in a different format than expected");
+		}
+
+		// Store events to DB
+		console.log(`[webhook] 💾 Step 4: Storing ${events.length} events to database...`);
+
+		let storedCount = 0;
+		for (const event of events) {
+			const inserted = await addEvent(event);
+			if (inserted) {
+				storedCount++;
+				console.log(`[webhook] ✅ Stored NEW event: ${event.type} (${event.id}) - block ${event.blockNumber}`);
+			} else {
+				console.log(`[webhook] ⚠️  Skipped duplicate event: ${event.type} (${event.id})`);
+			}
+		}
+
+		console.log(`[webhook] ✅ Step 4 complete: ${storedCount} new events stored, ${events.length - storedCount} duplicates skipped`);
+		
+		return { success: true, eventsProcessed: storedCount };
 	} catch (error) {
-		console.error("[webhook] Processing error:", error);
+		console.error("[webhook] ❌ Processing error:", error);
+		if (error instanceof Error) {
+			console.error("[webhook] Error name:", error.name);
+			console.error("[webhook] Error message:", error.message);
+			console.error("[webhook] Error stack:", error.stack);
+		}
 		return {
 			success: false,
 			eventsProcessed: 0,

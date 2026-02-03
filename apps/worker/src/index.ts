@@ -4,6 +4,7 @@ import {
 	getArtSenseV2Contract,
 	ARTSENSE_V2_SEPOLIA_ADDRESS,
 } from "@fragmented-art/contracts";
+import { startServer } from "./server.js";
 
 const clientId = process.env.THIRDWEB_CLIENT_ID;
 const alchemyKey = process.env.ALCHEMY_API_KEY;
@@ -26,34 +27,33 @@ const contract = getArtSenseV2Contract({
 const interval = Number(process.env.POLL_INTERVAL_MS ?? "15000");
 
 async function tick() {
-	// Worker tarafında önerilen okuma: readContract. :contentReference[oaicite:5]{index=5}
 	const totalSupply = await readContract({
 		contract,
 		method: "function totalSupply() view returns (uint256)",
 		params: [],
 	});
-
 	const saleEnabled = await readContract({
 		contract,
 		method: "function saleEnabled() view returns (bool)",
 		params: [],
 	});
-
 	const dueDate = await readContract({
 		contract,
 		method: "function dueDate() view returns (uint256)",
 		params: [],
 	});
-
 	console.log(
-		`[worker] totalSupply=${totalSupply.toString()} saleEnabled=${saleEnabled} dueDate=${dueDate.toString()}`
+		`[worker] totalSupply=${totalSupply.toString()} saleEnabled=${saleEnabled} dueDate=${dueDate.toString()}`,
 	);
 }
 
 async function main() {
-	console.log(
-		`[worker] starting. interval=${interval}ms contract=${contract.address}`
-	);
+	console.log(`[worker] starting. interval=${interval}ms contract=${contract.address}`);
+
+	// Start API server (webhook, events, backfill)
+	await startServer();
+
+	// Optional: background polling (contract state)
 	await tick();
 	setInterval(() => {
 		tick().catch((e) => console.error("[worker] tick error", e));

@@ -45,13 +45,19 @@ export default function EventsPage() {
 	const [backfillLoading, setBackfillLoading] = useState(false);
 	const [backfillError, setBackfillError] = useState<string | null>(null);
 
+	const apiBase =
+		typeof window !== "undefined"
+			? (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000")
+			: "";
+
 	const fetchEvents = useCallback(async () => {
 		try {
 			setLoading(true);
-			const url =
+			const path =
 				filterType === "all"
 					? "/api/events?limit=100"
 					: `/api/events?type=${filterType}&limit=100`;
+			const url = `${apiBase.replace(/\/$/, "")}${path}`;
 			const response = await fetch(url);
 			if (!response.ok) {
 				throw new Error(`HTTP error! status: ${response.status}`);
@@ -65,7 +71,7 @@ export default function EventsPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [filterType]);
+	}, [filterType, apiBase]);
 
 	useEffect(() => {
 		fetchEvents();
@@ -77,7 +83,9 @@ export default function EventsPage() {
 		setBackfillError(null);
 		setBackfillLoading(true);
 		try {
-			const res = await fetch("/api/events/backfill", { method: "POST" });
+			const res = await fetch(`${apiBase.replace(/\/$/, "")}/api/events/backfill`, {
+				method: "POST",
+			});
 			const data = await res.json();
 			if (!res.ok) {
 				throw new Error(data.message || data.error || "Backfill failed");

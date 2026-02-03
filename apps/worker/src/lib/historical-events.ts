@@ -1,16 +1,16 @@
 /**
  * Geçmiş kontrat eventlerini RPC getLogs ile çeker.
  * Creation (deploy) block'tan itibaren tüm eventleri feed'e eklemek için kullanılır.
- * Webhook + backfill aynı eventStore'u kullanır; id ile dedup.
+ * Webhook + backfill DB'ye yazar; id ile dedup.
  */
 import { createPublicClient, http } from "viem";
 import { getLogs, getBlock, getBlockNumber } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
 import { sepolia } from "viem/chains";
 import { ArtSenseV2ABI } from "@fragmented-art/contracts";
-import { getContractAddress } from "./web3";
+import { getContractAddress, getRpcUrl } from "./config.js";
 import { ARTSENSE_V2_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
-import type { ParsedEvent, EventType } from "./events";
+import type { ParsedEvent, EventType } from "@fragmented-art/db";
 
 /** Alchemy Free: max 10 blok. PAYG için ALCHEMY_GETLOGS_BLOCK_RANGE artırılabilir. */
 function getChunkSize(): number {
@@ -34,20 +34,9 @@ function getChunkDelayMs(): number {
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function getRpcUrl(): string {
-	const key =
-		process.env.ALCHEMY_API_KEY ?? process.env.NEXT_PUBLIC_ALCHEMY_API_KEY;
-	if (!key) {
-		throw new Error(
-			"ALCHEMY_API_KEY or NEXT_PUBLIC_ALCHEMY_API_KEY is required for historical events",
-		);
-	}
-	return `https://eth-sepolia.g.alchemy.com/v2/${key}`;
-}
-
 function getContractAddressOrDefault(): `0x${string}` {
 	const addr = getContractAddress();
-	if (addr) return addr as `0x${string}`;
+	if (addr) return addr;
 	return ARTSENSE_V2_SEPOLIA_ADDRESS as `0x${string}`;
 }
 

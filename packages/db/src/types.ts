@@ -1,0 +1,30 @@
+// Event types (DB model uyumlu)
+export type EventType =
+	| "Purchased"
+	| "Minted"
+	| "Refunded"
+	| "BoughtRefunded"
+	| "ProceedsPaid"
+	| "Withdraw"
+	| "Deposit"
+	| "OwnerMinted"
+	| "ContractURIUpdated"
+	| "SaleEnabledUpdated"
+	| "MaxPerWalletUpdated"
+	| "PaymentTokenUpdated"
+	| "SaleQuantitiesUpdated"
+	| "SalePricesUpdated"
+	| "RefundParamsUpdated"
+	| "DueDateUpdated"
+	| "AuctionProceedsPerTokenUpdated";
+
+export interface ParsedEvent {
+	id: string;
+	type: EventType;
+	contractAddress: string;
+	transactionHash: string;
+	blockNumber: number;
+	blockTimestamp: number;
+	logIndex: number;
+	args: Record<string, unknown>;
+}
