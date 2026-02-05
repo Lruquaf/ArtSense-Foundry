@@ -23,6 +23,31 @@ model Event {
 	@@index([blockNumber(sort: Desc)])
 	@@index([type])
 	@@index([contractAddress])
+	@@index([contractAddress, blockTimestamp(sort: Desc)])
 	@@index([createdAt(sort: Desc)])
 	@@map("events")
+}
+
+/// Günlük/tip/kontrat bazlı event sayıları – Stats API için
+model EventStats {
+	date             DateTime @db.Date
+	type             String   @db.VarChar(50)
+	contractAddress  String   @db.VarChar(42)
+	count            Int      @default(0)
+
+	@@id([date, type, contractAddress])
+	@@index([contractAddress, date])
+	@@index([date, type])
+	@@map("event_stats")
+}
+
+model SystemStatus {
+	id                   String    @id @default("default") // Tek satır
+	webhookLastErrorAt   DateTime? // null = sorun yok
+	webhookLastError     String?   @db.Text // Hata mesajı
+	backfillLastErrorAt  DateTime? // null = sorun yok
+	backfillLastError    String?   @db.Text // Hata mesajı
+	updatedAt            DateTime  @updatedAt
+
+	@@map("system_status")
 }

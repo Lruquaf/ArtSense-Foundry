@@ -91,6 +91,12 @@ Use this URL for Alchemy webhook configuration:
 https://your-ngrok-url.ngrok.io/api/webhook
 ```
 
+## Database Migrations
+
+Schema değişiklikleri için migration best practices: **`packages/db/MIGRATION.md`**
+
+Worker container başlarken otomatik olarak `prisma migrate deploy` çalıştırır. Yeni migration öncesi staging/production için backup alınması önerilir (`npm -w @fragmented-art/db run db:backup`).
+
 ## Logs
 
 ```bash

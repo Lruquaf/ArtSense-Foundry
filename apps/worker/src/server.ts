@@ -2,6 +2,7 @@ import express, { json, text } from "express";
 import cors from "cors";
 import webhookRoutes from "./routes/webhook.js";
 import eventsRoutes from "./routes/events.js";
+import healthRoutes from "./routes/health.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -23,7 +24,11 @@ app.get("/", (_req, res) => {
 		endpoints: {
 			webhook: "POST /api/webhook",
 			events: "GET /api/events",
+			eventsStream: "GET /api/events/stream (SSE)",
+			eventsStats: "GET /api/events/stats",
 			backfill: "POST /api/events/backfill",
+			gapBackfill: "POST /api/events/gap-backfill",
+			health: "GET /api/health",
 		},
 	});
 });
@@ -33,6 +38,9 @@ app.use("/api/webhook", text({ type: "*/*" }), webhookRoutes);
 
 // Events API
 app.use("/api/events", eventsRoutes);
+
+// Health API
+app.use("/api/health", healthRoutes);
 
 export function startServer(): Promise<void> {
 	return new Promise((resolve) => {

@@ -1,5 +1,23 @@
 export { prisma } from "./client.js";
-export { addEvent, getEvents, addBatchFromBackfill } from "./events.js";
+export { addEvent, addBatchEvents, getEvents, addBatchFromBackfill } from "./events.js";
+export { getEventStats, backfillEventStats } from "./event-stats.js";
 export { serializeEventArgs } from "./serialize.js";
-export type { GetEventsFilters, GetEventsResult } from "./events.js";
+export {
+	getSystemStatus,
+	setWebhookError,
+	clearWebhookError,
+	setBackfillError,
+	clearBackfillError,
+} from "./system-status.js";
+export type {
+	GetEventsFilters,
+	GetEventsResult,
+	AddBatchEventsOptions,
+	AddBatchFromBackfillOptions,
+} from "./events.js";
+export type {
+	GetEventStatsFilters,
+	EventStatsResult,
+} from "./event-stats.js";
 export type { EventType, ParsedEvent } from "./types.js";
+export type { SystemStatusData } from "./system-status.js";

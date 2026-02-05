@@ -3,7 +3,8 @@ import { createHash, createHmac } from "crypto";
 import { decodeEventLog, type Abi } from "viem";
 import { ArtSenseV2ABI } from "@fragmented-art/contracts";
 import { getContractAddress } from "./config.js";
-import { addEvent, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import { addBatchFromBackfill, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import { emitNewEvents } from "./sse-emitter.js";
 
 /**
  * Alchemy webhook signature verification
@@ -533,21 +534,24 @@ export async function processWebhook(
 			console.warn("  - Events are in a different format than expected");
 		}
 
-		// Store events to DB
-		console.log(`[webhook] 💾 Step 4: Storing ${events.length} events to database...`);
+		// Store events to DB (batch insert)
+		console.log(`[webhook] 💾 Step 4: Storing ${events.length} events to database (batch)...`);
 
-		let storedCount = 0;
-		for (const event of events) {
-			const inserted = await addEvent(event);
-			if (inserted) {
-				storedCount++;
-				console.log(`[webhook] ✅ Stored NEW event: ${event.type} (${event.id}) - block ${event.blockNumber}`);
+		let storedCount: number;
+		try {
+			storedCount = await addBatchFromBackfill(events, {
+				onInserted: (e) => emitNewEvents([e]),
+			});
+			const duplicates = events.length - storedCount;
+			if (duplicates > 0) {
+				console.log(`[webhook] ✅ Step 4 complete: ${storedCount} new events stored, ${duplicates} duplicates skipped`);
 			} else {
-				console.log(`[webhook] ⚠️  Skipped duplicate event: ${event.type} (${event.id})`);
+				console.log(`[webhook] ✅ Step 4 complete: ${storedCount} new events stored`);
 			}
+		} catch (batchError) {
+			console.error("[webhook] ❌ Batch insert failed:", batchError);
+			throw batchError; // processWebhook catch bloğuna düşsün, retry/gap backfill devreye girsin
 		}
-
-		console.log(`[webhook] ✅ Step 4 complete: ${storedCount} new events stored, ${events.length - storedCount} duplicates skipped`);
 		
 		return { success: true, eventsProcessed: storedCount };
 	} catch (error) {

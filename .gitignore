@@ -51,6 +51,9 @@ dist/
 # Old dashboard Prisma (moved to packages/db)
 apps/dashboard/prisma/
 
+# DB backups (do not commit)
+packages/db/backups/
+
 # Logs and misc
 *.log
 npm-debug.log*

@@ -1,0 +1,165 @@
+/**
+ * Worker API client functions
+ */
+
+export interface SystemStatus {
+	status: "ok" | "degraded" | "error";
+	webhook: {
+		lastErrorAt: string | null;
+		lastError: string | null;
+	};
+	backfill: {
+		lastErrorAt: string | null;
+		lastError: string | null;
+	};
+	timestamp: string;
+}
+
+/**
+ * Get worker API base URL from environment variables
+ */
+function getApiBaseUrl(): string {
+	if (typeof window === "undefined") {
+		return "";
+	}
+	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
+}
+
+/**
+ * Fetch system health status from worker API
+ */
+export async function fetchSystemStatus(): Promise<SystemStatus> {
+	const apiBase = getApiBaseUrl();
+	
+	// SSR sırasında veya API URL yoksa hata fırlatma
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	try {
+		const url = `${apiBase.replace(/\/$/, "")}/api/health`;
+		const response = await fetch(url, {
+			// Cache for 30 seconds
+			cache: "no-store",
+			next: { revalidate: 30 },
+		});
+
+		if (!response.ok) {
+			throw new Error(`Failed to fetch system status: ${response.status}`);
+		}
+
+		return response.json();
+	} catch (error) {
+		// Network errors veya diğer hatalar için
+		if (error instanceof TypeError && error.message.includes("fetch")) {
+			throw new Error("Worker API is not available");
+		}
+		throw error;
+	}
+}
+
+/**
+ * EventStats API response
+ */
+export interface EventStatsResponse {
+	total: number;
+	byType: Record<string, number>;
+	byDay: Array<{ date: string; [type: string]: string | number }>;
+	timestamp: string;
+}
+
+/**
+ * Fetch event stats from worker Stats API
+ */
+export async function fetchEventStats(params?: {
+	fromDate?: string;
+	toDate?: string;
+	type?: string;
+	address?: string;
+}): Promise<EventStatsResponse> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	const search = new URLSearchParams();
+	if (params?.fromDate) search.set("fromDate", params.fromDate);
+	if (params?.toDate) search.set("toDate", params.toDate);
+	if (params?.type) search.set("type", params.type);
+	if (params?.address) search.set("address", params.address);
+
+	const qs = search.toString();
+	const url = `${apiBase.replace(/\/$/, "")}/api/events/stats${qs ? `?${qs}` : ""}`;
+	const response = await fetch(url, { cache: "no-store" });
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch event stats: ${response.status}`);
+	}
+
+	return response.json();
+}
+
+/**
+ * Trigger stats backfill (populate EventStats from existing events)
+ */
+export async function triggerStatsBackfill(): Promise<{
+	success: boolean;
+	processed?: number;
+	error?: string;
+	timestamp: string;
+}> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	const url = `${apiBase.replace(/\/$/, "")}/api/events/stats/backfill`;
+	const response = await fetch(url, { method: "POST" });
+	const data = await response.json();
+
+	if (!response.ok) {
+		throw new Error(data.message || data.error || "Stats backfill failed");
+	}
+
+	return data;
+}
+
+/**
+ * Trigger gap backfill manually
+ */
+export async function triggerGapBackfill(): Promise<{
+	success: boolean;
+	added?: number;
+	error?: string;
+	timestamp: string;
+}> {
+	const apiBase = getApiBaseUrl();
+	
+	// SSR sırasında veya API URL yoksa hata fırlatma
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	try {
+		const url = `${apiBase.replace(/\/$/, "")}/api/events/gap-backfill`;
+		const response = await fetch(url, {
+			method: "POST",
+		});
+
+		const data = await response.json();
+
+		if (!response.ok) {
+			throw new Error(data.message || data.error || "Gap backfill failed");
+		}
+
+		return data;
+	} catch (error) {
+		// Network errors veya diğer hatalar için
+		if (error instanceof TypeError && error.message.includes("fetch")) {
+			throw new Error("Worker API is not available");
+		}
+		throw error;
+	}
+}

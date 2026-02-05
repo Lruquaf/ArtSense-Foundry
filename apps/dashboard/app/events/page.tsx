@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { shortenAddress } from "@/lib/format";
 import { type ParsedEvent } from "@/lib/events";
+import { triggerGapBackfill, triggerStatsBackfill } from "@/lib/api";
+import { useEventStats, useEventStream } from "@/lib/hooks";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
@@ -38,46 +40,37 @@ function formatArgs(args: Record<string, unknown>): string {
 }
 
 export default function EventsPage() {
-	const [events, setEvents] = useState<ParsedEvent[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
 	const [filterType, setFilterType] = useState<string>("all");
+	const [filterAddress, setFilterAddress] = useState<string>("");
 	const [backfillLoading, setBackfillLoading] = useState(false);
 	const [backfillError, setBackfillError] = useState<string | null>(null);
+	const [gapBackfillLoading, setGapBackfillLoading] = useState(false);
+	const [gapBackfillError, setGapBackfillError] = useState<string | null>(null);
+	const [statsBackfillLoading, setStatsBackfillLoading] = useState(false);
+	const [statsBackfillError, setStatsBackfillError] = useState<string | null>(null);
+
+	const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useEventStats({
+		address: filterAddress.trim() || undefined,
+	});
+
+	const {
+		events,
+		loading,
+		error,
+		connected,
+		useSSE,
+		fetchEvents,
+	} = useEventStream({
+		filterType,
+		filterAddress,
+		pollingIntervalMs: 5000,
+		onNewEvent: refetchStats,
+	});
 
 	const apiBase =
 		typeof window !== "undefined"
 			? (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000")
 			: "";
-
-	const fetchEvents = useCallback(async () => {
-		try {
-			setLoading(true);
-			const path =
-				filterType === "all"
-					? "/api/events?limit=100"
-					: `/api/events?type=${filterType}&limit=100`;
-			const url = `${apiBase.replace(/\/$/, "")}${path}`;
-			const response = await fetch(url);
-			if (!response.ok) {
-				throw new Error(`HTTP error! status: ${response.status}`);
-			}
-			const data = await response.json();
-			setEvents(data.events || []);
-			setError(null);
-		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to fetch events");
-			console.error("[events] Fetch error:", err);
-		} finally {
-			setLoading(false);
-		}
-	}, [filterType, apiBase]);
-
-	useEffect(() => {
-		fetchEvents();
-		const interval = setInterval(fetchEvents, 5000);
-		return () => clearInterval(interval);
-	}, [fetchEvents]);
 
 	const handleBackfill = async () => {
 		setBackfillError(null);
@@ -91,6 +84,7 @@ export default function EventsPage() {
 				throw new Error(data.message || data.error || "Backfill failed");
 			}
 			await fetchEvents();
+			refetchStats();
 		} catch (err) {
 			setBackfillError(
 				err instanceof Error ? err.message : "Failed to load history",
@@ -98,6 +92,43 @@ export default function EventsPage() {
 			console.error("[events] Backfill error:", err);
 		} finally {
 			setBackfillLoading(false);
+		}
+	};
+
+	const handleGapBackfill = async () => {
+		setGapBackfillError(null);
+		setGapBackfillLoading(true);
+		try {
+			const data = await triggerGapBackfill();
+			if (data.success) {
+				await fetchEvents();
+				refetchStats();
+			} else {
+				throw new Error(data.error || "Gap backfill failed");
+			}
+		} catch (err) {
+			setGapBackfillError(
+				err instanceof Error ? err.message : "Failed to fill gap",
+			);
+			console.error("[events] Gap backfill error:", err);
+		} finally {
+			setGapBackfillLoading(false);
+		}
+	};
+
+	const handleStatsBackfill = async () => {
+		setStatsBackfillError(null);
+		setStatsBackfillLoading(true);
+		try {
+			await triggerStatsBackfill();
+			refetchStats();
+		} catch (err) {
+			setStatsBackfillError(
+				err instanceof Error ? err.message : "Stats backfill failed",
+			);
+			console.error("[events] Stats backfill error:", err);
+		} finally {
+			setStatsBackfillLoading(false);
 		}
 	};
 
@@ -116,14 +147,78 @@ export default function EventsPage() {
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
 			<header className="mb-6">
-				<div className="text-sm text-neutral-500 dark:text-neutral-400">
-					ArtSenseV2 • Event Feed • Sepolia
+				<div className="flex items-center justify-between">
+					<div>
+						<div className="text-sm text-neutral-500 dark:text-neutral-400">
+							ArtSenseV2 • Event Feed • Sepolia
+						</div>
+						<h1 className="mt-2 text-3xl font-semibold">Events</h1>
+					</div>
+					{connected ? (
+						<span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+							<span className="h-2 w-2 rounded-full bg-emerald-500" />
+							Real-time (SSE)
+						</span>
+					) : !useSSE ? (
+						<span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+							Polling (5s)
+						</span>
+					) : null}
 				</div>
-				<h1 className="mt-2 text-3xl font-semibold">Events</h1>
 			</header>
+
+			{/* Stats summary */}
+			{!statsLoading && stats && (
+				<div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
+					<div className="mb-2 flex items-center justify-between">
+						<h2 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+							Event İstatistikleri
+						</h2>
+						<button
+							onClick={handleStatsBackfill}
+							disabled={statsBackfillLoading}
+							className="rounded-full border border-amber-500 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50"
+							title="Mevcut event'lerden EventStats tablosunu doldur"
+						>
+							{statsBackfillLoading ? "Yükleniyor…" : "Stats Backfill"}
+						</button>
+					</div>
+					{statsBackfillError && (
+						<p className="mb-2 text-xs text-red-600 dark:text-red-400">
+							{statsBackfillError}
+						</p>
+					)}
+					<div className="flex flex-wrap gap-4 text-sm">
+						<span className="rounded-full bg-neutral-100 px-3 py-1 dark:bg-neutral-800">
+							Toplam: <b>{stats.total}</b>
+						</span>
+						{Object.entries(stats.byType).map(([type, count]) => (
+							<span
+								key={type}
+								className="rounded-full bg-blue-50 px-3 py-1 dark:bg-blue-950/40"
+							>
+								{formatEventType(type)}: <b>{count}</b>
+							</span>
+						))}
+					</div>
+					{Object.keys(stats.byType).length === 0 && stats.total === 0 && (
+						<p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+							Henüz istatistik yok. Event eklendikçe veya &quot;Stats Backfill&quot;
+							ile mevcut event'lerden oluşturulur.
+						</p>
+					)}
+				</div>
+			)}
 
 			{/* Backfill + Filter */}
 			<div className="mb-6 flex flex-wrap items-center gap-2">
+				<input
+					type="text"
+					placeholder="Kontrat adresi filtrele (opsiyonel)"
+					value={filterAddress}
+					onChange={(e) => setFilterAddress(e.target.value)}
+					className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 w-72"
+				/>
 				<button
 					onClick={handleBackfill}
 					disabled={backfillLoading}
@@ -134,6 +229,19 @@ export default function EventsPage() {
 				{backfillError && (
 					<span className="text-sm text-red-600 dark:text-red-400">
 						{backfillError}
+					</span>
+				)}
+				<button
+					onClick={handleGapBackfill}
+					disabled={gapBackfillLoading}
+					className="rounded-full border border-blue-500 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-600 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
+					title="Eksik event'leri doldur (DB'deki son block'tan güncel block'a kadar)"
+				>
+					{gapBackfillLoading ? "Yükleniyor…" : "Gap Backfill"}
+				</button>
+				{gapBackfillError && (
+					<span className="text-sm text-red-600 dark:text-red-400">
+						{gapBackfillError}
 					</span>
 				)}
 				<span className="ml-2 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700" />
