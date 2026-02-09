@@ -16,3 +16,5 @@ export { useEventStats } from "./useEventStats";
 export type { UseEventStatsParams } from "./useEventStats";
 export { useEventStream } from "./useEventStream";
 export type { UseEventStreamParams } from "./useEventStream";
+export { useAlerts } from "./useAlerts";
+export type { UseAlertsParams } from "./useAlerts";

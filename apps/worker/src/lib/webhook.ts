@@ -5,6 +5,7 @@ import { ArtSenseV2ABI } from "@fragmented-art/contracts";
 import { getContractAddress } from "./config.js";
 import { addBatchFromBackfill, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { emitNewEvents } from "./sse-emitter.js";
+import { checkEventAlert } from "./event-alerts.js";
 
 /**
  * Alchemy webhook signature verification
@@ -540,7 +541,10 @@ export async function processWebhook(
 		let storedCount: number;
 		try {
 			storedCount = await addBatchFromBackfill(events, {
-				onInserted: (e) => emitNewEvents([e]),
+				onInserted: (e) => {
+					emitNewEvents([e]);
+					checkEventAlert(e).catch((err) => console.error("[webhook] Event alert error:", err));
+				},
 			});
 			const duplicates = events.length - storedCount;
 			if (duplicates > 0) {

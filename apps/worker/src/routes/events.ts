@@ -81,18 +81,44 @@ router.get("/stats", async (req: Request, res: Response) => {
 
 /**
  * GET /api/events - List events from DB (offset-based pagination)
+ * Query: type, address, fromBlock, toBlock, fromDate, toDate, txHash, tokenId, user, limit, page
  */
 router.get("/", async (req: Request, res: Response) => {
 	try {
 		const type = (req.query.type as EventType) ?? undefined;
 		const address = (req.query.address as string) ?? undefined;
+		const fromBlock = req.query.fromBlock ? parseInt(String(req.query.fromBlock), 10) : undefined;
+		const toBlock = req.query.toBlock ? parseInt(String(req.query.toBlock), 10) : undefined;
+		const fromDate = (req.query.fromDate as string) ?? undefined;
+		const toDate = (req.query.toDate as string) ?? undefined;
+		const txHash = (req.query.txHash as string) ?? undefined;
+		const tokenIdRaw = req.query.tokenId;
+		const tokenId =
+			tokenIdRaw === undefined || tokenIdRaw === ""
+				? undefined
+				: /^\d+$/.test(String(tokenIdRaw))
+					? parseInt(String(tokenIdRaw), 10)
+					: String(tokenIdRaw);
+		const user = (req.query.user as string) ?? undefined;
 		const limit = Math.min(
 			Math.max(1, parseInt(String(req.query.limit || "50"), 10)),
 			1000,
 		);
 		const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
 
-		const result = await getEvents({ type, address, limit, page });
+		const result = await getEvents({
+			type,
+			address,
+			fromBlock: fromBlock !== undefined && !isNaN(fromBlock) ? fromBlock : undefined,
+			toBlock: toBlock !== undefined && !isNaN(toBlock) ? toBlock : undefined,
+			fromDate: fromDate || undefined,
+			toDate: toDate || undefined,
+			txHash: txHash?.trim() || undefined,
+			tokenId,
+			user: user?.trim() || undefined,
+			limit,
+			page,
+		});
 		const serializedEvents = result.events.map((event) => ({
 			...event,
 			args: serializeEventArgs(event.args),

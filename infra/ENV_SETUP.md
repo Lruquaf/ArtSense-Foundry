@@ -63,6 +63,12 @@ POLL_INTERVAL_MS=15000
 
 # Port - opsiyonel, varsayılan 3000
 PORT=3000
+
+# Alert bildirimleri (opsiyonel)
+SLACK_ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
+RESEND_API_KEY=re_...                    # Email için (Resend API)
+ALERT_EMAIL_RECIPIENTS=admin@example.com # Virgülle ayrılmış
+ALERT_EMAIL_FROM=alerts@yourdomain.com   # Resend'de doğrulanmış domain
 ```
 
 **Not:** 
@@ -119,6 +125,8 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 - `ALCHEMY_WEBHOOK_SIGNING_KEY` → `src/routes/webhook.ts` (signature verification)
 - `PORT` → `src/server.ts` (Express server portu)
 - `POLL_INTERVAL_MS` → `src/index.ts` (contract state polling interval)
+- `SLACK_ALERT_WEBHOOK_URL` → `src/lib/alert.ts` (Slack bildirimi, opsiyonel)
+- `RESEND_API_KEY`, `ALERT_EMAIL_RECIPIENTS`, `ALERT_EMAIL_FROM` → `src/lib/alert.ts` (Email bildirimi, opsiyonel)
 
 ### Dashboard (`apps/dashboard/.env.local`)
 - `NEXT_PUBLIC_THIRDWEB_CLIENT_ID` → Frontend'de thirdweb SDK

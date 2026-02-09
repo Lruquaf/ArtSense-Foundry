@@ -87,6 +87,7 @@ export function Navigation() {
 	const navItems = [
 		{ href: "/dashboard", label: "Dashboard" },
 		{ href: "/events", label: "Events" },
+		{ href: "/alerts", label: "Alerts" },
 	];
 
 	return (

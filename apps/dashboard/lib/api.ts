@@ -15,6 +15,25 @@ export interface SystemStatus {
 	timestamp: string;
 }
 
+export interface AlertItem {
+	id: string;
+	type: string;
+	severity: string;
+	code: string;
+	message: string;
+	metadata: unknown;
+	readAt: string | null;
+	createdAt: string;
+}
+
+export interface AlertsResponse {
+	items: AlertItem[];
+	total: number;
+	limit: number;
+	offset: number;
+	timestamp: string;
+}
+
 /**
  * Get worker API base URL from environment variables
  */
@@ -124,6 +143,42 @@ export async function triggerStatsBackfill(): Promise<{
 	}
 
 	return data;
+}
+
+/**
+ * Fetch alerts from worker API
+ */
+export async function fetchAlerts(params?: {
+	severity?: string;
+	type?: string;
+	from?: string;
+	to?: string;
+	limit?: number;
+	offset?: number;
+}): Promise<AlertsResponse> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	const search = new URLSearchParams();
+	if (params?.severity) search.set("severity", params.severity);
+	if (params?.type) search.set("type", params.type);
+	if (params?.from) search.set("from", params.from);
+	if (params?.to) search.set("to", params.to);
+	if (params?.limit) search.set("limit", String(params.limit));
+	if (params?.offset) search.set("offset", String(params.offset));
+
+	const qs = search.toString();
+	const url = `${apiBase.replace(/\/$/, "")}/api/alerts${qs ? `?${qs}` : ""}`;
+	const response = await fetch(url, { cache: "no-store" });
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch alerts: ${response.status}`);
+	}
+
+	return response.json();
 }
 
 /**

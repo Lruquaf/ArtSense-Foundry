@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { processWebhook } from "../lib/webhook.js";
 import { performGapBackfill } from "../lib/gap-backfill.js";
-import { setWebhookError, clearWebhookError } from "@fragmented-art/db";
+import { setWebhookError, clearWebhookError, getSystemStatus } from "@fragmented-art/db";
+import { createAlert } from "../lib/alert.js";
 
 const router = Router();
 
@@ -61,8 +62,17 @@ router.post("/", async (req: Request, res: Response) => {
 			result = await processWebhook(body, signature, signingKey);
 			
 			if (result.success) {
-				// Başarılı olduğunda hatayı temizle
+				// Önceki hata varsa iyileşme alert'i (önce status kontrol, sonra clear)
+				const status = await getSystemStatus();
 				await clearWebhookError();
+				if (status.webhookLastErrorAt) {
+					createAlert({
+						type: "operational",
+						severity: "low",
+						code: "webhook_recovered",
+						message: "Webhook başarılı, önceki hata temizlendi",
+					}).catch((err) => console.error("[webhook] Alert create error:", err));
+				}
 				const duration = Date.now() - startTime;
 				console.log(`[webhook] ✅ Successfully processed ${result.eventsProcessed} events in ${duration}ms (attempt ${attempt + 1})`);
 				return res.json({
@@ -99,6 +109,14 @@ router.post("/", async (req: Request, res: Response) => {
 	const errorMessage = `All ${MAX_RETRIES + 1} attempts failed. Last error: ${lastError ?? "Unknown error"}`;
 	console.error(`[webhook] ❌ ${errorMessage}`);
 	await setWebhookError(errorMessage);
+
+	createAlert({
+		type: "operational",
+		severity: "high",
+		code: "webhook_fail",
+		message: "Webhook tüm retry'lardan sonra başarısız, Gap Backfill tetiklendi",
+		metadata: { attempts: MAX_RETRIES + 1, lastError: lastError ?? "Unknown error" },
+	}).catch((err) => console.error("[webhook] Alert create error:", err));
 
 	// Gap backfill'i arka planda tetikle (non-blocking)
 	performGapBackfill()

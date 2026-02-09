@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 
 import { useActiveWalletChain } from "thirdweb/react";
 import {
@@ -22,6 +23,7 @@ import {
 	formatToken,
 } from "@/lib/format";
 import { useContractStates } from "@/lib/hooks/useContractStates";
+import { useAlerts } from "@/lib/hooks";
 import {
 	exportContractStatesToCSV,
 	exportContractStatesToJSON,
@@ -85,6 +87,14 @@ export default function Page() {
 		isRefetching,
 		refetch,
 	} = useContractStates();
+
+	const { data: alertsData } = useAlerts({
+		limit: 50,
+		offset: 0,
+	});
+	const recentAlerts = (alertsData?.items ?? [])
+		.filter((a) => a.severity === "critical" || a.severity === "high")
+		.slice(0, 5);
 
 	// Export menu'yu dışarı tıklandığında kapat
 	useEffect(() => {
@@ -293,6 +303,52 @@ export default function Page() {
 					</span>
 				</div>
 			</header>
+
+			{/* Son Alert'ler Widget */}
+			{recentAlerts.length > 0 && (
+				<section className="mb-8 rounded-2xl border border-orange-200 dark:border-orange-900/50 bg-orange-50/50 dark:bg-orange-950/20 p-4">
+					<div className="flex items-center justify-between mb-3">
+						<h2 className="text-lg font-semibold text-orange-900 dark:text-orange-100">
+							Son Uyarılar (Kritik / Yüksek)
+						</h2>
+						<Link
+							href="/alerts"
+							className="text-sm font-medium text-orange-600 hover:text-orange-700 dark:text-orange-400 dark:hover:text-orange-300"
+						>
+							Tümünü gör →
+						</Link>
+					</div>
+					<ul className="space-y-2">
+						{recentAlerts.map((a) => (
+							<li
+								key={a.id}
+								className="flex items-center gap-3 rounded-lg bg-white/80 dark:bg-neutral-900/80 px-3 py-2 text-sm"
+							>
+								<span
+									className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+										a.severity === "critical"
+											? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200"
+											: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200"
+									}`}
+								>
+									{a.severity === "critical" ? "Kritik" : "Yüksek"}
+								</span>
+								<span className="text-neutral-700 dark:text-neutral-300 flex-1 truncate">
+									{a.message}
+								</span>
+								<span className="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">
+									{new Date(a.createdAt).toLocaleString("tr-TR", {
+										month: "2-digit",
+										day: "2-digit",
+										hour: "2-digit",
+										minute: "2-digit",
+									})}
+								</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 
 			<ChainGuard>
 				<section className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

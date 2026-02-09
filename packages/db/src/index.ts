@@ -9,6 +9,7 @@ export {
 	setBackfillError,
 	clearBackfillError,
 } from "./system-status.js";
+export { createAlert, getAlerts } from "./alerts.js";
 export type {
 	GetEventsFilters,
 	GetEventsResult,
@@ -21,3 +22,10 @@ export type {
 } from "./event-stats.js";
 export type { EventType, ParsedEvent } from "./types.js";
 export type { SystemStatusData } from "./system-status.js";
+export type {
+	CreateAlertInput,
+	GetAlertsFilters,
+	GetAlertsResult,
+	AlertType,
+	AlertSeverity,
+} from "./alerts.js";

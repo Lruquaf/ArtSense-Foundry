@@ -11,6 +11,13 @@ function getApiBase(): string {
 export interface UseEventStreamParams {
 	filterType?: string;
 	filterAddress?: string;
+	filterFromBlock?: number;
+	filterToBlock?: number;
+	filterFromDate?: string;
+	filterToDate?: string;
+	filterTxHash?: string;
+	filterTokenId?: string | number;
+	filterUser?: string;
 	pollingIntervalMs?: number;
 	/** Called when a new event arrives via SSE (stats refetch için) */
 	onNewEvent?: () => void;
@@ -20,7 +27,19 @@ export interface UseEventStreamParams {
  * SSE ile real-time event stream; başarısız olursa polling'e fallback
  */
 export function useEventStream(params: UseEventStreamParams = {}) {
-	const { filterType = "all", filterAddress = "", pollingIntervalMs = 5000, onNewEvent } = params;
+	const {
+		filterType = "all",
+		filterAddress = "",
+		filterFromBlock,
+		filterToBlock,
+		filterFromDate,
+		filterToDate,
+		filterTxHash = "",
+		filterTokenId,
+		filterUser = "",
+		pollingIntervalMs = 5000,
+		onNewEvent,
+	} = params;
 	const [events, setEvents] = useState<ParsedEvent[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -34,10 +53,18 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		if (!apiBase) return;
 		try {
 			setLoading(true);
-			const params = new URLSearchParams({ limit: "100" });
-			if (filterType !== "all") params.set("type", filterType);
-			if (filterAddress.trim()) params.set("address", filterAddress.trim());
-			const url = `${apiBase.replace(/\/$/, "")}/api/events?${params}`;
+			const q = new URLSearchParams({ limit: "100" });
+			if (filterType !== "all") q.set("type", filterType);
+			if (filterAddress.trim()) q.set("address", filterAddress.trim());
+			if (filterFromBlock !== undefined) q.set("fromBlock", String(filterFromBlock));
+			if (filterToBlock !== undefined) q.set("toBlock", String(filterToBlock));
+			if (filterFromDate) q.set("fromDate", filterFromDate);
+			if (filterToDate) q.set("toDate", filterToDate);
+			if (filterTxHash.trim()) q.set("txHash", filterTxHash.trim());
+			if (filterTokenId !== undefined && filterTokenId !== "")
+				q.set("tokenId", String(filterTokenId));
+			if (filterUser.trim()) q.set("user", filterUser.trim());
+			const url = `${apiBase.replace(/\/$/, "")}/api/events?${q}`;
 			const response = await fetch(url);
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const data = await response.json();
@@ -48,7 +75,18 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		} finally {
 			setLoading(false);
 		}
-	}, [apiBase, filterType, filterAddress]);
+	}, [
+		apiBase,
+		filterType,
+		filterAddress,
+		filterFromBlock,
+		filterToBlock,
+		filterFromDate,
+		filterToDate,
+		filterTxHash,
+		filterTokenId,
+		filterUser,
+	]);
 
 	const matchesFilter = useCallback(
 		(event: ParsedEvent) => {
@@ -57,9 +95,50 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 				const addr = filterAddress.trim().toLowerCase();
 				if (event.contractAddress.toLowerCase() !== addr) return false;
 			}
+			if (filterFromBlock !== undefined && event.blockNumber < filterFromBlock) return false;
+			if (filterToBlock !== undefined && event.blockNumber > filterToBlock) return false;
+			if (filterFromDate) {
+				const ts = Math.floor(new Date(filterFromDate).getTime() / 1000);
+				if (event.blockTimestamp < ts) return false;
+			}
+			if (filterToDate) {
+				const ts = Math.floor(new Date(filterToDate).getTime() / 1000);
+				if (event.blockTimestamp > ts) return false;
+			}
+			if (filterTxHash.trim()) {
+				if (event.transactionHash.toLowerCase() !== filterTxHash.trim().toLowerCase())
+					return false;
+			}
+			if (filterTokenId !== undefined && filterTokenId !== "") {
+				const tid = String(filterTokenId);
+				const argTokenId = event.args?.tokenId;
+				const match =
+					argTokenId !== undefined &&
+					(String(argTokenId) === tid || Number(argTokenId) === Number(tid));
+				if (!match) return false;
+			}
+			if (filterUser.trim()) {
+				const u = filterUser.trim().toLowerCase();
+				const buyer = (event.args?.buyer as string)?.toLowerCase?.();
+				const userArg = (event.args?.user as string)?.toLowerCase?.();
+				const to = (event.args?.to as string)?.toLowerCase?.();
+				const from = (event.args?.from as string)?.toLowerCase?.();
+				const owner = (event.args?.owner as string)?.toLowerCase?.();
+				if (buyer !== u && userArg !== u && to !== u && from !== u && owner !== u) return false;
+			}
 			return true;
 		},
-		[filterType, filterAddress],
+		[
+			filterType,
+			filterAddress,
+			filterFromBlock,
+			filterToBlock,
+			filterFromDate,
+			filterToDate,
+			filterTxHash,
+			filterTokenId,
+			filterUser,
+		],
 	);
 
 	// SSE

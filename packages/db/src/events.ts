@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./client.js";
 import { incrementEventStats } from "./event-stats.js";
 import type { ParsedEvent, EventType } from "./types.js";
@@ -108,7 +109,20 @@ export async function addEvent(event: ParsedEvent): Promise<boolean> {
 
 export interface GetEventsFilters {
 	type?: EventType;
+	/** Contract address (exact match, case-insensitive) */
 	address?: string;
+	/** Block range */
+	fromBlock?: number;
+	toBlock?: number;
+	/** Date range (ISO string or Date) */
+	fromDate?: string | Date;
+	toDate?: string | Date;
+	/** Transaction hash (exact match, case-insensitive) */
+	txHash?: string;
+	/** Token ID in args (tokenId veya tokenIds) */
+	tokenId?: number | string;
+	/** User address in args (buyer, user, to, from - case-insensitive) */
+	user?: string;
 	limit?: number;
 	page?: number;
 }
@@ -122,14 +136,163 @@ export interface GetEventsResult {
 	hasMore: boolean;
 }
 
+/** Prisma Event where type (partial for dynamic building) */
+type EventWhere = Prisma.EventWhereInput;
+
+function buildWhere(filters: GetEventsFilters): EventWhere {
+	const { type, address, fromBlock, toBlock, fromDate, toDate, txHash, tokenId } = filters;
+	const and: EventWhere[] = [];
+
+	if (type) and.push({ type });
+	if (address) and.push({ contractAddress: address.toLowerCase() });
+	if (txHash) and.push({ transactionHash: txHash.toLowerCase() });
+
+	if (fromBlock !== undefined || toBlock !== undefined) {
+		const blockRange: Prisma.BigIntFilter = {};
+		if (fromBlock !== undefined) blockRange.gte = BigInt(fromBlock);
+		if (toBlock !== undefined) blockRange.lte = BigInt(toBlock);
+		and.push({ blockNumber: blockRange });
+	}
+
+	if (fromDate || toDate) {
+		const tsRange: Prisma.BigIntFilter = {};
+		if (fromDate) {
+			const d = typeof fromDate === "string" ? new Date(fromDate) : fromDate;
+			tsRange.gte = BigInt(Math.floor(d.getTime() / 1000));
+		}
+		if (toDate) {
+			const d = typeof toDate === "string" ? new Date(toDate) : toDate;
+			tsRange.lte = BigInt(Math.floor(d.getTime() / 1000));
+		}
+		and.push({ blockTimestamp: tsRange });
+	}
+
+	// tokenId: args.tokenId (number veya string olarak saklanabilir)
+	if (tokenId !== undefined && tokenId !== "") {
+		const tokenStr = String(tokenId);
+		const tokenNum = typeof tokenId === "number" ? tokenId : parseInt(tokenStr, 10);
+		const tokenIdOr: EventWhere[] = [{ args: { path: ["tokenId"], equals: tokenStr } }];
+		if (!isNaN(tokenNum)) tokenIdOr.push({ args: { path: ["tokenId"], equals: tokenNum } });
+		and.push({ OR: tokenIdOr });
+	}
+
+	// user: getEventsWithUserFilter ile raw SQL (case-insensitive)
+
+	if (and.length === 0) return {};
+	return { AND: and };
+}
+
+const USER_ARGS_PATHS = ["buyer", "user", "to", "from", "owner"] as const;
+
+async function getEventsWithUserFilter(filters: GetEventsFilters): Promise<GetEventsResult> {
+	const { limit = 50, page = 1, user } = filters;
+	const take = Math.min(Math.max(1, limit), 1000);
+	const skip = (Math.max(1, page) - 1) * take;
+	const userLower = user!.trim().toLowerCase();
+
+	const conditions: Prisma.Sql[] = [];
+
+	if (filters.type) conditions.push(Prisma.sql`e.type = ${filters.type}`);
+	if (filters.address)
+		conditions.push(Prisma.sql`e."contractAddress" = ${filters.address.toLowerCase()}`);
+	if (filters.txHash)
+		conditions.push(Prisma.sql`e."transactionHash" = ${filters.txHash.toLowerCase()}`);
+
+	if (filters.fromBlock !== undefined)
+		conditions.push(Prisma.sql`e."blockNumber" >= ${BigInt(filters.fromBlock)}`);
+	if (filters.toBlock !== undefined)
+		conditions.push(Prisma.sql`e."blockNumber" <= ${BigInt(filters.toBlock)}`);
+
+	if (filters.fromDate) {
+		const ts = BigInt(Math.floor((typeof filters.fromDate === "string" ? new Date(filters.fromDate) : filters.fromDate).getTime() / 1000));
+		conditions.push(Prisma.sql`e."blockTimestamp" >= ${ts}`);
+	}
+	if (filters.toDate) {
+		const ts = BigInt(Math.floor((typeof filters.toDate === "string" ? new Date(filters.toDate) : filters.toDate).getTime() / 1000));
+		conditions.push(Prisma.sql`e."blockTimestamp" <= ${ts}`);
+	}
+
+	if (filters.tokenId !== undefined && filters.tokenId !== "") {
+		const tokenStr = String(filters.tokenId);
+		// JSON ->> text; hem number hem string saklansa da text karşılaştırma yeterli
+		conditions.push(Prisma.sql`e.args->>'tokenId' = ${tokenStr}`);
+	}
+
+	// Case-insensitive user address in args
+	conditions.push(
+		Prisma.sql`(${Prisma.join(
+			USER_ARGS_PATHS.map(
+				(path) => Prisma.sql`LOWER(e.args->>${path}) = ${userLower}`,
+			),
+			" OR ",
+		)})`,
+	);
+
+	const whereClause =
+		conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
+
+	type Row = {
+		id: string;
+		type: string;
+		contractAddress: string;
+		transactionHash: string;
+		blockNumber: bigint;
+		blockTimestamp: bigint;
+		logIndex: number;
+		args: unknown;
+	};
+
+	const [rows, countResult] = await Promise.all([
+		prisma.$queryRaw<Row[]>`
+			SELECT * FROM events e
+			${whereClause}
+			ORDER BY e."blockNumber" DESC, e."logIndex" DESC
+			LIMIT ${take} OFFSET ${skip}
+		`,
+		prisma.$queryRaw<[{ count: bigint }]>`
+			SELECT COUNT(*)::bigint as count FROM events e
+			${whereClause}
+		`,
+	]);
+
+	const total = Number(countResult[0]?.count ?? 0);
+	const parsed: ParsedEvent[] = rows.map((e) => ({
+		id: e.id,
+		type: e.type as EventType,
+		contractAddress: e.contractAddress,
+		transactionHash: e.transactionHash,
+		blockNumber: Number(e.blockNumber),
+		blockTimestamp: Number(e.blockTimestamp),
+		logIndex: e.logIndex,
+		args: (typeof e.args === "object" && e.args !== null && !Array.isArray(e.args)
+			? e.args
+			: {}) as Record<string, unknown>,
+	}));
+
+	const totalPages = Math.ceil(total / take);
+	const hasMore = page < totalPages;
+
+	return {
+		events: parsed,
+		total,
+		returned: parsed.length,
+		page,
+		totalPages,
+		hasMore,
+	};
+}
+
 export async function getEvents(filters: GetEventsFilters = {}): Promise<GetEventsResult> {
-	const { type, address, limit = 50, page = 1 } = filters;
+	// User filter: raw SQL ile case-insensitive (checksum adresler için)
+	if (filters.user?.trim()) {
+		return getEventsWithUserFilter(filters);
+	}
+
+	const { limit = 50, page = 1 } = filters;
 	const take = Math.min(Math.max(1, limit), 1000);
 	const skip = (Math.max(1, page) - 1) * take;
 
-	const where: { type?: string; contractAddress?: string } = {};
-	if (type) where.type = type;
-	if (address) where.contractAddress = address.toLowerCase();
+	const where = buildWhere(filters);
 
 	const [events, total] = await Promise.all([
 		prisma.event.findMany({

@@ -7,8 +7,10 @@ import { getBlockNumber } from "viem/actions";
 import { sepolia } from "viem/chains";
 import { getRpcUrl, getContractAddress } from "./config.js";
 import { fetchHistoricalEvents } from "./historical-events.js";
-import { addBatchFromBackfill, prisma, setBackfillError, clearBackfillError } from "@fragmented-art/db";
+import { addBatchFromBackfill, prisma, setBackfillError, clearBackfillError, getSystemStatus } from "@fragmented-art/db";
 import { emitNewEvents } from "./sse-emitter.js";
+import { createAlert } from "./alert.js";
+import { checkEventAlert } from "./event-alerts.js";
 
 /**
  * DB'deki en yüksek block numarasını bulur
@@ -50,7 +52,16 @@ export async function performGapBackfill(): Promise<number | null> {
 		// Gap var mı kontrol et
 		if (lastBlock >= currentBlock) {
 			console.log("[gap-backfill] ✅ No gap detected, DB is up to date");
+			const status = await getSystemStatus();
 			await clearBackfillError();
+			if (status.backfillLastErrorAt) {
+				createAlert({
+					type: "operational",
+					severity: "low",
+					code: "gap_backfill_recovered",
+					message: "Gap Backfill iyileşti (gap yok, DB güncel)",
+				}).catch((err) => console.error("[gap-backfill] Alert create error:", err));
+			}
 			return 0;
 		}
 
@@ -66,18 +77,40 @@ export async function performGapBackfill(): Promise<number | null> {
 
 		if (events.length === 0) {
 			console.log("[gap-backfill] ℹ️  No events found in gap range");
+			const status = await getSystemStatus();
 			await clearBackfillError();
+			if (status.backfillLastErrorAt) {
+				createAlert({
+					type: "operational",
+					severity: "low",
+					code: "gap_backfill_recovered",
+					message: "Gap Backfill iyileşti (gap range'de event yok)",
+				}).catch((err) => console.error("[gap-backfill] Alert create error:", err));
+			}
 			return 0;
 		}
 
 		// Event'leri DB'ye ekle
 		const added = await addBatchFromBackfill(events, {
-			onInserted: (e) => emitNewEvents([e]),
+			onInserted: (e) => {
+				emitNewEvents([e]);
+				checkEventAlert(e).catch((err) => console.error("[gap-backfill] Event alert error:", err));
+			},
 		});
 		console.log(`[gap-backfill] ✅ Gap backfill complete: ${added} new events added (${events.length} total)`);
 
 		// Başarılı olduğunda hatayı temizle
+		const status = await getSystemStatus();
 		await clearBackfillError();
+		if (status.backfillLastErrorAt) {
+			createAlert({
+				type: "operational",
+				severity: "low",
+				code: "gap_backfill_recovered",
+				message: `Gap Backfill iyileşti: ${added} event eklendi`,
+				metadata: { added, totalInRange: events.length },
+			}).catch((err) => console.error("[gap-backfill] Alert create error:", err));
+		}
 		return added;
 	} catch (error) {
 		console.error("[gap-backfill] ❌ Gap backfill failed:", error);
@@ -92,6 +125,13 @@ export async function performGapBackfill(): Promise<number | null> {
 
 		// Hatayı kaydet
 		await setBackfillError(errorMessage);
+		createAlert({
+			type: "operational",
+			severity: "medium",
+			code: "gap_backfill_error",
+			message: "Gap Backfill başarısız",
+			metadata: { error: errorMessage },
+		}).catch((err) => console.error("[gap-backfill] Alert create error:", err));
 		return null;
 	}
 }

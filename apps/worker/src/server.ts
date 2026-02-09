@@ -2,6 +2,7 @@ import express, { json, text } from "express";
 import cors from "cors";
 import webhookRoutes from "./routes/webhook.js";
 import eventsRoutes from "./routes/events.js";
+import alertsRoutes from "./routes/alerts.js";
 import healthRoutes from "./routes/health.js";
 
 const app = express();
@@ -28,6 +29,7 @@ app.get("/", (_req, res) => {
 			eventsStats: "GET /api/events/stats",
 			backfill: "POST /api/events/backfill",
 			gapBackfill: "POST /api/events/gap-backfill",
+			alerts: "GET /api/alerts",
 			health: "GET /api/health",
 		},
 	});
@@ -38,6 +40,9 @@ app.use("/api/webhook", text({ type: "*/*" }), webhookRoutes);
 
 // Events API
 app.use("/api/events", eventsRoutes);
+
+// Alerts API
+app.use("/api/alerts", alertsRoutes);
 
 // Health API
 app.use("/api/health", healthRoutes);

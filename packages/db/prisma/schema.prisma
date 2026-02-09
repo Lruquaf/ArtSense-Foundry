@@ -51,3 +51,20 @@ model SystemStatus {
 
 	@@map("system_status")
 }
+
+/// Alert sistemi – operasyonel ve event tabanlı uyarılar
+model Alert {
+	id        String    @id @default(uuid())
+	type      String    @db.VarChar(50) // operational | event_financial | event_sales | event_admin
+	severity  String    @db.VarChar(20) // critical | high | medium | low
+	code      String    @db.VarChar(80) // webhook_fail | withdraw | refund_spike | ...
+	message   String    @db.Text
+	metadata  Json?
+	readAt    DateTime?
+	createdAt DateTime @default(now())
+
+	@@index([createdAt(sort: Desc)])
+	@@index([severity])
+	@@index([type])
+	@@map("alerts")
+}

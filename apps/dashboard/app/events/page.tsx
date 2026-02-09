@@ -42,6 +42,14 @@ function formatArgs(args: Record<string, unknown>): string {
 export default function EventsPage() {
 	const [filterType, setFilterType] = useState<string>("all");
 	const [filterAddress, setFilterAddress] = useState<string>("");
+	const [filterFromBlock, setFilterFromBlock] = useState<string>("");
+	const [filterToBlock, setFilterToBlock] = useState<string>("");
+	const [filterFromDate, setFilterFromDate] = useState<string>("");
+	const [filterToDate, setFilterToDate] = useState<string>("");
+	const [filterTxHash, setFilterTxHash] = useState<string>("");
+	const [filterTokenId, setFilterTokenId] = useState<string>("");
+	const [filterUser, setFilterUser] = useState<string>("");
+	const [showAdvanced, setShowAdvanced] = useState(false);
 	const [backfillLoading, setBackfillLoading] = useState(false);
 	const [backfillError, setBackfillError] = useState<string | null>(null);
 	const [gapBackfillLoading, setGapBackfillLoading] = useState(false);
@@ -63,6 +71,19 @@ export default function EventsPage() {
 	} = useEventStream({
 		filterType,
 		filterAddress,
+		filterFromBlock:
+			filterFromBlock && !isNaN(parseInt(filterFromBlock, 10))
+				? parseInt(filterFromBlock, 10)
+				: undefined,
+		filterToBlock:
+			filterToBlock && !isNaN(parseInt(filterToBlock, 10))
+				? parseInt(filterToBlock, 10)
+				: undefined,
+		filterFromDate: filterFromDate || undefined,
+		filterToDate: filterToDate || undefined,
+		filterTxHash: filterTxHash || undefined,
+		filterTokenId: filterTokenId || undefined,
+		filterUser: filterUser || undefined,
 		pollingIntervalMs: 5000,
 		onNewEvent: refetchStats,
 	});
@@ -114,6 +135,18 @@ export default function EventsPage() {
 		} finally {
 			setGapBackfillLoading(false);
 		}
+	};
+
+	const handleClearFilters = () => {
+		setFilterType("all");
+		setFilterAddress("");
+		setFilterFromBlock("");
+		setFilterToBlock("");
+		setFilterFromDate("");
+		setFilterToDate("");
+		setFilterTxHash("");
+		setFilterTokenId("");
+		setFilterUser("");
 	};
 
 	const handleStatsBackfill = async () => {
@@ -211,14 +244,30 @@ export default function EventsPage() {
 			)}
 
 			{/* Backfill + Filter */}
-			<div className="mb-6 flex flex-wrap items-center gap-2">
-				<input
-					type="text"
-					placeholder="Kontrat adresi filtrele (opsiyonel)"
-					value={filterAddress}
-					onChange={(e) => setFilterAddress(e.target.value)}
-					className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 w-72"
-				/>
+			<div className="mb-6 space-y-4">
+				<div className="flex flex-wrap items-center gap-2">
+					<input
+						type="text"
+						placeholder="Kontrat adresi"
+						value={filterAddress}
+						onChange={(e) => setFilterAddress(e.target.value)}
+						className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 w-64"
+					/>
+					<button
+						type="button"
+						onClick={() => setShowAdvanced(!showAdvanced)}
+						className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+					>
+						{showAdvanced ? "Gelişmiş filtreleri gizle" : "Gelişmiş filtreler"}
+					</button>
+					<button
+						type="button"
+						onClick={handleClearFilters}
+						className="rounded-full border border-neutral-300 bg-neutral-100 px-4 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-200 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700"
+						title="Tüm filtreleri temizle"
+					>
+						Filtreleri sıfırla
+					</button>
 				<button
 					onClick={handleBackfill}
 					disabled={backfillLoading}
@@ -244,20 +293,85 @@ export default function EventsPage() {
 						{gapBackfillError}
 					</span>
 				)}
-				<span className="ml-2 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700" />
-				{eventTypes.map((type) => (
-					<button
-						key={type}
-						onClick={() => setFilterType(type)}
-						className={`rounded-full border px-4 py-2 text-sm transition-colors ${
-							filterType === type
-								? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300"
-								: "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-900"
-						}`}
-					>
-						{type === "all" ? "All Events" : formatEventType(type)}
-					</button>
-				))}
+					<span className="ml-2 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700" />
+					{eventTypes.map((type) => (
+						<button
+							key={type}
+							onClick={() => setFilterType(type)}
+							className={`rounded-full border px-4 py-2 text-sm transition-colors ${
+								filterType === type
+									? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300"
+									: "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-900"
+							}`}
+						>
+							{type === "all" ? "All Events" : formatEventType(type)}
+						</button>
+					))}
+				</div>
+
+				{showAdvanced && (
+					<div className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/50 p-4 dark:border-neutral-800 dark:bg-neutral-900/30">
+						<div className="flex items-center gap-2">
+							<label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+								Block:
+							</label>
+							<input
+								type="number"
+								placeholder="From"
+								value={filterFromBlock}
+								onChange={(e) => setFilterFromBlock(e.target.value)}
+								className="w-28 rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+							/>
+							<span className="text-neutral-400">–</span>
+							<input
+								type="number"
+								placeholder="To"
+								value={filterToBlock}
+								onChange={(e) => setFilterToBlock(e.target.value)}
+								className="w-28 rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+							/>
+						</div>
+						<div className="flex items-center gap-2">
+							<label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+								Tarih:
+							</label>
+							<input
+								type="date"
+								value={filterFromDate}
+								onChange={(e) => setFilterFromDate(e.target.value)}
+								className="rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+							/>
+							<span className="text-neutral-400">–</span>
+							<input
+								type="date"
+								value={filterToDate}
+								onChange={(e) => setFilterToDate(e.target.value)}
+								className="rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+							/>
+						</div>
+						<input
+							type="text"
+							placeholder="Tx hash"
+							value={filterTxHash}
+							onChange={(e) => setFilterTxHash(e.target.value)}
+							className="w-56 rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm font-mono dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+						/>
+						<input
+							type="text"
+							placeholder="Token ID"
+							value={filterTokenId}
+							onChange={(e) => setFilterTokenId(e.target.value)}
+							className="w-24 rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+						/>
+						<input
+							type="text"
+							placeholder="User adresi (args: buyer, to, from, owner)"
+							value={filterUser}
+							onChange={(e) => setFilterUser(e.target.value)}
+							className="w-72 rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm font-mono dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+						/>
+					</div>
+				)}
 			</div>
 
 			{/* Error */}
