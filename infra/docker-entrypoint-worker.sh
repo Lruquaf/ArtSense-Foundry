@@ -1,8 +1,13 @@
 #!/bin/sh
 set -e
 
-echo "🔨 Building @fragmented-art/contracts package..."
 cd /repo
+
+# Volume mount nedeniyle node_modules boş olabilir – gerekli paketleri yükle
+echo "📦 Installing dependencies (node_modules may be empty from volume mount)..."
+npm install --prefer-offline --no-audit
+
+echo "🔨 Building @fragmented-art/contracts package..."
 npm -w @fragmented-art/contracts run build
 
 echo "📦 Building @fragmented-art/db package..."

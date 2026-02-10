@@ -62,6 +62,9 @@ services:
             - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
             - ALCHEMY_WEBHOOK_SIGNING_KEY=${ALCHEMY_WEBHOOK_SIGNING_KEY:-}
             - CONTRACT_ADDRESS=${CONTRACT_ADDRESS:-}
+            - SLACK_ALERT_WEBHOOK_URL=${SLACK_ALERT_WEBHOOK_URL:-}
+            - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
+            - ETHERSCAN_BASE=${ETHERSCAN_BASE:-https://sepolia.etherscan.io}
         env_file:
             - ../apps/worker/.env.local
         depends_on:
