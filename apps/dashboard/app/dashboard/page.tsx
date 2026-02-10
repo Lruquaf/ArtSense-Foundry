@@ -22,8 +22,8 @@ import {
 	secondsToHuman,
 	formatToken,
 } from "@/lib/format";
-import { useContractStates } from "@/lib/hooks/useContractStates";
-import { useAlerts } from "@/lib/hooks";
+import { useContractStates, type ContractStates } from "@/lib/hooks/useContractStates";
+import { useAlertStream } from "@/lib/hooks";
 import {
 	exportContractStatesToCSV,
 	exportContractStatesToJSON,
@@ -88,11 +88,8 @@ export default function Page() {
 		refetch,
 	} = useContractStates();
 
-	const { data: alertsData } = useAlerts({
-		limit: 50,
-		offset: 0,
-	});
-	const recentAlerts = (alertsData?.items ?? [])
+	const { items: alertsItems } = useAlertStream({ limit: 50 });
+	const recentAlerts = alertsItems
 		.filter((a) => a.severity === "critical" || a.severity === "high")
 		.slice(0, 5);
 
@@ -146,7 +143,7 @@ export default function Page() {
 				<div className="mt-8 rounded-2xl border border-red-500 bg-red-50 p-6 text-red-800 dark:bg-red-950/30 dark:text-red-200">
 					<h2 className="text-lg font-semibold">Error Loading Contract States</h2>
 					<p className="mt-2 text-sm">
-						{error instanceof Error ? error.message : "Failed to read contract states"}
+						{typeof error === "object" && error !== null && "message" in error ? String((error as Error).message) : "Failed to read contract states"}
 					</p>
 					<div className="mt-4 flex gap-2">
 						<button
@@ -171,13 +168,14 @@ export default function Page() {
 		return null;
 	}
 
-	const dueSec = states.dueDate ? Number(states.dueDate) : undefined;
+	const s = states as unknown as ContractStates;
+	const dueSec = s.dueDate ? Number(s.dueDate) : undefined;
 	const refundOpen = dueSec !== undefined ? nowSec() < dueSec : undefined;
 	const remaining =
 		dueSec !== undefined ? Math.max(0, dueSec - nowSec()) : undefined;
 
-	const dec = states.tokenDecimals ?? 18;
-	const sym = states.tokenSymbol;
+	const dec = s.tokenDecimals ?? 18;
+	const sym = s.tokenSymbol;
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -260,7 +258,7 @@ export default function Page() {
 									<div className="rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900 overflow-hidden min-w-[160px]">
 										<button
 											onClick={() => {
-												exportContractStatesToCSV(states);
+												exportContractStatesToCSV(s);
 												setExportMenuOpen(false);
 											}}
 											className="block w-full px-4 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
@@ -269,7 +267,7 @@ export default function Page() {
 										</button>
 										<button
 											onClick={() => {
-												exportContractStatesToJSON(states);
+												exportContractStatesToJSON(s);
 												setExportMenuOpen(false);
 											}}
 											className="block w-full px-4 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
@@ -355,14 +353,14 @@ export default function Page() {
 					<StatCard
 						title="Sale Enabled"
 						loading={isLoading}
-						value={formatBool(states.saleEnabled)}
+						value={formatBool(s.saleEnabled)}
 						error={error}
 						onRetry={() => refetch()}
 						right={
 							<span className="text-xs text-neutral-500">
 								paused:{" "}
 								<b className="text-neutral-700 dark:text-neutral-200">
-									{formatBool(states.paused)}
+									{formatBool(s.paused)}
 								</b>
 							</span>
 						}
@@ -401,17 +399,17 @@ export default function Page() {
 					<StatCard
 						title="Inventory Size"
 						loading={isLoading}
-						value={states.refundedTokens.length.toString()}
+						value={s.refundedTokens.length.toString()}
 						error={error}
 						onRetry={() => refetch()}
 						subValue={
-							states.refundedTokens.length > 0 ? (
+							s.refundedTokens.length > 0 ? (
 								<div className="mt-2 text-xs">
 									<div className="font-medium mb-1">
-										Refunded Token IDs ({states.refundedTokens.length}):
+										Refunded Token IDs ({s.refundedTokens.length}):
 									</div>
 									<div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-										{states.refundedTokens.map((tokenId, idx) => (
+										{s.refundedTokens.map((tokenId, idx) => (
 											<a
 												key={idx}
 												href={`${ETHERSCAN_BASE}/token/${artsense.address}?a=${tokenId.toString()}`}
@@ -436,12 +434,12 @@ export default function Page() {
 					<StatCard
 						title="Total Supply"
 						loading={isLoading}
-						value={states.totalSupply.toString()}
+						value={s.totalSupply.toString()}
 						error={error}
 						onRetry={() => refetch()}
 						subValue={
 							<>
-								MAX_SUPPLY: <b>{states.MAX_SUPPLY.toString()}</b>
+								MAX_SUPPLY: <b>{s.MAX_SUPPLY.toString()}</b>
 							</>
 						}
 					/>
@@ -451,8 +449,8 @@ export default function Page() {
 						loading={isLoading}
 						value={
 							<>
-								{states.publicMinted.toString()} /{" "}
-								{states.reservedMinted.toString()}
+								{s.publicMinted.toString()} /{" "}
+								{s.reservedMinted.toString()}
 							</>
 						}
 						error={error}
@@ -460,8 +458,8 @@ export default function Page() {
 						subValue={
 							<>
 								PUBLIC_SUPPLY:{" "}
-								<b>{states.PUBLIC_SUPPLY.toString()}</b> • RESERVE_SUPPLY:{" "}
-								<b>{states.RESERVE_SUPPLY.toString()}</b>
+								<b>{s.PUBLIC_SUPPLY.toString()}</b> • RESERVE_SUPPLY:{" "}
+								<b>{s.RESERVE_SUPPLY.toString()}</b>
 							</>
 						}
 					/>
@@ -474,13 +472,13 @@ export default function Page() {
 								<div>
 									Pre:{" "}
 									<b>
-										{formatToken(states.preSalePrice, dec, sym, 6)}
+										{formatToken(s.preSalePrice, dec, sym, 6)}
 									</b>
 								</div>
 								<div>
 									Open:{" "}
 									<b>
-										{formatToken(states.openSalePrice, dec, sym, 6)}
+										{formatToken(s.openSalePrice, dec, sym, 6)}
 									</b>
 								</div>
 							</div>
@@ -490,16 +488,16 @@ export default function Page() {
 						subValue={
 							<span className="text-xs">
 								decimals: <b>{dec}</b> • token:{" "}
-								{states.paymentToken &&
-								states.paymentToken !==
+								{s.paymentToken &&
+								s.paymentToken !==
 									"0x0000000000000000000000000000000000000000" ? (
 									<a
 										className="underline underline-offset-2"
-										href={`${ETHERSCAN_BASE}/address/${states.paymentToken}`}
+										href={`${ETHERSCAN_BASE}/address/${s.paymentToken}`}
 										target="_blank"
 										rel="noreferrer"
 									>
-										{shortenAddress(states.paymentToken)}
+										{shortenAddress(s.paymentToken)}
 									</a>
 								) : (
 									"-"
@@ -514,12 +512,12 @@ export default function Page() {
 						value={
 							<div className="leading-6">
 								<div>
-									preQty: <b>{states.preSaleQuantity.toString()}</b> • openQty:{" "}
-									<b>{states.openSaleQuantity.toString()}</b>
+									preQty: <b>{s.preSaleQuantity.toString()}</b> • openQty:{" "}
+									<b>{s.openSaleQuantity.toString()}</b>
 								</div>
 								<div>
-									maxPerWallet: <b>{states.maxPerWallet.toString()}</b> • refundFee:{" "}
-									<b>{formatBps(states.refundFeeBps)}</b>
+									maxPerWallet: <b>{s.maxPerWallet.toString()}</b> • refundFee:{" "}
+									<b>{formatBps(s.refundFeeBps)}</b>
 								</div>
 							</div>
 						}
@@ -531,7 +529,7 @@ export default function Page() {
 						title="Auction Proceeds Per Token"
 						loading={isLoading}
 						value={formatToken(
-							states.auctionProceedsPerToken,
+							s.auctionProceedsPerToken,
 							dec,
 							sym,
 							6
@@ -546,7 +544,7 @@ export default function Page() {
 						value={
 							<b>
 								{formatToken(
-									states.treasuryBalance,
+									s.treasuryBalance,
 									dec,
 									sym,
 									6
@@ -558,16 +556,16 @@ export default function Page() {
 						subValue={
 							<span className="text-xs">
 								balanceOf(contract). Token:{" "}
-								{states.paymentToken &&
-								states.paymentToken !==
+								{s.paymentToken &&
+								s.paymentToken !==
 									"0x0000000000000000000000000000000000000000" ? (
 									<a
 										className="underline underline-offset-2"
-										href={`${ETHERSCAN_BASE}/address/${states.paymentToken}`}
+										href={`${ETHERSCAN_BASE}/address/${s.paymentToken}`}
 										target="_blank"
 										rel="noreferrer"
 									>
-										{shortenAddress(states.paymentToken)}
+										{shortenAddress(s.paymentToken)}
 									</a>
 								) : (
 									"-"

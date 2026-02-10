@@ -10,11 +10,23 @@
 README.md
 *.md
 
-# Foundry build artifacts (ABI lazım, out kalsın)
-cache
-broadcast
-coverage-artsense
-lcov*.info
+# Infra – sadece entrypoint script'leri build için gerekli
+infra/*
+!infra/docker-entrypoint-worker.sh
+!infra/docker-entrypoint-dashboard.sh
+
+# Foundry – sadece ABI gerekli (COPY ile alınacak)
+foundry/cache
+foundry/broadcast
+foundry/script
+foundry/scripts
+foundry/src
+foundry/test
+foundry/*.md
+foundry/.env*
+foundry/foundry.lock
+foundry/Makefile
+foundry/LatestDeployment.json
 
 # Test files
 **/*.test.ts
@@ -30,7 +42,4 @@ test/
 .idea
 
 # Documentation
-DEV-HANDBOOK.md
-SECURITY.md
-aderyn-report.md
-coverage-summary.md
+**/*.md

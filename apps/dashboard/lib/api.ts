@@ -218,3 +218,60 @@ export async function triggerGapBackfill(): Promise<{
 		throw error;
 	}
 }
+
+/**
+ * Incremental backfill response
+ */
+export interface IncrementalBackfillResponse {
+	success: boolean;
+	added: number;
+	total: number;
+	processedBlocks: number;
+	fromBlock: number;
+	toBlock: number;
+	hasMore: boolean;
+	nextFromBlock: number | null;
+	targetBlock?: number; // Deployment block (hedef)
+	message?: string;
+	timestamp: string;
+}
+
+/**
+ * Trigger incremental backfill - Rate limit'lere takılmadan peyderpey event geçmişini yükler
+ */
+export async function triggerIncrementalBackfill(params?: {
+	fromBlock?: number;
+	maxBlocks?: number;
+}): Promise<IncrementalBackfillResponse> {
+	const apiBase = getApiBaseUrl();
+	
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	const search = new URLSearchParams();
+	if (params?.fromBlock !== undefined) search.set("fromBlock", String(params.fromBlock));
+	if (params?.maxBlocks !== undefined) search.set("maxBlocks", String(params.maxBlocks));
+
+	const qs = search.toString();
+	const url = `${apiBase.replace(/\/$/, "")}/api/events/backfill-incremental${qs ? `?${qs}` : ""}`;
+	
+	try {
+		const response = await fetch(url, {
+			method: "POST",
+		});
+
+		const data = await response.json();
+
+		if (!response.ok) {
+			throw new Error(data.message || data.error || "Incremental backfill failed");
+		}
+
+		return data;
+	} catch (error) {
+		if (error instanceof TypeError && error.message.includes("fetch")) {
+			throw new Error("Worker API is not available");
+		}
+		throw error;
+	}
+}

@@ -541,7 +541,7 @@ export async function processWebhook(
 		let storedCount: number;
 		try {
 			storedCount = await addBatchFromBackfill(events, {
-				onInserted: (e) => {
+				onInserted: (e: ParsedEvent) => {
 					emitNewEvents([e]);
 					checkEventAlert(e).catch((err) => console.error("[webhook] Event alert error:", err));
 				},

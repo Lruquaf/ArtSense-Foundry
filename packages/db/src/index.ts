@@ -1,5 +1,5 @@
 export { prisma } from "./client.js";
-export { addEvent, addBatchEvents, getEvents, addBatchFromBackfill } from "./events.js";
+export { addEvent, addBatchEvents, getEvents, addBatchFromBackfill, getMinBlockNumber } from "./events.js";
 export { getEventStats, backfillEventStats } from "./event-stats.js";
 export { serializeEventArgs } from "./serialize.js";
 export {

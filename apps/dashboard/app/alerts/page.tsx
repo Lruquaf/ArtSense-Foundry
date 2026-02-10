@@ -2,8 +2,8 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { fetchAlerts, type AlertItem } from "@/lib/api";
-import { useAlerts } from "@/lib/hooks";
+import { type AlertItem } from "@/lib/api";
+import { useAlertStream } from "@/lib/hooks";
 import { shortenAddress } from "@/lib/format";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -119,12 +119,11 @@ export default function AlertsPage() {
 		return undefined;
 	}, [filterRange]);
 
-	const { data, isLoading, error, refetch, isRefetching } = useAlerts({
-		severity: filterSeverity === "all" ? undefined : filterSeverity,
-		type: filterType === "all" ? undefined : filterType,
+	const { items, total, loading, error, refetch, connected } = useAlertStream({
+		severity: filterSeverity,
+		type: filterType,
 		from,
 		limit: 100,
-		offset: 0,
 	});
 
 	return (
@@ -180,14 +179,19 @@ export default function AlertsPage() {
 				</div>
 				<button
 					onClick={() => refetch()}
-					disabled={isRefetching}
-					className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
+					className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
 				>
-					{isRefetching ? "Yükleniyor..." : "Yenile"}
+					Yenile
 				</button>
+				{connected && (
+					<span className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
+						<span className="h-2 w-2 rounded-full bg-green-500" />
+						Canlı
+					</span>
+				)}
 			</div>
 
-			{isLoading && !data && (
+			{loading && items.length === 0 && (
 				<div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-8 text-center text-neutral-500">
 					Yükleniyor...
 				</div>
@@ -197,7 +201,7 @@ export default function AlertsPage() {
 				<div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
 					<p className="font-medium">Hata</p>
 					<p className="mt-1 text-sm">
-						{error instanceof Error ? error.message : "Alert'ler yüklenemedi"}
+						{typeof error === "string" ? error : "Alert'ler yüklenemedi"}
 					</p>
 					<button
 						onClick={() => refetch()}
@@ -208,7 +212,7 @@ export default function AlertsPage() {
 				</div>
 			)}
 
-			{data && !error && (
+			{!error && (
 				<div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
 					<div className="overflow-x-auto">
 						<table className="w-full">
@@ -233,21 +237,21 @@ export default function AlertsPage() {
 								</tr>
 							</thead>
 							<tbody>
-								{data.items.length === 0 ? (
+								{items.length === 0 && !loading ? (
 									<tr>
 										<td colSpan={6} className="px-4 py-12 text-center text-neutral-500">
 											Alert bulunamadı
 										</td>
 									</tr>
 								) : (
-									data.items.map((alert) => <AlertRow key={alert.id} alert={alert} />)
+									items.map((alert) => <AlertRow key={alert.id} alert={alert} />)
 								)}
 							</tbody>
 						</table>
 					</div>
-					{data.total > 0 && (
+					{total > 0 && (
 						<div className="border-t border-neutral-200 dark:border-neutral-700 px-4 py-2 text-sm text-neutral-500">
-							Toplam {data.total} alert
+							Toplam {total} alert
 						</div>
 					)}
 				</div>

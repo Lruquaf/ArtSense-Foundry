@@ -340,3 +340,14 @@ export async function addBatchFromBackfill(
 ): Promise<number> {
 	return addBatchEvents(incoming, options);
 }
+
+/**
+ * DB'deki en düşük block numarasını bulur (incremental backfill için başlangıç noktası)
+ */
+export async function getMinBlockNumber(): Promise<number | null> {
+	const result = await prisma.event.findFirst({
+		orderBy: { blockNumber: "asc" },
+		select: { blockNumber: true },
+	});
+	return result ? Number(result.blockNumber) : null;
+}

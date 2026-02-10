@@ -9,8 +9,9 @@ COPY package.json package-lock.json* ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY apps/dashboard/package.json apps/dashboard/tsconfig.json apps/dashboard/next.config.js apps/dashboard/postcss.config.js apps/dashboard/tailwind.config.ts ./apps/dashboard/
 
-# Install dependencies (this layer will be cached if package files don't change)
-RUN npm ci --prefer-offline --no-audit
+# Install dependencies (BuildKit cache mount for faster rebuilds)
+RUN --mount=type=cache,target=/root/.npm \
+	npm ci --prefer-offline --no-audit
 
 # Copy source code
 COPY packages/contracts ./packages/contracts
@@ -33,11 +34,17 @@ RUN npm -w @fragmented-art/contracts run build
 RUN npm -w @fragmented-art/dashboard run build
 
 FROM node:20-alpine
-WORKDIR /repo
+WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=5173
+ENV HOSTNAME=0.0.0.0
 
-COPY --from=builder /repo ./
+# Standalone output – sadece gerekli dosyalar (image boyutu ~%70 daha küçük)
+# Standalone zaten apps/dashboard yapısını içeriyor
+COPY --from=builder /repo/apps/dashboard/.next/standalone ./
+# Static dosyalarını server.js'in beklediği yere kopyala
+COPY --from=builder /repo/apps/dashboard/.next/static ./apps/dashboard/.next/static
 
 EXPOSE 5173
-CMD ["npm","-w","@fragmented-art/dashboard","run","start"]
+# server.js standalone içinde apps/dashboard/server.js konumunda
+CMD ["node", "apps/dashboard/server.js"]

@@ -51,6 +51,7 @@ export async function checkEventAlert(event: ParsedEvent): Promise<void> {
 		eventType: type,
 		txHash,
 		contractAddress,
+		contractName: "ArtSenseV2",
 	};
 
 	switch (type) {

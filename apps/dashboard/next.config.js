@@ -6,6 +6,10 @@ const __dirname = path.dirname(__filename);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+	output: "standalone",
+	experimental: {
+		outputFileTracingRoot: path.join(__dirname, "../../"),
+	},
 	transpilePackages: ["@fragmented-art/contracts"],
 	// Allow runtime environment variables in Docker
 	env: {
@@ -15,22 +19,18 @@ const nextConfig = {
 		NEXT_PUBLIC_CONTRACT_ADDRESS: process.env.NEXT_PUBLIC_CONTRACT_ADDRESS,
 	},
 	webpack: (config, { isServer, webpack }) => {
-		// Ignore pino-pretty in browser (it's a Node.js only dependency)
-		// pino-pretty is used by WalletConnect/thirdweb but only needed server-side
+		// pino-pretty is Node-only (WalletConnect/thirdweb); stub for browser
 		if (!isServer) {
-			// Replace pino-pretty with an empty module in browser builds
+			config.resolve.alias = {
+				...config.resolve.alias,
+				"pino-pretty": path.resolve(__dirname, "./webpack-pino-pretty-stub.js"),
+			};
 			config.plugins.push(
 				new webpack.NormalModuleReplacementPlugin(
-					/pino-pretty/,
+					/^pino-pretty$/,
 					path.resolve(__dirname, "./webpack-pino-pretty-stub.js")
 				)
 			);
-			
-			// Also add to resolve.fallback as backup
-			config.resolve.fallback = {
-				...config.resolve.fallback,
-				"pino-pretty": false,
-			};
 		}
 		return config;
 	},

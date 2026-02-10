@@ -7,7 +7,7 @@ import { getBlockNumber } from "viem/actions";
 import { sepolia } from "viem/chains";
 import { getRpcUrl, getContractAddress } from "./config.js";
 import { fetchHistoricalEvents } from "./historical-events.js";
-import { addBatchFromBackfill, prisma, setBackfillError, clearBackfillError, getSystemStatus } from "@fragmented-art/db";
+import { addBatchFromBackfill, prisma, setBackfillError, clearBackfillError, getSystemStatus, type ParsedEvent } from "@fragmented-art/db";
 import { emitNewEvents } from "./sse-emitter.js";
 import { createAlert } from "./alert.js";
 import { checkEventAlert } from "./event-alerts.js";
@@ -92,7 +92,7 @@ export async function performGapBackfill(): Promise<number | null> {
 
 		// Event'leri DB'ye ekle
 		const added = await addBatchFromBackfill(events, {
-			onInserted: (e) => {
+			onInserted: (e: ParsedEvent) => {
 				emitNewEvents([e]);
 				checkEventAlert(e).catch((err) => console.error("[gap-backfill] Event alert error:", err));
 			},

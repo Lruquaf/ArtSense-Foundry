@@ -27,9 +27,10 @@ app.get("/", (_req, res) => {
 			events: "GET /api/events",
 			eventsStream: "GET /api/events/stream (SSE)",
 			eventsStats: "GET /api/events/stats",
-			backfill: "POST /api/events/backfill",
+			backfillIncremental: "POST /api/events/backfill-incremental",
 			gapBackfill: "POST /api/events/gap-backfill",
 			alerts: "GET /api/alerts",
+			alertsStream: "GET /api/alerts/stream (SSE)",
 			health: "GET /api/health",
 		},
 	});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { getArtSenseV2Contract, getErc20Contract, ERC20_MIN_ABI } from "@fragmented-art/contracts";
 import { getClient, getAlchemyApiKey, getContractAddress } from "@/lib/web3";
 import {
@@ -62,7 +62,7 @@ export function useContractStates() {
 	// RPC URL oluştur (Alchemy)
 	const rpcUrl = `https://eth-sepolia.g.alchemy.com/v2/${alchemyKey}`;
 
-	return useQuery({
+	return useQuery<ContractStates, Error>({
 		queryKey: ["contract", "states", contractAddress],
 		queryFn: async (): Promise<ContractStates> => {
 			const publicClient = createViemPublicClient(rpcUrl);
@@ -189,9 +189,5 @@ export function useContractStates() {
 		retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // Exponential backoff
 		refetchOnWindowFocus: true, // Window focus'da otomatik refetch
 		refetchOnReconnect: true, // Network reconnect'te otomatik refetch
-		onError: (error) => {
-			console.error("Contract states read error:", error);
-			// Burada Sentry veya başka bir logging servisine gönderebiliriz
-		},
 	});
 }

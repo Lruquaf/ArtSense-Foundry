@@ -4,17 +4,60 @@ import {
 	getEventStats,
 	backfillEventStats,
 	addBatchFromBackfill,
+	getMinBlockNumber,
 	serializeEventArgs,
 	type EventType,
+	type ParsedEvent,
 } from "@fragmented-art/db";
 import {
-	fetchHistoricalEvents,
+	fetchHistoricalEventsIncremental,
 	getDeploymentBlock,
 } from "../lib/historical-events.js";
+import { getBlockNumber } from "viem/actions";
+import { createPublicClient, http } from "viem";
+import { sepolia } from "viem/chains";
+import { getRpcUrl } from "../lib/config.js";
 import { performGapBackfill } from "../lib/gap-backfill.js";
 import { eventEmitter } from "../lib/sse-emitter.js";
 
 const router = Router();
+
+// Backfill lock mekanizması - aynı anda birden fazla backfill çalışmasını engeller
+let backfillLock: {
+	isLocked: boolean;
+	lockedAt: number | null;
+} = {
+	isLocked: false,
+	lockedAt: null,
+};
+
+const BACKFILL_LOCK_TIMEOUT_MS = 5 * 60 * 1000; // 5 dakika timeout
+
+function acquireBackfillLock(): boolean {
+	const now = Date.now();
+	
+	// Eğer lock varsa ve timeout olmamışsa, lock alınamaz
+	if (backfillLock.isLocked && backfillLock.lockedAt !== null) {
+		const lockAge = now - backfillLock.lockedAt;
+		if (lockAge < BACKFILL_LOCK_TIMEOUT_MS) {
+			return false; // Lock hala geçerli
+		}
+		// Timeout olmuş, lock'u temizle
+		console.warn("[events/backfill-incremental] Lock timeout, clearing stale lock");
+		backfillLock.isLocked = false;
+		backfillLock.lockedAt = null;
+	}
+	
+	// Lock'u al
+	backfillLock.isLocked = true;
+	backfillLock.lockedAt = now;
+	return true;
+}
+
+function releaseBackfillLock(): void {
+	backfillLock.isLocked = false;
+	backfillLock.lockedAt = null;
+}
 
 /**
  * GET /api/events/stream - SSE endpoint for real-time event updates
@@ -119,7 +162,7 @@ router.get("/", async (req: Request, res: Response) => {
 			limit,
 			page,
 		});
-		const serializedEvents = result.events.map((event) => ({
+		const serializedEvents = result.events.map((event: ParsedEvent) => ({
 			...event,
 			args: serializeEventArgs(event.args),
 		}));
@@ -143,29 +186,112 @@ router.get("/", async (req: Request, res: Response) => {
 });
 
 /**
- * POST /api/events/backfill - Backfill historical events from chain to DB
- * (Full historical backfill from deployment block)
+ * POST /api/events/backfill-incremental - Incremental backfill with progress tracking
+ * Rate limit'lere takılmadan peyderpey event geçmişini yükler
+ * Query params:
+ *   - fromBlock: Başlangıç block numarası (opsiyonel, DB'deki en düşük veya deployment block kullanılır)
+ *   - maxBlocks: Her çağrıda maksimum kaç blok işlenecek (default: 1000)
  */
-router.post("/backfill", async (_req: Request, res: Response) => {
-	try {
-		const fromBlock = getDeploymentBlock();
-		const events = await fetchHistoricalEvents({ fromBlock });
-		const added = await addBatchFromBackfill(events, {
-			onInserted: (e) => eventEmitter.emit("newEvent", e),
+router.post("/backfill-incremental", async (req: Request, res: Response) => {
+	// Lock kontrolü - aynı anda birden fazla backfill çalışmasını engelle
+	if (!acquireBackfillLock()) {
+		return res.status(429).json({
+			error: "Backfill already in progress",
+			message: "Another backfill operation is currently running. Please wait for it to complete.",
+			timestamp: new Date().toISOString(),
 		});
+	}
+
+	try {
+		const deploymentBlock = getDeploymentBlock();
+		
+		// Başlangıç block'unu belirle (geriye doğru backfill için)
+		let startBlock: number; // Geriye doğru giderken başlangıç noktası (büyük block)
+		const requestedFromBlock = req.query.fromBlock 
+			? parseInt(String(req.query.fromBlock), 10) 
+			: undefined;
+		
+		if (requestedFromBlock !== undefined && !isNaN(requestedFromBlock)) {
+			startBlock = requestedFromBlock;
+		} else {
+			// DB'deki en düşük block'u bul
+			const minBlock = await getMinBlockNumber();
+			if (minBlock !== null) {
+				// DB'de event var, en düşük block'tan bir önceki block'tan başla (geriye doğru backfill)
+				startBlock = minBlock - 1;
+			} else {
+				// DB'de event yok, güncel block'tan başla
+				const client = createPublicClient({
+					chain: sepolia,
+					transport: http(getRpcUrl()),
+				});
+				const currentBlock = Number(await getBlockNumber(client));
+				startBlock = currentBlock;
+			}
+		}
+
+		// Hedef: deployment block (geriye doğru backfill için hedef)
+		const targetBlock = deploymentBlock;
+
+		const maxBlocks = req.query.maxBlocks 
+			? parseInt(String(req.query.maxBlocks), 10) 
+			: 1000;
+
+		// Geriye doğru backfill: startBlock'tan targetBlock'a kadar
+		// startBlock <= targetBlock ise zaten tamamlanmış demektir
+		if (startBlock <= targetBlock) {
+			return res.json({
+				success: true,
+				added: 0,
+				processedBlocks: 0,
+				fromBlock: startBlock,
+				toBlock: targetBlock,
+				hasMore: false,
+				message: "Already up to date (all blocks processed down to deployment block)",
+				timestamp: new Date().toISOString(),
+			});
+		}
+
+		// Bu chunk'ta işlenecek block range'i: startBlock'tan başla, maxBlocks kadar geriye git
+		const chunkEndBlock = Math.max(targetBlock, startBlock - maxBlocks + 1);
+		const hasMore = chunkEndBlock > targetBlock;
+
+		// Incremental backfill yap (chunkEndBlock'tan startBlock'a kadar - ileriye doğru)
+		const result = await fetchHistoricalEventsIncremental({
+			fromBlock: chunkEndBlock, // Başlangıç: daha küçük block (geriye gittiğimiz için)
+			toBlock: startBlock, // Bitiş: daha büyük block
+			maxBlocksPerChunk: maxBlocks,
+		});
+
+		// Event'leri DB'ye ekle
+		const added = await addBatchFromBackfill(result.events, {
+			onInserted: (e: ParsedEvent) => eventEmitter.emit("newEvent", e),
+		});
+
+		// Sonraki chunk için başlangıç block'u: bu chunk'ın bitiş block'undan bir önceki block
+		const nextStartBlock = hasMore ? chunkEndBlock - 1 : null;
+
 		return res.json({
 			success: true,
 			added,
-			total: events.length,
-			fromBlock,
+			total: result.events.length,
+			processedBlocks: result.processedBlocks,
+			fromBlock: result.fromBlock, // İşlenen range'in başlangıcı
+			toBlock: result.toBlock, // İşlenen range'in bitişi
+			hasMore,
+			nextFromBlock: nextStartBlock, // Sonraki chunk için başlangıç (geriye doğru)
+			targetBlock, // Deployment block (hedef)
 			timestamp: new Date().toISOString(),
 		});
 	} catch (error) {
-		console.error("[events/backfill] Error:", error);
+		console.error("[events/backfill-incremental] Error:", error);
 		return res.status(500).json({
-			error: "Backfill failed",
+			error: "Incremental backfill failed",
 			message: error instanceof Error ? error.message : "Unknown error",
 		});
+	} finally {
+		// Lock'u her durumda serbest bırak
+		releaseBackfillLock();
 	}
 });
 

@@ -1,4 +1,4 @@
-import { createPublicClient, http, type PublicClient } from "viem";
+import { createPublicClient, http, type Abi, type PublicClient } from "viem";
 import { sepolia } from "viem/chains";
 import { ArtSenseV2ABI } from "@fragmented-art/contracts";
 import type { HexAddress } from "@fragmented-art/contracts";
@@ -64,21 +64,21 @@ export async function batchReadErc20States(
 	const contracts = [
 		{
 			address: tokenAddress,
-			abi: erc20Abi,
+			abi: erc20Abi as Abi,
 			functionName: "symbol",
-			args: [],
+			args: [] as const,
 		},
 		{
 			address: tokenAddress,
-			abi: erc20Abi,
+			abi: erc20Abi as Abi,
 			functionName: "decimals",
-			args: [],
+			args: [] as const,
 		},
 		{
 			address: tokenAddress,
-			abi: erc20Abi,
+			abi: erc20Abi as Abi,
 			functionName: "balanceOf",
-			args: [contractAddress],
+			args: [contractAddress] as const,
 		},
 	];
 

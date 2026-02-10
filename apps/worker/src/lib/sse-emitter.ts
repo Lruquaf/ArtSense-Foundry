@@ -18,3 +18,25 @@ export function emitNewEvents(events: ParsedEvent[]): void {
 		eventEmitter.emit(SSE_EVENT, event);
 	}
 }
+
+/** Alert SSE – yeni alert oluşturulduğunda UI ve üçüncü parti (Slack vb.) entegrasyonu için */
+export const alertEmitter = new EventEmitter();
+alertEmitter.setMaxListeners(100);
+
+export interface AlertSSEPayload {
+	id: string;
+	type: string;
+	severity: string;
+	code: string;
+	message: string;
+	metadata: unknown;
+	readAt: string | null;
+	createdAt: string;
+}
+
+/**
+ * Yeni alert oluşturulduğunda SSE client'lara broadcast et (anlık UI güncellemesi)
+ */
+export function emitNewAlert(alert: AlertSSEPayload): void {
+	alertEmitter.emit("newAlert", alert);
+}
