@@ -1,6 +1,24 @@
 name: artsense-infra
 
 services:
+    postgres:
+        container_name: artsense-infra-postgres
+        image: postgres:16-alpine
+        environment:
+            POSTGRES_USER: artsense
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password}
+            POSTGRES_DB: artsense_dev
+        ports:
+            - "5432:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        restart: unless-stopped
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U artsense -d artsense_dev"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+
     dashboard:
         container_name: artsense-infra-dashboard
         build:
@@ -30,8 +48,13 @@ services:
             dockerfile: apps/worker/Dockerfile
         ports:
             - "3000:3000"
+        environment:
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
         env_file:
             - ../apps/worker/.env.local
+        depends_on:
+            postgres:
+                condition: service_healthy
         restart: unless-stopped
 
     ngrok:
@@ -46,3 +69,6 @@ services:
         depends_on:
             dashboard:
                 condition: service_started
+
+volumes:
+    postgres_data:

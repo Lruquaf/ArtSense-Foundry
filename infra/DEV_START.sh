@@ -12,24 +12,24 @@ cd "$(dirname "$0")"
 
 # Development compose dosyasını kullanarak başlat
 echo "🔨 Container'ları build ediyoruz (ilk seferde biraz zaman alabilir)..."
-docker-compose -f docker-compose.dev.yaml build
+DOCKER_BUILDKIT=1 docker compose -f docker-compose.dev.yaml build
 
 echo "🚀 Container'ları başlatıyoruz..."
-docker-compose -f docker-compose.dev.yaml up -d
+docker compose -f docker-compose.dev.yaml up -d
 
 echo ""
 echo "✅ Servisler başlatıldı!"
 echo ""
 echo "📋 Container durumları:"
-docker-compose -f docker-compose.dev.yaml ps
+docker compose -f docker-compose.dev.yaml ps
 
 echo ""
 echo "📝 Log'ları görmek için:"
-echo "   docker-compose -f docker-compose.dev.yaml logs -f dashboard"
-echo "   docker-compose -f docker-compose.dev.yaml logs -f worker"
+echo "   docker compose -f docker-compose.dev.yaml logs -f dashboard"
+echo "   docker compose -f docker-compose.dev.yaml logs -f worker"
 echo ""
 echo "🛑 Durdurmak için:"
-echo "   docker-compose -f docker-compose.dev.yaml down"
+echo "   docker compose -f docker-compose.dev.yaml down"
 echo ""
 echo "💡 İpucu: Kod değişiklikleriniz otomatik olarak yansıyacak!"
 echo "   Dashboard: http://localhost:5173"

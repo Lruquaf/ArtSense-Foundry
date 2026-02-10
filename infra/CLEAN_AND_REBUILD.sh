@@ -1,48 +1,68 @@
 #!/bin/bash
-# Docker kurulumunu temizleyip yeniden kurmak için script
+# Docker dev ortamını tamamen temizleyip yeniden kurar (docker-compose.dev.yaml)
 
 set -e
 
-echo "🧹 Mevcut Docker container'larını temizliyoruz..."
+COMPOSE_FILE="docker-compose.dev.yaml"
+PROJECT_NAME="artsense-infra-dev"
+
+echo "🧹 Docker dev ortamını tamamen temizliyoruz..."
 
 cd "$(dirname "$0")"
 
-# Tüm container'ları durdur ve kaldır
-echo "📦 Container'ları durduruyoruz..."
-docker-compose down
+# 1. Çalışan container'ları durdur ve kaldır
+echo "📦 Çalışan container'ları durdurup kaldırıyoruz..."
+docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" down -v --remove-orphans 2>/dev/null || true
+# İsimle de zorla kapat (compose bazen farklı proje adı kullanabilir)
+for name in artsense-infra-postgres-dev artsense-infra-worker-dev artsense-infra-dashboard-dev artsense-infra-ngrok-dev; do
+  docker stop "$name" 2>/dev/null || true
+  docker rm -f "$name" 2>/dev/null || true
+done
 
-# Eski image'ları temizle (opsiyonel, disk alanı için)
-read -p "Eski image'ları da silmek ister misiniz? (y/N): " -n 1 -r
-echo
-if [[ $REPLY =~ ^[Yy]$ ]]; then
-    echo "🗑️  Eski image'ları siliyoruz..."
-    docker-compose rm -f
-    docker image prune -f
-fi
+# 2. Bu projeye ait image'ları sil
+echo "🗑️  Proje image'larını siliyoruz..."
+for img in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E 'artsense-infra|fragmented-art' || true); do
+  docker rmi -f "$img" 2>/dev/null || true
+done
 
-# Yeni build
-echo "🔨 Container'ları yeniden build ediyoruz..."
-docker-compose build --no-cache
+# 3. Build cache temizle
+echo "🧹 Build cache temizleniyor..."
+docker builder prune -a -f
 
-# Container'ları başlat
-echo "🚀 Container'ları başlatıyoruz..."
-docker-compose up -d
+# 4. Kullanılmayan image/container/volume temizle
+echo "🗑️  Kullanılmayan Docker kaynakları temizleniyor..."
+docker system prune -a -f --volumes
 
-# Log'ları göster
+# 5. Yeniden build
+echo "🔨 Sistemi yeniden build ediyoruz (dev)..."
+DOCKER_BUILDKIT=1 docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" build --no-cache
+
+# 6. Başlat
+echo "🚀 Servisleri başlatıyoruz..."
+docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" up -d
+
+# 7. Log'ları göster
+echo ""
 echo "📋 Container log'ları:"
-echo "Dashboard:"
-docker-compose logs dashboard | tail -20
+echo "Postgres:"
+docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" logs postgres | tail -10
 echo ""
 echo "Worker:"
-docker-compose logs worker | tail -20
+docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" logs worker | tail -10
+echo ""
+echo "Dashboard:"
+docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" logs dashboard | tail -10
 
 echo ""
-echo "✅ Kurulum tamamlandı!"
+echo "✅ Dev ortamı kurulumu tamamlandı!"
 echo ""
-echo "📌 Önemli:"
+echo "📌 Servisler:"
+echo "   - Postgres: localhost:5432 (artsense/artsense_dev)"
+echo "   - Worker:  http://localhost:3000"
 echo "   - Dashboard: http://localhost:5173"
-echo "   - Worker: http://localhost:3000"
+echo "   - Ngrok UI: http://localhost:4040"
 echo ""
 echo "🔍 Log'ları görmek için:"
-echo "   docker-compose logs -f dashboard"
-echo "   docker-compose logs -f worker"
+echo "   docker compose -p $PROJECT_NAME -f $COMPOSE_FILE logs -f postgres"
+echo "   docker compose -p $PROJECT_NAME -f $COMPOSE_FILE logs -f worker"
+echo "   docker compose -p $PROJECT_NAME -f $COMPOSE_FILE logs -f dashboard"

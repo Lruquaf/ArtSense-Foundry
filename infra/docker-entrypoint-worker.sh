@@ -13,8 +13,9 @@ npm -w @fragmented-art/contracts run build
 echo "📦 Building @fragmented-art/db package..."
 npm -w @fragmented-art/db run build
 
-echo "🗄️  Running database migrations..."
-npm -w @fragmented-art/worker run db:migrate
+# Dev: db push kullan (migration state / P3009 sorunlarından kaçınır)
+echo "🗄️  Syncing database schema (db push)..."
+npm -w @fragmented-art/db run db:push -- --accept-data-loss
 
 echo "🚀 Starting worker dev server..."
 exec npm -w @fragmented-art/worker run dev
