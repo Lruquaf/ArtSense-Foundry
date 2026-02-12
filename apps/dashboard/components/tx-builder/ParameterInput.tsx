@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { getAddress, isAddress } from "viem";
 import type { FunctionParam } from "@/lib/tx-builder/types";
 import { validateParam } from "@/lib/tx-builder/validation";
+import { usePaymentToken } from "@/lib/hooks";
+import { formatNumber } from "@/lib/format";
 
 interface ParameterInputProps {
 	param: FunctionParam;
@@ -81,19 +83,88 @@ export function ParameterInput({
 	}
 
 	if (param.type === "uint256" || param.type === "uint96") {
+		const { info: paymentTokenInfo } = usePaymentToken();
+		const [humanReadable, setHumanReadable] = useState<string>("");
+
+		// Convert to human-readable format when value changes
+		useEffect(() => {
+			if (!value || !paymentTokenInfo) {
+				setHumanReadable("");
+				return;
+			}
+
+			try {
+				const bigintValue = BigInt(value);
+				const decimals = paymentTokenInfo.decimals || 6;
+				const divisor = BigInt(10 ** decimals);
+				const wholePart = bigintValue / divisor;
+				const fractionalPart = bigintValue % divisor;
+				
+				if (fractionalPart === 0n) {
+					setHumanReadable(wholePart.toString());
+				} else {
+					const fractionalStr = fractionalPart.toString().padStart(decimals, "0");
+					const trimmed = fractionalStr.replace(/0+$/, "");
+					setHumanReadable(`${wholePart}.${trimmed}`);
+				}
+			} catch {
+				setHumanReadable("");
+			}
+		}, [value, paymentTokenInfo]);
+
+		// Check if amount exceeds balance (for withdraw/deposit)
+		const exceedsBalance =
+			paymentTokenInfo &&
+			value &&
+			(param.name === "amount") &&
+			((param.name === "amount" && paymentTokenInfo.userBalance !== null) ||
+				paymentTokenInfo.contractBalance !== null);
+
+		const balanceToCheck =
+			param.name === "amount" && paymentTokenInfo
+				? paymentTokenInfo.userBalance !== null
+					? paymentTokenInfo.userBalance
+					: paymentTokenInfo.contractBalance
+				: null;
+
+		const exceedsBalanceError =
+			exceedsBalance &&
+			balanceToCheck !== null &&
+			value &&
+			BigInt(value) > balanceToCheck;
+
 		return (
 			<div>
-				<input
-					type="text"
-					value={value || ""}
-					onChange={(e) => handleChange(e.target.value)}
-					placeholder={param.placeholder || "0"}
-					className={`w-full rounded border px-2 py-1 text-xs ${
-						displayError
-							? "border-red-500 focus:border-red-500 focus:ring-red-500"
-							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
-					}`}
-				/>
+				<div className="flex gap-2">
+					<div className="flex-1">
+						<input
+							type="text"
+							value={value || ""}
+							onChange={(e) => handleChange(e.target.value)}
+							placeholder={param.placeholder || "0"}
+							className={`w-full rounded border px-2 py-1 text-xs ${
+								displayError || exceedsBalanceError
+									? "border-red-500 focus:border-red-500 focus:ring-red-500"
+									: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							}`}
+						/>
+					</div>
+					{paymentTokenInfo && humanReadable && (
+						<div className="flex items-center text-xs text-neutral-600 dark:text-neutral-400 px-2 py-1 border border-neutral-300 rounded dark:border-neutral-700">
+							≈ {humanReadable} {paymentTokenInfo.symbol}
+						</div>
+					)}
+				</div>
+				{paymentTokenInfo && balanceToCheck !== null && (
+					<p className="mt-0.5 text-xs text-neutral-500">
+						Balance: {formatNumber(balanceToCheck.toString())} {paymentTokenInfo.symbol}
+					</p>
+				)}
+				{exceedsBalanceError && (
+					<p className="mt-0.5 text-xs text-red-600">
+						⚠️ Amount exceeds available balance
+					</p>
+				)}
 				{displayError && (
 					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
 				)}

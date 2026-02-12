@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { FunctionDefinition } from "@/lib/tx-builder/types";
 import { ParameterInput } from "./ParameterInput";
+import { ContractStateDisplay } from "./ContractStateDisplay";
 import { useTransactionCard } from "@/lib/hooks";
 import { formatNumber } from "@/lib/format";
 
@@ -36,6 +37,7 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 		isLoading,
 		handleParamChange,
 		handleExecute,
+		handleRetry,
 	} = useTransactionCard(functionDef);
 
 	return (
@@ -94,6 +96,9 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 					</div>
 				)}
 
+				{/* Contract State Display */}
+				<ContractStateDisplay functionDef={functionDef} />
+
 				{/* Warnings */}
 				{functionDef.requiresApproval && (
 					<div className="mb-2 rounded-lg p-2 bg-yellow-50 border border-yellow-200 text-xs dark:bg-yellow-900/20 dark:border-yellow-800">
@@ -125,61 +130,104 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 					</div>
 				)}
 
-				{/* Execute Button */}
-				<button
-					onClick={handleExecute}
-					disabled={!isValid || isLoading || txStatus === "pending"}
-					className={`w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors ${
-						isValid && !isLoading && txStatus !== "pending"
-							? "bg-blue-600 hover:bg-blue-700 text-white"
-							: "bg-neutral-200 text-neutral-500 cursor-not-allowed dark:bg-neutral-800 dark:text-neutral-400"
-					}`}
-				>
-					{isLoading || txStatus === "pending" ? (
-						<span className="flex items-center justify-center gap-1">
-							<svg
-								className="animate-spin h-3 w-3"
-								xmlns="http://www.w3.org/2000/svg"
-								fill="none"
-								viewBox="0 0 24 24"
-							>
-								<circle
-									className="opacity-25"
-									cx="12"
-									cy="12"
-									r="10"
-									stroke="currentColor"
-									strokeWidth="4"
-								></circle>
-								<path
-									className="opacity-75"
-									fill="currentColor"
-									d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-								></path>
-							</svg>
-							Executing...
-						</span>
-					) : txStatus === "success" ? (
-						<span className="flex items-center justify-center gap-1">
-							✅ Success!
-							{txHash && (
-								<a
-									href={`${ETHERSCAN_BASE}/tx/${txHash}`}
-									target="_blank"
-									rel="noreferrer"
-									className="underline"
-									onClick={(e) => e.stopPropagation()}
-								>
-									View
-								</a>
+				{/* Execute/Retry Button */}
+				{txStatus === "error" ? (
+					<div className="space-y-2">
+						{txError && (
+							<div className="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-200">
+								<strong>Error:</strong> {txError}
+							</div>
+						)}
+						<button
+							onClick={handleRetry}
+							disabled={isLoading || isEstimatingGas}
+							className="w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors bg-red-600 hover:bg-red-700 text-white disabled:bg-neutral-200 disabled:text-neutral-500 disabled:cursor-not-allowed dark:bg-red-500 dark:hover:bg-red-600 dark:disabled:bg-neutral-800 dark:disabled:text-neutral-400"
+						>
+							{isLoading ? (
+								<span className="flex items-center justify-center gap-1">
+									<svg
+										className="animate-spin h-3 w-3"
+										xmlns="http://www.w3.org/2000/svg"
+										fill="none"
+										viewBox="0 0 24 24"
+									>
+										<circle
+											className="opacity-25"
+											cx="12"
+											cy="12"
+											r="10"
+											stroke="currentColor"
+											strokeWidth="4"
+										></circle>
+										<path
+											className="opacity-75"
+											fill="currentColor"
+											d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+										></path>
+									</svg>
+									Retrying...
+								</span>
+							) : (
+								<span className="flex items-center justify-center gap-1">
+									🔄 Retry Transaction
+								</span>
 							)}
-						</span>
-					) : txStatus === "error" ? (
-						<span>❌ Failed - Retry</span>
-					) : (
-						"Execute"
-					)}
-				</button>
+						</button>
+					</div>
+				) : (
+					<button
+						onClick={handleExecute}
+						disabled={!isValid || isLoading || txStatus === "pending"}
+						className={`w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors ${
+							isValid && !isLoading && txStatus !== "pending"
+								? "bg-blue-600 hover:bg-blue-700 text-white"
+								: "bg-neutral-200 text-neutral-500 cursor-not-allowed dark:bg-neutral-800 dark:text-neutral-400"
+						}`}
+					>
+						{isLoading || txStatus === "pending" ? (
+							<span className="flex items-center justify-center gap-1">
+								<svg
+									className="animate-spin h-3 w-3"
+									xmlns="http://www.w3.org/2000/svg"
+									fill="none"
+									viewBox="0 0 24 24"
+								>
+									<circle
+										className="opacity-25"
+										cx="12"
+										cy="12"
+										r="10"
+										stroke="currentColor"
+										strokeWidth="4"
+									></circle>
+									<path
+										className="opacity-75"
+										fill="currentColor"
+										d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+									></path>
+								</svg>
+								Executing...
+							</span>
+						) : txStatus === "success" ? (
+							<span className="flex items-center justify-center gap-1">
+								✅ Success!
+								{txHash && (
+									<a
+										href={`${ETHERSCAN_BASE}/tx/${txHash}`}
+										target="_blank"
+										rel="noreferrer"
+										className="underline"
+										onClick={(e) => e.stopPropagation()}
+									>
+										View
+									</a>
+								)}
+							</span>
+						) : (
+							"Execute"
+						)}
+					</button>
+				)}
 
 				{/* Transaction Hash */}
 				{txHash && (

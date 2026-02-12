@@ -25,3 +25,5 @@ export { useTransactionStatus } from "./useTransactionStatus";
 export { useGasEstimate } from "./useGasEstimate";
 export { useTxHistory } from "./useTxHistory";
 export { useTransactionCard } from "./useTransactionCard";
+export { useContractState } from "./useContractState";
+export { usePaymentToken } from "./usePaymentToken";

@@ -97,7 +97,7 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 			return;
 		}
 
-		// Clear previous errors
+		// Clear previous errors and reset state
 		setErrors({});
 		setLocalTxStatus("pending");
 		setTxHash(null);
@@ -117,6 +117,14 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 			console.error("Transaction error:", err);
 			// Error will be displayed via txError from useTxBuilder hook
 		}
+	};
+
+	const handleRetry = () => {
+		// Reset error state and retry
+		setLocalTxStatus("idle");
+		setTxHash(null);
+		setErrors({});
+		handleExecute();
 	};
 
 	const isValid =
@@ -152,5 +160,6 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 		// Actions
 		handleParamChange,
 		handleExecute,
+		handleRetry,
 	};
 }
