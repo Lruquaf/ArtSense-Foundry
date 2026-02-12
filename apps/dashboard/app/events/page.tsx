@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { shortenAddress } from "@/lib/format";
 import { type ParsedEvent } from "@/lib/events";
 import { triggerGapBackfill, triggerStatsBackfill, triggerIncrementalBackfill, type IncrementalBackfillResponse } from "@/lib/api";
 import { useEventStats, useEventStream } from "@/lib/hooks";
+import { EventGroups } from "./EventGroups";
 
 const BACKFILL_STORAGE_KEY = "incremental_backfill_state";
 
@@ -26,20 +27,6 @@ function formatTimestamp(timestamp: number): string {
 	});
 }
 
-function formatArgs(args: Record<string, unknown>): string {
-	const entries = Object.entries(args)
-		.filter(([_, value]) => value !== null && value !== undefined)
-		.map(([key, value]) => {
-			if (typeof value === "string" && value.startsWith("0x")) {
-				return `${key}: ${shortenAddress(value as `0x${string}`)}`;
-			}
-			if (typeof value === "bigint" || typeof value === "number") {
-				return `${key}: ${value.toString()}`;
-			}
-			return `${key}: ${String(value)}`;
-		});
-	return entries.join(", ");
-}
 
 export default function EventsPage() {
 	const [filterType, setFilterType] = useState<string>("all");
@@ -674,60 +661,7 @@ export default function EventsPage() {
 			)}
 
 			{events.length > 0 && (
-				<div className="space-y-4">
-					{events.map((event) => (
-						<div
-							key={event.id}
-							className="rounded-xl border border-neutral-200 bg-white p-6 transition-shadow hover:shadow-lg dark:border-neutral-800 dark:bg-neutral-950"
-						>
-							<div className="flex items-start justify-between">
-								<div className="flex-1">
-									<div className="mb-2 flex items-center gap-3">
-										<span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-											{formatEventType(event.type)}
-										</span>
-										<span className="text-sm text-neutral-500 dark:text-neutral-400">
-											Block #{event.blockNumber}
-										</span>
-										<span className="text-sm text-neutral-500 dark:text-neutral-400">
-											{formatTimestamp(event.blockTimestamp)}
-										</span>
-									</div>
-
-									<div className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
-										<strong>Contract:</strong>{" "}
-										<a
-											href={`${ETHERSCAN_BASE}/address/${event.contractAddress}`}
-											target="_blank"
-											rel="noreferrer"
-											className="text-blue-600 hover:underline dark:text-blue-400"
-										>
-											{shortenAddress(event.contractAddress as `0x${string}`)}
-										</a>
-									</div>
-
-									<div className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
-										<strong>Transaction:</strong>{" "}
-										<a
-											href={`${ETHERSCAN_BASE}/tx/${event.transactionHash}`}
-											target="_blank"
-											rel="noreferrer"
-											className="text-blue-600 hover:underline dark:text-blue-400"
-										>
-											{shortenAddress(event.transactionHash as `0x${string}`)}
-										</a>
-									</div>
-
-									{Object.keys(event.args).length > 0 && (
-										<div className="mt-3 rounded-lg bg-neutral-50 p-3 text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-											<strong>Args:</strong> {formatArgs(event.args)}
-										</div>
-									)}
-								</div>
-							</div>
-						</div>
-					))}
-				</div>
+				<EventGroups events={events} />
 			)}
 
 			{/* Event Count */}

@@ -418,6 +418,12 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 						}
 					}
 
+					// Approval eventlerini filtrele (göstermiyoruz)
+					if (decoded.eventName === "Approval") {
+						console.log(`[webhook] ⏭️  Skipping Approval event: ${eventId}`);
+						continue;
+					}
+
 					const event: ParsedEvent = {
 						id: eventId,
 						type: decoded.eventName as EventType,

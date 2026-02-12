@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import { type AlertItem } from "@/lib/api";
 import { useAlertStream } from "@/lib/hooks";
@@ -36,19 +36,59 @@ function formatDate(iso: string): string {
 	});
 }
 
-function AlertRow({ alert }: { alert: AlertItem }) {
+function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 	const [expanded, setExpanded] = useState(false);
+	const [isFlashing, setIsFlashing] = useState(false);
+	const flashTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 	const meta = alert.metadata as Record<string, unknown> | null;
 	const txHash = meta?.txHash as string | undefined;
+	const contractAddress = meta?.contractAddress as string | undefined;
+	const contractName = meta?.contractName as string | undefined;
 	const severityConfig = SEVERITY_CONFIG[alert.severity] ?? {
 		label: alert.severity,
 		className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200",
 	};
 
+	// Yeni alert için yanıp sönme efekti
+	useEffect(() => {
+		if (isNew) {
+			setIsFlashing(true);
+			
+			// 8 saniye sonra yanıp sönmeyi durdur
+			flashTimeoutRef.current = setTimeout(() => {
+				setIsFlashing(false);
+			}, 8000);
+
+			return () => {
+				if (flashTimeoutRef.current) {
+					clearTimeout(flashTimeoutRef.current);
+				}
+			};
+		}
+	}, [isNew]);
+
+	const getBorderColor = () => {
+		if (!isFlashing) return undefined;
+		if (alert.severity === "critical") return "#ef4444";
+		if (alert.severity === "high") return "#f97316";
+		if (alert.severity === "medium") return "#eab308";
+		if (alert.severity === "low") return "#3b82f6";
+		return undefined;
+	};
+
+	const borderColor = getBorderColor();
+
 	return (
 		<>
 			<tr
-				className="border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer transition-colors"
+				className={`border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer transition-all ${
+					isFlashing ? "animate-pulse" : ""
+				}`}
+				style={{
+					borderLeftWidth: isFlashing ? "4px" : "0px",
+					borderLeftColor: borderColor,
+					boxShadow: isFlashing && borderColor ? `inset 4px 0 0 ${borderColor}` : undefined,
+				}}
 				onClick={() => setExpanded(!expanded)}
 			>
 				<td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
@@ -66,12 +106,34 @@ function AlertRow({ alert }: { alert: AlertItem }) {
 				</td>
 				<td className="px-4 py-3 text-sm">{alert.message}</td>
 				<td className="px-4 py-3 text-sm">
+					{contractAddress ? (
+						<div className="flex flex-col gap-1">
+							<a
+								href={`${ETHERSCAN_BASE}/address/${contractAddress}`}
+								target="_blank"
+								rel="noreferrer"
+								className="font-mono text-blue-600 hover:underline dark:text-blue-400 font-semibold"
+								onClick={(e) => e.stopPropagation()}
+							>
+								{shortenAddress(contractAddress as `0x${string}`)}
+							</a>
+							{contractName && (
+								<span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
+									{contractName}
+								</span>
+							)}
+						</div>
+					) : (
+						"-"
+					)}
+				</td>
+				<td className="px-4 py-3 text-sm">
 					{txHash ? (
 						<a
 							href={`${ETHERSCAN_BASE}/tx/${txHash}`}
 							target="_blank"
 							rel="noreferrer"
-							className="text-blue-600 hover:underline dark:text-blue-400"
+							className="text-blue-600 hover:underline dark:text-blue-400 font-mono"
 							onClick={(e) => e.stopPropagation()}
 						>
 							{shortenAddress(txHash as `0x${string}`)}
@@ -94,7 +156,7 @@ function AlertRow({ alert }: { alert: AlertItem }) {
 			</tr>
 			{expanded && meta && Object.keys(meta).length > 0 && (
 				<tr className="bg-neutral-50 dark:bg-neutral-900/50">
-					<td colSpan={6} className="px-4 py-3">
+					<td colSpan={7} className="px-4 py-3">
 						<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-800 p-3">
 							{JSON.stringify(meta, null, 2)}
 						</pre>
@@ -109,6 +171,7 @@ export default function AlertsPage() {
 	const [filterSeverity, setFilterSeverity] = useState<string>("all");
 	const [filterType, setFilterType] = useState<string>("all");
 	const [filterRange, setFilterRange] = useState<string>("24h");
+	const previousAlertIdsRef = useRef<Set<string>>(new Set());
 
 	// from değerini stabil tut – her render'da değişmesin (sonsuz refetch önlenir)
 	const from = useMemo(() => {
@@ -125,6 +188,42 @@ export default function AlertsPage() {
 		from,
 		limit: 100,
 	});
+
+	// Yeni gelen alert'leri tespit et (son 1 dakika içinde gelenler)
+	const [newAlertIds, setNewAlertIds] = useState<Set<string>>(new Set());
+	const ONE_MINUTE_MS = 60 * 1000;
+
+	useEffect(() => {
+		const now = Date.now();
+		const currentIds = new Set(items.map((a) => a.id));
+		const previousIds = previousAlertIdsRef.current;
+		const newIds = new Set<string>();
+
+		for (const alert of items) {
+			const alertAge = now - new Date(alert.createdAt).getTime();
+			// Son 1 dakika içinde gelen ve daha önce görmediğimiz alertler
+			if (!previousIds.has(alert.id) && alertAge <= ONE_MINUTE_MS) {
+				newIds.add(alert.id);
+			}
+		}
+
+		previousAlertIdsRef.current = currentIds;
+		setNewAlertIds(newIds);
+
+		// 1 dakika sonra yeni alert'leri eski alert listesinden çıkar
+		if (newIds.size > 0) {
+			const timeout = setTimeout(() => {
+				setNewAlertIds((prev) => {
+					const updated = new Set(prev);
+					for (const id of newIds) {
+						updated.delete(id);
+					}
+					return updated;
+				});
+			}, ONE_MINUTE_MS);
+			return () => clearTimeout(timeout);
+		}
+	}, [items, ONE_MINUTE_MS]);
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -231,6 +330,9 @@ export default function AlertsPage() {
 										Mesaj
 									</th>
 									<th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+										Kontrat
+									</th>
+									<th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
 										Tx
 									</th>
 									<th className="px-4 py-3 w-10" />
@@ -239,12 +341,18 @@ export default function AlertsPage() {
 							<tbody>
 								{items.length === 0 && !loading ? (
 									<tr>
-										<td colSpan={6} className="px-4 py-12 text-center text-neutral-500">
+										<td colSpan={7} className="px-4 py-12 text-center text-neutral-500">
 											Alert bulunamadı
 										</td>
 									</tr>
 								) : (
-									items.map((alert) => <AlertRow key={alert.id} alert={alert} />)
+									items.map((alert) => (
+										<AlertRow
+											key={alert.id}
+											alert={alert}
+											isNew={newAlertIds.has(alert.id)}
+										/>
+									))
 								)}
 							</tbody>
 						</table>

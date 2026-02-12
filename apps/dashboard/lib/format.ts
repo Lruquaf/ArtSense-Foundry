@@ -64,3 +64,15 @@ export function formatToken(
 
 	return `${i}${frac ? "." + frac : ""}${symbol ? " " + symbol : ""}`;
 }
+
+export function formatNumber(value: string | number): string {
+	if (typeof value === "number") {
+		return value.toLocaleString();
+	}
+	try {
+		const num = BigInt(value);
+		return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	} catch {
+		return value;
+	}
+}

@@ -162,6 +162,11 @@ export async function fetchHistoricalEvents(opts?: {
 				}
 			}
 
+			// Approval eventlerini filtrele (göstermiyoruz)
+			if (decoded.eventName === "Approval") {
+				continue;
+			}
+
 			const blockNum = Number(log.blockNumber);
 			const txHash = String(log.transactionHash).toLowerCase();
 			const event: ParsedEvent = {
@@ -337,6 +342,11 @@ export async function fetchHistoricalEventsIncremental(opts: {
 						]),
 					);
 				}
+			}
+
+			// Approval eventlerini filtrele (göstermiyoruz)
+			if (decoded.eventName === "Approval") {
+				continue;
 			}
 
 			const blockNum = Number(log.blockNumber);

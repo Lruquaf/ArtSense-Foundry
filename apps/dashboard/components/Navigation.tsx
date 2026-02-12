@@ -88,10 +88,11 @@ export function Navigation() {
 		{ href: "/dashboard", label: "Dashboard" },
 		{ href: "/events", label: "Events" },
 		{ href: "/alerts", label: "Alerts" },
+		{ href: "/actions", label: "Actions" },
 	];
 
 	return (
-		<nav className="mb-6 border-b border-neutral-200 dark:border-neutral-800">
+		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
 			<SystemStatusBanner />
 			<div className="flex gap-4">
 				{navItems.map((item) => {

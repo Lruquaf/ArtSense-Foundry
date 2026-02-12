@@ -1,7 +1,9 @@
 import "./globals.css";
 import { ThirdwebProvider } from "thirdweb/react";
 import { Navigation } from "@/components/Navigation";
+import { AlertsSidebar } from "@/components/AlertsSidebar";
 import { QueryProvider } from "@/lib/providers/QueryProvider";
+import { LayoutContent } from "./LayoutContent";
 
 export default function RootLayout({
 	children,
@@ -13,8 +15,7 @@ export default function RootLayout({
 			<body>
 				<QueryProvider>
 					<ThirdwebProvider>
-						<Navigation />
-						{children}
+						<LayoutContent>{children}</LayoutContent>
 					</ThirdwebProvider>
 				</QueryProvider>
 			</body>
