@@ -45,6 +45,11 @@ export interface FunctionDefinition {
 	params: FunctionParam[];
 	requiresApproval?: boolean;
 	readChecks?: string[];
+	/**
+	 * If true, this function requires Safe multisig (Safe-only).
+	 * If false, this function can be executed by both operator (EOA) and Safe.
+	 */
+	requiresSafe?: boolean;
 }
 
 export interface TransactionPreview {
@@ -56,11 +61,17 @@ export interface TransactionPreview {
 
 export type TxStatus = "idle" | "pending" | "success" | "error";
 
+export type TransactionMode = "eoa" | "safe";
+
 export interface TransactionHistoryItem {
 	id: string;
 	functionName: OwnerFunction;
-	hash: string;
+	hash: string; // Transaction hash (EOA: on-chain hash, Safe: safeTxHash)
 	status: TxStatus;
 	timestamp: number;
 	params?: Record<string, any>;
+	mode?: TransactionMode;
+	safeTxHash?: string; // Safe transaction hash (if Safe mode)
+	executedTxHash?: string; // On-chain transaction hash after Safe execution
+	from?: string; // Wallet address that initiated the transaction
 }

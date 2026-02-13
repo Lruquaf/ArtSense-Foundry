@@ -27,3 +27,10 @@ export { useTxHistory } from "./useTxHistory";
 export { useTransactionCard } from "./useTransactionCard";
 export { useContractState } from "./useContractState";
 export { usePaymentToken } from "./usePaymentToken";
+export { useSafeWallet } from "./useSafeWallet";
+export {
+	useSafeProposals,
+	type SafeProposal,
+	type SafeProposalSignature,
+} from "./useSafeProposals";
+export { useSafeTransaction } from "./useSafeTransaction";

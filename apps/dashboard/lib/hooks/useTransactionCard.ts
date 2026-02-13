@@ -1,17 +1,46 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useActiveAccount } from "thirdweb/react";
-import type { FunctionDefinition } from "../tx-builder/types";
+import { useActiveAccount, useActiveWallet, useActiveWalletChain } from "thirdweb/react";
+import type { FunctionDefinition, TransactionMode } from "../tx-builder/types";
 import { validateParams } from "../tx-builder/validation";
 import { useTxBuilder, useGasEstimate, useTxHistory } from "./index";
 import { useTransactionStatus } from "./useTransactionStatus";
+import { detectTransactionMode } from "../tx-builder/mode-detection";
+import { proposeSafeTransaction } from "../safe/proposal";
+import { useSafeWallet } from "./useSafeWallet";
+import { isSafeSigner, getSafeAddress } from "../safe/config";
 
 /**
- * Custom hook to manage TransactionCard state and logic
+ * useTransactionCard Hook
+ * 
+ * Manages state and logic for TransactionCard component.
+ * Handles both EOA and Safe transaction modes.
+ * 
+ * Features:
+ * - Parameter validation
+ * - Gas estimation
+ * - Transaction execution (EOA) or proposal (Safe)
+ * - Transaction status tracking
+ * - Error handling
+ * 
+ * @param functionDef - Function definition
+ * @param transactionMode - Transaction mode ('eoa' or 'safe')
+ * @returns Transaction card state and handlers
  */
-export function useTransactionCard(functionDef: FunctionDefinition) {
+export function useTransactionCard(
+	functionDef: FunctionDefinition,
+	transactionMode: TransactionMode = "eoa"
+) {
 	const account = useActiveAccount();
+	const wallet = useActiveWallet();
+	const chain = useActiveWalletChain();
+	const { safeAddress, isSafeConnected } = useSafeWallet();
 	const { sendTransaction, isLoading, error } = useTxBuilder();
 	const { addTransaction, updateTransaction } = useTxHistory();
+	
+	// Check if connected address is a Safe signer
+	const isSafeSignerConnected = useMemo(() => {
+		return account?.address ? isSafeSigner(account.address) : false;
+	}, [account?.address]);
 
 	const [params, setParams] = useState<Record<string, any>>({});
 	const [errors, setErrors] = useState<Record<string, string>>({});
@@ -20,8 +49,11 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 		"idle" | "pending" | "success" | "error"
 	>("idle");
 
-	// Track transaction status
-	const { status: receiptStatus, error: receiptError } = useTransactionStatus(txHash);
+	// Track transaction status - only for EOA transactions
+	// Safe transactions don't have on-chain receipts (they're proposals)
+	const { status: receiptStatus, error: receiptError } = useTransactionStatus(
+		transactionMode === "safe" && functionDef.requiresSafe ? null : txHash
+	);
 
 	// Memoize params key to detect actual changes
 	const paramsKey = useMemo(() => JSON.stringify(params), [params]);
@@ -64,11 +96,13 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 	}, [errorsKey, validation.errors]);
 
 	// Update status based on receipt and sync with history
+	// Note: Safe transactions don't use receiptStatus (they're proposals, not on-chain yet)
 	useEffect(() => {
-		if (txHash) {
+		if (txHash && transactionMode === "eoa") {
+			// Only track receipt status for EOA transactions
 			if (receiptStatus === "success") {
 				setLocalTxStatus("success");
-				updateTransaction(txHash, "success");
+				updateTransaction(txHash, { status: "success" });
 				// Reset form after success
 				setTimeout(() => {
 					setParams({});
@@ -77,13 +111,21 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 				}, 5000);
 			} else if (receiptStatus === "error") {
 				setLocalTxStatus("error");
-				updateTransaction(txHash, "error");
+				updateTransaction(txHash, { status: "error" });
 			} else if (receiptStatus === "pending") {
 				setLocalTxStatus("pending");
-				updateTransaction(txHash, "pending");
+				updateTransaction(txHash, { status: "pending" });
 			}
+		} else if (txHash && transactionMode === "safe" && functionDef.requiresSafe && localTxStatus === "success") {
+			// For Safe-required transactions, reset form after showing success message
+			// Keep success message visible for a bit longer (10 seconds) so user can see it
+			setTimeout(() => {
+				setParams({});
+				setLocalTxStatus("idle");
+				setTxHash(null);
+			}, 10000);
 		}
-	}, [receiptStatus, txHash, updateTransaction]);
+	}, [receiptStatus, txHash, updateTransaction, transactionMode, localTxStatus, functionDef.requiresSafe]);
 
 	const handleParamChange = (paramName: string, value: any) => {
 		setParams((prev) => ({ ...prev, [paramName]: value }));
@@ -97,25 +139,86 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 			return;
 		}
 
+		// Detect transaction mode
+		const modeDetection = await detectTransactionMode(functionDef.name, account.address);
+		
+		if (!modeDetection.canExecute) {
+			setLocalTxStatus("error");
+			const errorMessage = modeDetection.error || "Cannot execute transaction";
+			setErrors({ _general: errorMessage });
+			return;
+		}
+
 		// Clear previous errors and reset state
 		setErrors({});
 		setLocalTxStatus("pending");
 		setTxHash(null);
 
 		try {
-			const hash = await sendTransaction(functionDef, params);
+			let hash: string;
+
+			// Execute based on detected mode
+			if (modeDetection.mode === "safe") {
+				// Safe transaction: propose to Safe Transaction Service
+				// Works if:
+				// 1. Safe wallet is connected directly, OR
+				// 2. Safe signer is connected (will propose on behalf of Safe wallet)
+				if (!account?.address) {
+					throw new Error("Account address not available for Safe transaction");
+				}
+				
+				const configuredSafeAddress = getSafeAddress();
+				if (!configuredSafeAddress) {
+					throw new Error("Safe address not configured");
+				}
+				
+				const safeTxHash = await proposeSafeTransaction(
+					account.address,
+					functionDef.name,
+					params,
+					wallet,
+					chain?.id
+				);
+				hash = safeTxHash; // Use Safe transaction hash
+				
+				// Add to transaction history with Safe mode and wallet address
+				addTransaction(functionDef.name, safeTxHash, params, "safe", safeTxHash, account.address);
+				
+				// For Safe-required transactions, mark as success immediately after proposal
+				// The actual execution will happen later when threshold is met
+				// Note: Status will be set after setTxHash based on requiresSafe flag
+			} else {
+				// EOA transaction: direct execution from signer wallet
+				// This works for:
+				// - Regular EOA wallets
+				// - Safe signers executing non-Safe-required functions
+				hash = await sendTransaction(functionDef, params);
+				
+				// Add to transaction history with EOA mode and wallet address
+				addTransaction(functionDef.name, hash, params, "eoa", undefined, account.address);
+				
+				// For EOA transactions, wait for on-chain confirmation
+				setLocalTxStatus("pending");
+			}
+
 			setTxHash(hash);
-			setLocalTxStatus("pending");
 			
-			// Add to transaction history
-			addTransaction(functionDef.name, hash, params);
-			
-			// Status will be updated by useTransactionStatus hook
+			// For Safe-required transactions, mark as success immediately after proposal
+			// The actual execution will happen later when threshold is met
+			// Only show Safe success messages for functions that require Safe
+			if (modeDetection.mode === "safe" && functionDef.requiresSafe) {
+				// Safe transaction proposed successfully - show success message immediately
+				setLocalTxStatus("success");
+			} else {
+				// EOA transaction - wait for on-chain confirmation
+				setLocalTxStatus("pending");
+				// Status will be updated by useTransactionStatus hook for EOA transactions
+			}
 		} catch (err) {
 			setLocalTxStatus("error");
 			const errorMessage = err instanceof Error ? err.message : "Transaction failed";
+			setErrors({ _general: errorMessage });
 			console.error("Transaction error:", err);
-			// Error will be displayed via txError from useTxBuilder hook
 		}
 	};
 
@@ -141,8 +244,19 @@ export function useTransactionCard(functionDef: FunctionDefinition) {
 				return value !== undefined && value !== "";
 			}));
 
-	const txStatus = txHash ? receiptStatus || localTxStatus : localTxStatus;
-	const txError = receiptError || error;
+	// Calculate txStatus: For Safe transactions, use localTxStatus only
+	// For EOA transactions, use receiptStatus if available, otherwise localTxStatus
+	const txStatus = txHash 
+		? (transactionMode === "safe" && functionDef.requiresSafe 
+			? localTxStatus 
+			: receiptStatus || localTxStatus)
+		: localTxStatus;
+	
+	// Calculate txError: For Safe transactions, use error from hook
+	// For EOA transactions, use receiptError if available, otherwise error from hook
+	const txError = transactionMode === "safe" && functionDef.requiresSafe
+		? error
+		: receiptError || error;
 
 	return {
 		// State

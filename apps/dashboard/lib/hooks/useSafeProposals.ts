@@ -1,0 +1,348 @@
+/**
+ * useSafeProposals Hook
+ *
+ * Fetches pending Safe transactions from the Safe Transaction Service.
+ * Parses calldata to extract function name and params for display.
+ * 
+ * Features:
+ * - Automatic polling (every 15 seconds)
+ * - Rate limiting protection (5 second cache, 2 second throttle)
+ * - Error handling with user-friendly messages
+ * - Filters transactions to only show ArtSenseV2 contract calls
+ * - Handles batched transactions (extracts ArtSense transaction)
+ * 
+ * @returns {Object} Hook state and refresh function
+ * @returns {SafeProposal[]} proposals - Array of pending Safe proposals
+ * @returns {boolean} isLoading - Loading state
+ * @returns {string | null} error - Error message if any
+ * @returns {Function} refresh - Manual refresh function
+ */
+
+import { useEffect, useState, useCallback, useRef } from "react";
+import { getSafeServiceReadOnly } from "../safe/service";
+import { getSafeAddress, SAFE_CONFIG, isSafeConfigured } from "../safe/config";
+import { parseArtSenseCalldata } from "../tx-builder/parse-calldata";
+import { getContractAddress } from "../web3";
+import type { OwnerFunction } from "../tx-builder/types";
+
+export interface SafeProposalSignature {
+	signer: string;
+	signature: string;
+	signedAt: string | null;
+}
+
+export interface SafeProposal {
+	safeTxHash: string;
+	functionName: OwnerFunction | null;
+	params: Record<string, unknown>;
+	proposer: string;
+	signatures: SafeProposalSignature[];
+	canExecute: boolean;
+	nonce: number;
+	submissionDate: string;
+	to: string;
+	data: string;
+	value: string;
+}
+
+/**
+ * Fetch and parse pending Safe proposals for the configured Safe
+ */
+// Rate limiting: Cache results and throttle requests
+const CACHE_DURATION_MS = 30000; // 30 seconds cache (increased for better UX)
+const MIN_REQUEST_INTERVAL_MS = 5000; // Minimum 5 seconds between requests (increased)
+const INITIAL_LOAD_DELAY_MS = 1000; // Delay before initial API call to show cache first
+
+let lastRequestTime = 0;
+let cachedProposals: SafeProposal[] | null = null;
+let cacheTimestamp = 0;
+let pendingRequest: Promise<SafeProposal[]> | null = null;
+let rateLimitBackoffUntil = 0; // Timestamp until which we should back off due to rate limit
+
+export function useSafeProposals() {
+	const [proposals, setProposals] = useState<SafeProposal[]>([]);
+	const [isLoading, setIsLoading] = useState(true); // Start with true for initial load
+	const [error, setError] = useState<string | null>(null);
+	const isMountedRef = useRef(true);
+	const hasInitialLoadRef = useRef(false); // Track if we've done initial load
+
+	const fetchProposals = useCallback(async (skipCache = false) => {
+		if (!isSafeConfigured()) {
+			if (isMountedRef.current) {
+				setProposals([]);
+				setIsLoading(false);
+				setError(null);
+			}
+			return;
+		}
+
+		const safeAddress = getSafeAddress();
+		const contractAddress = getContractAddress();
+
+		if (!safeAddress || !contractAddress) {
+			if (isMountedRef.current) {
+				setProposals([]);
+				setIsLoading(false);
+				setError(null);
+			}
+			return;
+		}
+
+		const now = Date.now();
+
+		// Check rate limit backoff
+		if (now < rateLimitBackoffUntil) {
+			// Use cached data if available
+			if (cachedProposals && isMountedRef.current) {
+				setProposals(cachedProposals);
+				setIsLoading(false);
+				setError(`Rate limited. Showing cached data. Retry after ${Math.ceil((rateLimitBackoffUntil - now) / 1000)}s`);
+			}
+			return;
+		}
+
+		// Check cache first (unless explicitly skipped)
+		if (!skipCache && cachedProposals && now - cacheTimestamp < CACHE_DURATION_MS) {
+			if (isMountedRef.current) {
+				setProposals(cachedProposals);
+				setIsLoading(false);
+				setError(null);
+			}
+			// Still refresh in background if cache is getting old
+			if (now - cacheTimestamp > CACHE_DURATION_MS / 2) {
+				// Cache is more than half expired, refresh in background
+				setTimeout(() => fetchProposals(true), 0);
+			}
+			return;
+		}
+
+		// Throttle requests
+		const timeSinceLastRequest = now - lastRequestTime;
+		if (timeSinceLastRequest < MIN_REQUEST_INTERVAL_MS) {
+			// If we have cached data, use it
+			if (cachedProposals && isMountedRef.current) {
+				setProposals(cachedProposals);
+				setIsLoading(false);
+			}
+			return;
+		}
+
+		// If there's a pending request, wait for it
+		if (pendingRequest) {
+			try {
+				const result = await pendingRequest;
+				if (isMountedRef.current) {
+					setProposals(result);
+					setIsLoading(false);
+				}
+				return;
+			} catch {
+				// If pending request fails, continue with new request
+			}
+		}
+
+		lastRequestTime = now;
+		if (isMountedRef.current) {
+			// Only set loading if we don't have cached data to show
+			if (!cachedProposals || skipCache) {
+				setIsLoading(true);
+			}
+			setError(null);
+		}
+
+		// Create pending request promise
+		pendingRequest = (async () => {
+			try {
+				const safeService = getSafeServiceReadOnly();
+				const response = await safeService.getPendingTransactions(safeAddress);
+
+			const results = response.results ?? [];
+
+			const formatted: SafeProposal[] = results
+				.filter((tx: { to?: string }) => {
+					// Only show transactions to our contract
+					const txTo = (tx.to ?? "").toLowerCase();
+					return txTo === contractAddress.toLowerCase();
+				})
+				.map((tx: {
+					safeTxHash?: string;
+					confirmations?: Array<{ owner: string; signature: string; submissionDate?: string }>;
+					proposer?: string;
+					safe?: string;
+					nonce?: number;
+					submissionDate?: string;
+					to?: string;
+					data?: string;
+					value?: string;
+					transactions?: Array<{ to: string; data: string; value: string }>;
+				}) => {
+					// Safe can have batched transactions - use first one for ArtSense
+					let txData = tx.data ?? "0x";
+					let txTo = tx.to ?? "";
+					let txValue = tx.value ?? "0";
+
+					if (tx.transactions?.length) {
+						const artSenseTx = tx.transactions.find(
+							(t) =>
+								t.to?.toLowerCase() === contractAddress.toLowerCase()
+						);
+						if (artSenseTx) {
+							txData = artSenseTx.data ?? "0x";
+							txTo = artSenseTx.to ?? "";
+							txValue = artSenseTx.value ?? "0";
+						}
+					}
+
+					const { functionName, params } = parseArtSenseCalldata(txData);
+					const confirmations = tx.confirmations ?? [];
+					const threshold = SAFE_CONFIG.THRESHOLD;
+					const canExecute = confirmations.length >= threshold;
+
+					return {
+						safeTxHash: tx.safeTxHash ?? "",
+						functionName,
+						params,
+						proposer: tx.proposer ?? tx.safe ?? "",
+						signatures: confirmations.map((c: { owner: string; signature: string; submissionDate?: string }) => ({
+							signer: c.owner,
+							signature: c.signature,
+							signedAt: c.submissionDate ?? null,
+						})),
+						canExecute,
+						nonce: tx.nonce ?? 0,
+						submissionDate: tx.submissionDate ?? "",
+						to: txTo,
+						data: txData,
+						value: txValue,
+					};
+				})
+				// Sort by submissionDate descending (newest first)
+				.sort((a, b) => {
+					const dateA = a.submissionDate ? new Date(a.submissionDate).getTime() : 0;
+					const dateB = b.submissionDate ? new Date(b.submissionDate).getTime() : 0;
+					return dateB - dateA;
+				});
+
+				// Cache the results
+				cachedProposals = formatted;
+				cacheTimestamp = Date.now();
+
+				if (isMountedRef.current) {
+					setProposals(formatted);
+				}
+
+				return formatted;
+			} catch (err: unknown) {
+				// Handle rate limiting (429)
+				const status =
+					err && typeof err === "object" && "status" in err
+						? (err as { status?: number }).status
+						: err && typeof err === "object" && "cause" in err && (err as { cause?: { status?: number } }).cause
+							? (err as { cause: { status?: number } }).cause.status
+							: undefined;
+				const msg = err instanceof Error ? err.message : String(err);
+				const is404 =
+					status === 404 ||
+					msg.includes("404") ||
+					msg.includes("Not Found") ||
+					(msg === "Error" && String(err).includes("404"));
+				const is429 =
+					status === 429 ||
+					msg.includes("429") ||
+					msg.includes("Too Many Requests") ||
+					msg.includes("rate limit");
+
+				if (is404) {
+					if (isMountedRef.current) {
+						setError(null);
+						setProposals([]);
+					}
+					return [];
+				} else if (is429) {
+					// Rate limited - set backoff period (5 minutes)
+					rateLimitBackoffUntil = Date.now() + 5 * 60 * 1000;
+					
+					// Use cached data if available, otherwise show error
+					if (cachedProposals && isMountedRef.current) {
+						setProposals(cachedProposals);
+						setIsLoading(false);
+						setError(`Rate limited. Showing cached data. Retry after ${Math.ceil((rateLimitBackoffUntil - Date.now()) / 1000)}s`);
+					} else if (isMountedRef.current) {
+						setIsLoading(false);
+						setError("Too many requests. Please wait a moment and try again.");
+						setProposals([]);
+					}
+					return cachedProposals || [];
+				} else {
+					console.error("[useSafeProposals] Failed to fetch:", err);
+					if (isMountedRef.current) {
+						setError(msg || "Failed to fetch proposals");
+						setProposals([]);
+					}
+					return [];
+				}
+			} finally {
+				pendingRequest = null;
+				if (isMountedRef.current) {
+					setIsLoading(false);
+				}
+			}
+		})();
+
+		// Wait for the request
+		try {
+			await pendingRequest;
+		} catch {
+			// Error already handled in promise
+		}
+	}, []);
+
+	useEffect(() => {
+		isMountedRef.current = true;
+		return () => {
+			isMountedRef.current = false;
+		};
+	}, []);
+
+	useEffect(() => {
+		// On initial mount, show cached data immediately if available
+		if (!hasInitialLoadRef.current && cachedProposals) {
+			setProposals(cachedProposals);
+			setIsLoading(false);
+		}
+
+		// Initial load: delay API call to show cache first, then refresh in background
+		const initialLoadTimer = setTimeout(() => {
+			hasInitialLoadRef.current = true;
+			fetchProposals();
+		}, INITIAL_LOAD_DELAY_MS);
+
+		// Poll every 30 seconds (reduced frequency to avoid rate limiting)
+		const interval = setInterval(() => {
+			// Only poll if not in backoff period
+			if (Date.now() >= rateLimitBackoffUntil) {
+				fetchProposals();
+			}
+		}, 30000);
+
+		return () => {
+			clearTimeout(initialLoadTimer);
+			clearInterval(interval);
+			isMountedRef.current = false;
+		};
+	}, [fetchProposals]);
+
+	const refresh = useCallback(() => {
+		// Clear rate limit backoff for manual refresh
+		rateLimitBackoffUntil = 0;
+		// Force refresh by skipping cache
+		fetchProposals(true);
+	}, [fetchProposals]);
+
+	return {
+		proposals,
+		isLoading,
+		error,
+		refresh,
+	};
+}

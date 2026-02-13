@@ -34,6 +34,13 @@ services:
             - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS}
             # Worker API URL (browser reaches worker on host port)
             - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+            # Safe Multisig Configuration
+            - NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS:-}
+            - NEXT_PUBLIC_SAFE_SIGNER_1=${NEXT_PUBLIC_SAFE_SIGNER_1:-}
+            - NEXT_PUBLIC_SAFE_SIGNER_2=${NEXT_PUBLIC_SAFE_SIGNER_2:-}
+            - NEXT_PUBLIC_SAFE_SIGNER_3=${NEXT_PUBLIC_SAFE_SIGNER_3:-}
+            # Safe API Key - required for Transaction Service (https://developer.safe.global/)
+            - NEXT_PUBLIC_SAFE_API_KEY=${NEXT_PUBLIC_SAFE_API_KEY:-}
         env_file:
             - ../apps/dashboard/.env.local
         depends_on:

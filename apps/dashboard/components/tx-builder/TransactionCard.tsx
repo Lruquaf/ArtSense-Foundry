@@ -1,14 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import type { FunctionDefinition } from "@/lib/tx-builder/types";
 import { ParameterInput } from "./ParameterInput";
 import { ContractStateDisplay } from "./ContractStateDisplay";
 import { useTransactionCard } from "@/lib/hooks";
+import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
+import { getTransactionModeSync } from "@/lib/tx-builder/mode-detection";
+import { isSafeSigner, SAFE_CONFIG } from "@/lib/safe/config";
 import { formatNumber } from "@/lib/format";
+import { useActiveAccount } from "thirdweb/react";
 
+/**
+ * TransactionCard Component Props
+ */
 interface TransactionCardProps {
+	/** Function definition for the transaction */
 	functionDef: FunctionDefinition;
+	/** Whether the card should be collapsed by default */
 	defaultCollapsed?: boolean;
 }
 
@@ -20,8 +29,50 @@ function shortenAddress(address: string): string {
 	return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
 
+/**
+ * TransactionCard Component
+ * 
+ * Displays a transaction card for executing owner functions on the ArtSenseV2 contract.
+ * Supports both EOA (Externally Owned Account) and Safe multisig transaction modes.
+ * 
+ * Features:
+ * - Automatic mode detection (EOA vs Safe)
+ * - Visual differentiation for Safe-only functions (green border + badge)
+ * - Parameter input validation
+ * - Gas estimation
+ * - Transaction execution with proper error handling
+ * 
+ * @param functionDef - Function definition containing name, params, and metadata
+ * @param defaultCollapsed - Whether the card should start collapsed
+ */
 export function TransactionCard({ functionDef, defaultCollapsed = false }: TransactionCardProps) {
 	const [collapsed, setCollapsed] = useState(defaultCollapsed);
+	const account = useActiveAccount();
+	const { isSafeConnected, safeAddress } = useSafeWallet();
+
+	// Determine if function requires Safe
+	const requiresSafe = functionDef.requiresSafe ?? false;
+	
+	// Check if connected address is a Safe signer
+	const isSafeSignerConnected = useMemo(() => {
+		return account?.address ? isSafeSigner(account.address) : false;
+	}, [account?.address]);
+	
+	// Detect transaction mode synchronously for UI
+	const transactionMode = useMemo(
+		() => getTransactionModeSync(functionDef.name, account?.address, isSafeConnected, isSafeSignerConnected),
+		[functionDef.name, account?.address, isSafeConnected, isSafeSignerConnected]
+	);
+
+	// Check if transaction can be executed
+	const canExecute = useMemo(() => {
+		if (requiresSafe) {
+			// Safe-required functions: can execute if Safe signer or Safe wallet connected
+			return isSafeSignerConnected || isSafeConnected;
+		}
+		// Other functions: always executable
+		return true;
+	}, [requiresSafe, isSafeSignerConnected, isSafeConnected]);
 
 	// Use custom hook for all state and logic
 	const {
@@ -38,12 +89,14 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 		handleParamChange,
 		handleExecute,
 		handleRetry,
-	} = useTransactionCard(functionDef);
+	} = useTransactionCard(functionDef, transactionMode);
 
 	return (
-		<div className={`rounded-xl border border-neutral-200 bg-white hover:shadow-md transition-all duration-200 dark:bg-neutral-950 dark:border-neutral-800 ${
-			collapsed ? "p-2" : "p-3"
-		}`}>
+		<div className={`rounded-xl border-2 bg-white hover:shadow-md transition-all duration-200 dark:bg-neutral-950 ${
+			requiresSafe
+				? "border-green-500 bg-green-50/50 dark:bg-green-950/20 dark:border-green-500"
+				: "border-neutral-200 dark:border-neutral-800"
+		} ${collapsed ? "p-2" : "p-3"}`}>
 			{/* Function Header - Collapsible */}
 			<div
 				className="cursor-pointer"
@@ -106,6 +159,14 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 					</div>
 				)}
 
+				{/* Safe Wallet Requirement Warning */}
+				{requiresSafe && !canExecute && (
+					<div className="mb-2 rounded-lg p-2 bg-amber-50 border border-amber-200 text-xs text-amber-800 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200">
+						⚠️ Safe wallet connection required. Please connect a Safe signer wallet or the Safe wallet itself to execute this transaction.
+					</div>
+				)}
+
+
 				{/* Gas Estimate */}
 				{isEstimatingGas && (
 					<div className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
@@ -124,9 +185,31 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 				)}
 
 				{/* Error Display */}
-				{txError && txStatus === "error" && (
-					<div className="mb-2 p-1.5 bg-red-50 border border-red-200 rounded text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
-						❌ {txError}
+				{(txError || errors._general) && txStatus === "error" && (
+					<div className={`mb-2 p-1.5 rounded text-xs ${
+						requiresSafe && transactionMode === "safe"
+							? "bg-red-50 border border-red-200 text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200"
+							: "bg-red-50 border border-red-200 text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200"
+					}`}>
+						<div className="flex items-start gap-1.5">
+							<span>❌</span>
+							<div className="flex-1">
+								{requiresSafe && transactionMode === "safe" ? (
+									<>
+										<div className="font-medium mb-0.5">Safe Transaction Failed</div>
+										<div>{txError || errors._general}</div>
+										<div className="text-xs mt-1 opacity-75">
+											The transaction proposal could not be created. Please check your Safe configuration and try again.
+										</div>
+									</>
+								) : (
+									<>
+										<div className="font-medium mb-0.5">Transaction Failed</div>
+										<div>{txError || errors._general}</div>
+									</>
+								)}
+							</div>
+						</div>
 					</div>
 				)}
 
@@ -177,15 +260,17 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 				) : (
 					<button
 						onClick={handleExecute}
-						disabled={!isValid || isLoading || txStatus === "pending"}
+						disabled={!isValid || isLoading || txStatus === "pending" || !canExecute}
 						className={`w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors ${
-							isValid && !isLoading && txStatus !== "pending"
-								? "bg-blue-600 hover:bg-blue-700 text-white"
+							isValid && !isLoading && txStatus !== "pending" && canExecute
+								? requiresSafe && isSafeConnected
+									? "bg-green-600 hover:bg-green-700 text-white"
+									: "bg-blue-600 hover:bg-blue-700 text-white"
 								: "bg-neutral-200 text-neutral-500 cursor-not-allowed dark:bg-neutral-800 dark:text-neutral-400"
 						}`}
 					>
 						{isLoading || txStatus === "pending" ? (
-							<span className="flex items-center justify-center gap-1">
+							<span className="flex items-center justify-center gap-1.5">
 								<svg
 									className="animate-spin h-3 w-3"
 									xmlns="http://www.w3.org/2000/svg"
@@ -206,40 +291,53 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 										d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
 									></path>
 								</svg>
-								Executing...
+								{requiresSafe && transactionMode === "safe" ? "Proposing..." : "Executing..."}
 							</span>
 						) : txStatus === "success" ? (
-							<span className="flex items-center justify-center gap-1">
-								✅ Success!
-								{txHash && (
+							<span className="flex items-center justify-center gap-1.5">
+								✅ {requiresSafe && transactionMode === "safe" ? "Proposed!" : "Success!"}
+								{txHash && requiresSafe && transactionMode === "safe" ? (
+									<span className="text-xs opacity-90">(Safe TX: {shortenAddress(txHash)})</span>
+								) : txHash ? (
 									<a
 										href={`${ETHERSCAN_BASE}/tx/${txHash}`}
 										target="_blank"
 										rel="noreferrer"
-										className="underline"
+										className="underline opacity-90 hover:opacity-100"
 										onClick={(e) => e.stopPropagation()}
 									>
 										View
 									</a>
-								)}
+								) : null}
 							</span>
 						) : (
-							"Execute"
+							requiresSafe ? "Propose Transaction" : "Execute"
 						)}
 					</button>
 				)}
 
-				{/* Transaction Hash */}
-				{txHash && (
-					<div className="mt-1 text-xs">
-						<a
-							href={`${ETHERSCAN_BASE}/tx/${txHash}`}
-							target="_blank"
-							rel="noreferrer"
-							className="text-blue-600 hover:underline dark:text-blue-400"
-						>
-							View: {shortenAddress(txHash)}
-						</a>
+				{/* Transaction Hash / Success Message - Only for Safe-required functions */}
+				{txHash && txStatus === "success" && requiresSafe && transactionMode === "safe" && (
+					<div className="mt-2 rounded-lg border border-green-200 bg-green-50 p-2 text-xs dark:border-green-800 dark:bg-green-950/40">
+						<div className="space-y-1">
+							<div className="font-medium text-green-800 dark:text-green-200">
+								✓ Transaction Proposed Successfully
+							</div>
+							<div className="text-green-700 dark:text-green-300">
+								Waiting for {SAFE_CONFIG.THRESHOLD - 1} more signature(s) before execution.
+							</div>
+							<div className="flex items-center gap-2 pt-1">
+								<span className="text-green-600 dark:text-green-400">Safe TX:</span>
+								<a
+									href={`https://app.safe.global/home?safe=sep:${safeAddress || ""}`}
+									target="_blank"
+									rel="noreferrer"
+									className="font-mono text-green-600 underline hover:text-green-800 dark:text-green-400 dark:hover:text-green-200"
+								>
+									{shortenAddress(txHash)}
+								</a>
+							</div>
+						</div>
 					</div>
 				)}
 				</div>

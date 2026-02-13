@@ -10,6 +10,7 @@ import {
 	getAllCategories,
 	getFunctionsByCategory,
 } from "@/lib/tx-builder/functions";
+import { SafeProposalList } from "@/components/tx-builder/SafeProposalList";
 
 // Configure wallets - only external wallets, no social login
 const wallets = [
@@ -25,7 +26,7 @@ export default function ActionsPage() {
 	const categories = getAllCategories();
 
 	return (
-		<main className="mx-auto max-w-[1400px] px-4 py-10">
+		<main className="mx-auto max-w-6xl px-4 py-10">
 			<header className="mb-6">
 				<div className="flex items-center justify-between">
 					<div>
@@ -74,27 +75,31 @@ export default function ActionsPage() {
 				</div>
 			)}
 
-			<div className="flex flex-col lg:flex-row gap-6 items-start">
-				{/* Transaction History Widget - Sticky Sidebar (Desktop) / Top (Mobile) */}
-				<div className="w-full lg:w-72 flex-shrink-0 order-2 lg:order-1">
-					<div className="lg:sticky lg:top-4">
-						<TransactionHistoryWidget />
-					</div>
+			{/* Top Section: Safe Proposals (2/3) + Transaction History (1/3) */}
+			<div className="mb-6 flex flex-col lg:flex-row lg:gap-6 items-stretch">
+				{/* Safe Proposals - 2/3 width minus half gap */}
+				<div className="w-full lg:w-[calc(66.666%-12px)] flex-shrink-0 min-w-0">
+					<SafeProposalList />
 				</div>
 
-				{/* Main Content - Transaction Categories */}
-				<div className="flex-1 w-full space-y-3 order-1 lg:order-2">
-					{categories.map((category) => {
-						const functions = getFunctionsByCategory(category);
-						return (
-							<CategorySection
-								key={category}
-								category={category}
-								functions={functions}
-							/>
-						);
-					})}
+				{/* Transaction History Widget - 1/3 width minus half gap */}
+				<div className="w-full lg:w-[calc(33.333%-12px)] flex-shrink-0 min-w-0 overflow-hidden">
+					<TransactionHistoryWidget />
 				</div>
+			</div>
+
+			{/* Bottom Section: Transaction Categories - Full width */}
+			<div className="space-y-3">
+				{categories.map((category) => {
+					const functions = getFunctionsByCategory(category);
+					return (
+						<CategorySection
+							key={category}
+							category={category}
+							functions={functions}
+						/>
+					);
+				})}
 			</div>
 		</main>
 	);

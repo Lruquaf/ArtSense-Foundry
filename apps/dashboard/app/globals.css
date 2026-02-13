@@ -18,3 +18,32 @@ body {
 :root {
 	--nav-height: 73px;
 }
+
+/* Ensure scrollbars stay within container bounds */
+.overflow-y-scroll,
+.overflow-y-auto {
+	scrollbar-gutter: stable;
+	box-sizing: border-box;
+}
+
+/* Custom scrollbar styling for better control */
+.overflow-y-scroll::-webkit-scrollbar,
+.overflow-y-auto::-webkit-scrollbar {
+	width: 8px;
+}
+
+.overflow-y-scroll::-webkit-scrollbar-track,
+.overflow-y-auto::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.overflow-y-scroll::-webkit-scrollbar-thumb,
+.overflow-y-auto::-webkit-scrollbar-thumb {
+	background: rgba(0, 0, 0, 0.2);
+	border-radius: 4px;
+}
+
+.dark .overflow-y-scroll::-webkit-scrollbar-thumb,
+.dark .overflow-y-auto::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.2);
+}

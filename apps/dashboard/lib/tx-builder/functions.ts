@@ -97,6 +97,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		readChecks: ["dueDate"],
+		requiresSafe: true, // Safe-only: Critical financial operation
 	},
 	deposit: {
 		name: "deposit",
@@ -171,6 +172,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		readChecks: ["paymentToken"],
+		requiresSafe: true, // Safe-only: Critical configuration
 	},
 	setSaleQuantities: {
 		name: "setSaleQuantities",
@@ -239,6 +241,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		readChecks: ["dueDate"],
+		requiresSafe: true, // Safe-only: Critical timing operation
 	},
 	setAuctionProceeds: {
 		name: "setAuctionProceeds",
@@ -253,6 +256,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		readChecks: ["auctionProceedsPerToken"],
+		requiresSafe: true, // Safe-only: Critical financial operation
 	},
 	setBaseContractURI: {
 		name: "setBaseContractURI",
@@ -291,12 +295,14 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		category: "emergency",
 		description: "Pause contract (emergency stop)",
 		params: [],
+		requiresSafe: true, // Safe-only: Critical operational control
 	},
 	unpause: {
 		name: "unpause",
 		category: "emergency",
 		description: "Unpause contract (resume operations)",
 		params: [],
+		requiresSafe: true, // Safe-only: Critical operational control
 	},
 };
 
