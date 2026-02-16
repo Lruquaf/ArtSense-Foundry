@@ -31,12 +31,22 @@ export function SafeProposalList() {
 	const {
 		signTransaction,
 		executeTransaction,
+		deleteProposal,
+		rejectProposal,
 		isSigning,
 		isExecuting,
+		isDeleting,
+		isRejecting,
 		signError,
 		executeError,
+		deleteError,
+		rejectError,
 		executedTxHash,
 		executedSafeTxHash,
+		signingSafeTxHash,
+		executingSafeTxHash,
+		deletingSafeTxHash,
+		rejectingNonce,
 		resetErrors,
 		clearExecutionSuccess,
 	} = useSafeTransaction();
@@ -59,6 +69,7 @@ export function SafeProposalList() {
 	// Refresh proposals after signing or executing
 	const handleSign = async (safeTxHash: string) => {
 		try {
+			// This will trigger MetaMask popup - modal stays open during this
 			await signTransaction(safeTxHash);
 			// Refresh proposals after successful sign
 			setTimeout(() => {
@@ -66,12 +77,14 @@ export function SafeProposalList() {
 			}, 2000); // Wait 2 seconds for Safe Transaction Service to update
 		} catch (error) {
 			// Error is handled by useSafeTransaction hook
-			console.error("[SafeProposalList] Sign failed:", error);
+			// Re-throw so modal can handle it
+			throw error;
 		}
 	};
 
 	const handleExecute = async (safeTxHash: string) => {
 		try {
+			// This will trigger MetaMask popup - modal stays open during this
 			const txHash = await executeTransaction(safeTxHash);
 			console.log("[SafeProposalList] Transaction executed:", txHash);
 			
@@ -88,7 +101,26 @@ export function SafeProposalList() {
 			}, 3000); // Wait 3 seconds for Safe Transaction Service to update
 		} catch (error) {
 			// Error is handled by useSafeTransaction hook
-			console.error("[SafeProposalList] Execute failed:", error);
+			// Re-throw so modal can handle it
+			throw error;
+		}
+	};
+
+	const handleDelete = async (safeTxHash: string) => {
+		try {
+			await deleteProposal(safeTxHash);
+			setTimeout(() => refresh(), 1500);
+		} catch (error) {
+			throw error;
+		}
+	};
+
+	const handleReject = async (nonce: number) => {
+		try {
+			await rejectProposal(nonce);
+			setTimeout(() => refresh(), 2000);
+		} catch (error) {
+			throw error;
 		}
 	};
 
@@ -231,6 +263,21 @@ export function SafeProposalList() {
 								</div>
 							</div>
 						)}
+						{deleteError && (
+							<div className="rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-950/40">
+								<div className="flex items-start gap-2">
+									<span className="text-red-600 dark:text-red-400">❌</span>
+									<div className="flex-1">
+										<div className="text-xs font-medium text-red-800 dark:text-red-200 mb-1">
+											Delete Failed
+										</div>
+										<div className="text-xs text-red-700 dark:text-red-300">
+											{deleteError}
+										</div>
+									</div>
+								</div>
+							</div>
+						)}
 					</div>
 				)}
 
@@ -273,22 +320,42 @@ export function SafeProposalList() {
 						</div>
 					) : (
 						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-4">
-							{proposals.map((proposal) => (
-								<SafeProposalCard
-									key={proposal.safeTxHash}
-									proposal={proposal}
-									currentSigner={account?.address}
-									onSign={handleSign}
-									onExecute={handleExecute}
-									isSigning={isSigning}
-									isExecuting={isExecuting}
-									executedTxHash={
-										executedSafeTxHash === proposal.safeTxHash
-											? executedTxHash
-											: null
-									}
-								/>
-							))}
+							{proposals.map((proposal) => {
+								// Determine if this proposal is currently being signed/executed/deleted/rejected
+								const isThisSigning = isSigning && signingSafeTxHash === proposal.safeTxHash;
+								const isThisExecuting = isExecuting && executingSafeTxHash === proposal.safeTxHash;
+								const isThisDeleting = isDeleting && deletingSafeTxHash === proposal.safeTxHash;
+								const isThisRejecting = isRejecting && rejectingNonce === proposal.nonce;
+								const hasSignError = !!signError && signingSafeTxHash === proposal.safeTxHash;
+								const hasExecuteError = !!executeError && executingSafeTxHash === proposal.safeTxHash;
+								const hasDeleteError = !!deleteError && deletingSafeTxHash === proposal.safeTxHash;
+								const hasRejectError = !!rejectError && rejectingNonce === proposal.nonce;
+								
+								return (
+									<SafeProposalCard
+										key={proposal.safeTxHash}
+										proposal={proposal}
+										currentSigner={account?.address}
+										onSign={handleSign}
+										onExecute={handleExecute}
+										onDelete={handleDelete}
+										onReject={handleReject}
+										isSigning={isThisSigning}
+										isExecuting={isThisExecuting}
+										isDeleting={isThisDeleting}
+										isRejecting={isThisRejecting}
+										executedTxHash={
+											executedSafeTxHash === proposal.safeTxHash
+												? executedTxHash
+												: null
+										}
+										signError={hasSignError ? signError : null}
+										executeError={hasExecuteError ? executeError : null}
+										deleteError={hasDeleteError ? deleteError : null}
+										rejectError={hasRejectError ? rejectError : null}
+									/>
+								);
+							})}
 						</div>
 					)}
 				</div>

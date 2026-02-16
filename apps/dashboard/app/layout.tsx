@@ -12,7 +12,7 @@ export default function RootLayout({
 }) {
 	return (
 		<html lang="tr">
-			<body>
+			<body suppressHydrationWarning>
 				<QueryProvider>
 					<ThirdwebProvider>
 						<LayoutContent>{children}</LayoutContent>

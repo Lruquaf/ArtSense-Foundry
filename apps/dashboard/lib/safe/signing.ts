@@ -93,10 +93,53 @@ export async function signSafeTransaction(
 		},
 	});
 
-	// Get transaction hash and sign
+	// Verify transaction hash matches
 	const txHash = await safeSdk.getTransactionHash(safeTransaction);
-	const signature = await safeSdk.signHash(txHash);
+	if (txHash !== safeTxHash) {
+		throw new Error(
+			`Transaction hash mismatch. Expected ${safeTxHash}, got ${txHash}. This usually means transaction parameters don't match.`
+		);
+	}
+
+	// Sign transaction using EIP-712 typed data signature
+	// signTransaction returns the signed Safe transaction (with signatures attached), not a { data } object
+	let signedSafeTransaction;
+	try {
+		signedSafeTransaction = await safeSdk.signTransaction(safeTransaction);
+	} catch (error: any) {
+		// Check if user rejected the transaction in MetaMask
+		const errorMessage = error?.message || error?.reason || String(error);
+		const errorCode = error?.code || error?.error?.code;
+		const errorData = error?.data || error?.error?.data;
+		const isUserRejection =
+			errorCode === 4001 ||
+			errorCode === "4001" ||
+			errorMessage?.toLowerCase().includes("user rejected") ||
+			errorMessage?.toLowerCase().includes("user denied") ||
+			errorMessage?.toLowerCase().includes("rejected") ||
+			errorMessage?.toLowerCase().includes("denied") ||
+			errorMessage?.toLowerCase().includes("user cancelled") ||
+			errorMessage?.toLowerCase().includes("user canceled") ||
+			errorData?.message?.toLowerCase().includes("rejected") ||
+			errorData?.message?.toLowerCase().includes("denied");
+		if (isUserRejection) {
+			throw new Error("Transaction rejected by user in MetaMask");
+		}
+		console.error("[signSafeTransaction] Signing error:", {
+			error,
+			message: errorMessage,
+			code: errorCode,
+			data: errorData,
+		});
+		throw error;
+	}
+
+	// Get this signer's signature as hex (API expects hex string, not the full signed tx)
+	const signatureObj = signedSafeTransaction.getSignature(signerAddress);
+	if (!signatureObj?.data || typeof signatureObj.data !== "string") {
+		throw new Error("Could not get signature hex from signed transaction");
+	}
 
 	// Submit confirmation to Safe Transaction Service
-	await safeService.confirmTransaction(safeTxHash, signature.data);
+	await safeService.confirmTransaction(safeTxHash, signatureObj.data);
 }

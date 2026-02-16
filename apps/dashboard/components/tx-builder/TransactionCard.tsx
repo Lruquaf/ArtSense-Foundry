@@ -4,12 +4,14 @@ import { useState, useMemo } from "react";
 import type { FunctionDefinition } from "@/lib/tx-builder/types";
 import { ParameterInput } from "./ParameterInput";
 import { ContractStateDisplay } from "./ContractStateDisplay";
+import { SafeTransactionModal } from "./SafeTransactionModal";
 import { useTransactionCard } from "@/lib/hooks";
 import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
 import { getTransactionModeSync } from "@/lib/tx-builder/mode-detection";
 import { isSafeSigner, SAFE_CONFIG } from "@/lib/safe/config";
 import { formatNumber } from "@/lib/format";
 import { useActiveAccount } from "thirdweb/react";
+import { encodeTransaction, prepareTransactionParams } from "@/lib/tx-builder/encoding";
 
 /**
  * TransactionCard Component Props
@@ -47,6 +49,7 @@ function shortenAddress(address: string): string {
  */
 export function TransactionCard({ functionDef, defaultCollapsed = false }: TransactionCardProps) {
 	const [collapsed, setCollapsed] = useState(defaultCollapsed);
+	const [showProposeModal, setShowProposeModal] = useState(false);
 	const account = useActiveAccount();
 	const { isSafeConnected, safeAddress } = useSafeWallet();
 
@@ -90,6 +93,45 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 		handleExecute,
 		handleRetry,
 	} = useTransactionCard(functionDef, transactionMode);
+
+	// Prepare transaction data for modal (for propose mode)
+	const transactionData = useMemo(() => {
+		if (!isValid || Object.keys(params).length === 0) return "0x";
+		try {
+			const preparedParams = prepareTransactionParams(functionDef.name, params);
+			return encodeTransaction(functionDef.name, preparedParams);
+		} catch {
+			return "0x";
+		}
+	}, [functionDef.name, params, isValid]);
+
+	// Handle execute with modal for Safe transactions
+	const handleExecuteWithModal = () => {
+		if (requiresSafe && transactionMode === "safe") {
+			// Show modal for Safe transactions
+			setShowProposeModal(true);
+		} else {
+			// Direct execution for EOA transactions
+			handleExecute();
+		}
+	};
+
+	// Handle modal confirm - keep modal open during MetaMask interaction
+	const handleModalConfirm = async () => {
+		try {
+			// Execute transaction - this will trigger MetaMask popup
+			// Modal stays open during this process
+			await handleExecute();
+			// Close modal after successful execution
+			setShowProposeModal(false);
+		} catch (error) {
+			// Keep modal open on error - error will be shown in modal
+			// Error is already captured by handleExecute and set in errors._general
+			// Modal will display it via the error prop
+			console.error("[TransactionCard] Modal confirm error:", error);
+			// Don't close modal so user can see the error
+		}
+	};
 
 	return (
 		<div className={`rounded-xl border-2 bg-white hover:shadow-md transition-all duration-200 dark:bg-neutral-950 ${
@@ -259,7 +301,7 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 					</div>
 				) : (
 					<button
-						onClick={handleExecute}
+						onClick={handleExecuteWithModal}
 						disabled={!isValid || isLoading || txStatus === "pending" || !canExecute}
 						className={`w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors ${
 							isValid && !isLoading && txStatus !== "pending" && canExecute
@@ -341,6 +383,26 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 					</div>
 				)}
 				</div>
+			)}
+
+			{/* Safe Transaction Propose Modal */}
+			{requiresSafe && transactionMode === "safe" && (
+				<SafeTransactionModal
+					isOpen={showProposeModal}
+					onClose={() => {
+						if (!isLoading) {
+							setShowProposeModal(false);
+						}
+					}}
+					onConfirm={handleModalConfirm}
+					isLoading={isLoading}
+					mode="propose"
+					currentSigner={account?.address}
+					functionDef={functionDef}
+					params={params}
+					data={transactionData}
+					error={txError || errors._general}
+				/>
 			)}
 		</div>
 	);

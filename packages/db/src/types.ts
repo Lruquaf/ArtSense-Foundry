@@ -16,7 +16,8 @@ export type EventType =
 	| "SalePricesUpdated"
 	| "RefundParamsUpdated"
 	| "DueDateUpdated"
-	| "AuctionProceedsPerTokenUpdated";
+	| "AuctionProceedsPerTokenUpdated"
+	| "OwnershipTransferred";
 
 export interface ParsedEvent {
 	id: string;

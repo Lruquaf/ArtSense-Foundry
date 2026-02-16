@@ -356,6 +356,7 @@ export default function EventsPage() {
 		"Withdraw",
 		"Deposit",
 		"OwnerMinted",
+		"OwnershipTransferred",
 	];
 
 	return (

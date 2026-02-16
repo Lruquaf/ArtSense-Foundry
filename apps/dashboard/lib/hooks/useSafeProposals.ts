@@ -48,9 +48,10 @@ export interface SafeProposal {
 /**
  * Fetch and parse pending Safe proposals for the configured Safe
  */
-// Rate limiting: Cache results and throttle requests
-const CACHE_DURATION_MS = 30000; // 30 seconds cache (increased for better UX)
-const MIN_REQUEST_INTERVAL_MS = 5000; // Minimum 5 seconds between requests (increased)
+// Rate limiting: Conservative values to avoid 429 from Safe API
+const CACHE_DURATION_MS = 45000; // 45 seconds - use cache longer before refetch
+const MIN_REQUEST_INTERVAL_MS = 10000; // 10 seconds minimum between any requests
+const POLL_INTERVAL_MS = 60000; // 60 seconds - auto-refresh less often to avoid rate limits
 const INITIAL_LOAD_DELAY_MS = 1000; // Delay before initial API call to show cache first
 
 let lastRequestTime = 0;
@@ -168,6 +169,7 @@ export function useSafeProposals() {
 					safeTxHash?: string;
 					confirmations?: Array<{ owner: string; signature: string; submissionDate?: string }>;
 					proposer?: string;
+					creator?: string;
 					safe?: string;
 					nonce?: number;
 					submissionDate?: string;
@@ -202,7 +204,7 @@ export function useSafeProposals() {
 						safeTxHash: tx.safeTxHash ?? "",
 						functionName,
 						params,
-						proposer: tx.proposer ?? tx.safe ?? "",
+						proposer: tx.proposer ?? tx.creator ?? tx.safe ?? "",
 						signatures: confirmations.map((c: { owner: string; signature: string; submissionDate?: string }) => ({
 							signer: c.owner,
 							signature: c.signature,
@@ -317,13 +319,12 @@ export function useSafeProposals() {
 			fetchProposals();
 		}, INITIAL_LOAD_DELAY_MS);
 
-		// Poll every 30 seconds (reduced frequency to avoid rate limiting)
+		// Poll at 60s interval to avoid 429; skip if in backoff
 		const interval = setInterval(() => {
-			// Only poll if not in backoff period
 			if (Date.now() >= rateLimitBackoffUntil) {
 				fetchProposals();
 			}
-		}, 30000);
+		}, POLL_INTERVAL_MS);
 
 		return () => {
 			clearTimeout(initialLoadTimer);

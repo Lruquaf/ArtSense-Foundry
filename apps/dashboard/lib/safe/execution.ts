@@ -169,7 +169,38 @@ export async function executeSafeTransaction(
 		try {
 			const txResponse = await safeSdk.executeTransaction(safeTransaction);
 			return txResponse.hash;
-		} catch (execError) {
+		} catch (execError: any) {
+			// Check if user rejected the transaction in MetaMask
+			// MetaMask errors can come in various formats
+			const errorMessage = execError?.message || execError?.reason || String(execError);
+			const errorCode = execError?.code || execError?.error?.code;
+			const errorData = execError?.data || execError?.error?.data;
+			
+			// Check for user rejection indicators
+			const isUserRejection = 
+				errorCode === 4001 ||
+				errorCode === "4001" ||
+				errorMessage?.toLowerCase().includes("user rejected") ||
+				errorMessage?.toLowerCase().includes("user denied") ||
+				errorMessage?.toLowerCase().includes("rejected") ||
+				errorMessage?.toLowerCase().includes("denied") ||
+				errorMessage?.toLowerCase().includes("user cancelled") ||
+				errorMessage?.toLowerCase().includes("user canceled") ||
+				errorData?.message?.toLowerCase().includes("rejected") ||
+				errorData?.message?.toLowerCase().includes("denied");
+			
+			if (isUserRejection) {
+				throw new Error("Transaction rejected by user in MetaMask");
+			}
+			
+			// Log full error for debugging
+			console.error("[executeSafeTransaction] Execution error:", {
+				error: execError,
+				message: errorMessage,
+				code: errorCode,
+				data: errorData,
+			});
+			
 			// Parse revert reason from execution error
 			const revertReason = parseRevertReason(execError);
 			if (revertReason) {

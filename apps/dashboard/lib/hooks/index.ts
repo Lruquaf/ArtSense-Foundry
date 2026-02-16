@@ -27,6 +27,11 @@ export { useTxHistory } from "./useTxHistory";
 export { useTransactionCard } from "./useTransactionCard";
 export { useContractState } from "./useContractState";
 export { usePaymentToken } from "./usePaymentToken";
+export { useWalletLimitExcluded, useWalletLimitExcludedBatch } from "./useWalletLimitExcluded";
+export {
+	useTokenInfoByTokenId,
+	type TokenInfoResult,
+} from "./useTokenInfoByTokenId";
 export { useSafeWallet } from "./useSafeWallet";
 export {
 	useSafeProposals,

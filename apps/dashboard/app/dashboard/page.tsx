@@ -24,6 +24,10 @@ import {
 } from "@/lib/format";
 import { useContractStates, type ContractStates } from "@/lib/hooks/useContractStates";
 import {
+	useWalletLimitExcludedBatch,
+	useTokenInfoByTokenId,
+} from "@/lib/hooks";
+import {
 	exportContractStatesToCSV,
 	exportContractStatesToJSON,
 } from "@/lib/utils/export";
@@ -67,6 +71,12 @@ function ChainGuard({ children }: { children: React.ReactNode }) {
 export default function Page() {
 	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
+	// Wallet limit excluded: submitted addresses (one per line from textarea)
+	const [excludedAddressInput, setExcludedAddressInput] = useState("");
+	const [submittedExcludedAddresses, setSubmittedExcludedAddresses] = useState<string[]>([]);
+	// Token info by tokenId
+	const [tokenIdInput, setTokenIdInput] = useState("");
+	const [submittedTokenId, setSubmittedTokenId] = useState<string | null>(null);
 
 	const client = getClient();
 	const alchemyKey = getAlchemyApiKey();
@@ -86,6 +96,18 @@ export default function Page() {
 		isRefetching,
 		refetch,
 	} = useContractStates();
+
+	const {
+		data: excludedBatch,
+		isLoading: excludedLoading,
+		error: excludedError,
+	} = useWalletLimitExcludedBatch(submittedExcludedAddresses);
+
+	const {
+		data: tokenInfoData,
+		isLoading: tokenInfoLoading,
+		error: tokenInfoError,
+	} = useTokenInfoByTokenId(submittedTokenId);
 
 
 	// Export menu'yu dışarı tıklandığında kapat
@@ -523,6 +545,146 @@ export default function Page() {
 							</span>
 						}
 					/>
+				</section>
+
+				{/* Wallet limit excluded + Token info by ID */}
+				<section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-950">
+					<h2 className="mb-4 text-lg font-semibold text-neutral-800 dark:text-neutral-200">
+						Ek sorgular
+					</h2>
+					<div className="grid gap-6 md:grid-cols-2">
+						{/* Wallet limit excluded addresses */}
+						<div className="rounded-xl border border-neutral-100 p-4 dark:border-neutral-800">
+							<h3 className="mb-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+								Wallet limit muaf adresler (walletLimitExcludedAddresses)
+							</h3>
+							<p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
+								Adres(ler) maxPerWallet limitinden muaf mı? Her satıra bir adres yazın.
+							</p>
+							<textarea
+								placeholder="0x... (bir veya birden fazla adres)"
+								value={excludedAddressInput}
+								onChange={(e) => setExcludedAddressInput(e.target.value)}
+								rows={3}
+								className="mb-2 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm font-mono dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+							/>
+							<button
+								type="button"
+								onClick={() => {
+									const lines = excludedAddressInput
+										.split("\n")
+										.map((l) => l.trim())
+										.filter((l) => l.length > 0);
+									setSubmittedExcludedAddresses(lines);
+								}}
+								disabled={!excludedAddressInput.trim()}
+								className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+							>
+								Kontrol et
+							</button>
+							{submittedExcludedAddresses.length > 0 && (
+								<div className="mt-3">
+									{excludedLoading && (
+										<p className="text-xs text-neutral-500">Yükleniyor…</p>
+									)}
+									{excludedError && (
+										<p className="text-xs text-red-600 dark:text-red-400">
+											{excludedError.message}
+										</p>
+									)}
+									{excludedBatch && (
+										<div className="mt-2 space-y-1 text-xs">
+											{excludedBatch.map(({ address, isExcluded }) => (
+												<div
+													key={address}
+													className="flex items-center justify-between gap-2 rounded bg-neutral-50 py-1.5 px-2 dark:bg-neutral-800/50"
+												>
+													<a
+														href={`${ETHERSCAN_BASE}/address/${address}`}
+														target="_blank"
+														rel="noreferrer"
+														className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+													>
+														{shortenAddress(address as `0x${string}`)}
+													</a>
+													<span
+														className={
+															isExcluded
+																? "font-medium text-emerald-600 dark:text-emerald-400"
+																: "text-neutral-500 dark:text-neutral-400"
+														}
+													>
+														{formatBool(isExcluded)}
+													</span>
+												</div>
+											))}
+										</div>
+									)}
+								</div>
+							)}
+						</div>
+
+						{/* Token info by tokenId */}
+						<div className="rounded-xl border border-neutral-100 p-4 dark:border-neutral-800">
+							<h3 className="mb-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+								Token bilgisi (tokenInfo)
+							</h3>
+							<p className="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
+								TokenId ile salePrice ve proceedStatus sorgulayın.
+							</p>
+							<div className="flex flex-wrap items-center gap-2">
+								<input
+									type="text"
+									inputMode="numeric"
+									placeholder="Token ID"
+									value={tokenIdInput}
+									onChange={(e) => setTokenIdInput(e.target.value)}
+									className="w-28 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+								/>
+								<button
+									type="button"
+									onClick={() => setSubmittedTokenId(tokenIdInput.trim() || null)}
+									disabled={!tokenIdInput.trim()}
+									className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+								>
+									Sorgula
+								</button>
+							</div>
+							{submittedTokenId !== null && (
+								<div className="mt-3">
+									{tokenInfoLoading && (
+										<p className="text-xs text-neutral-500">Yükleniyor…</p>
+									)}
+									{tokenInfoError && (
+										<p className="text-xs text-red-600 dark:text-red-400">
+											{tokenInfoError.message}
+										</p>
+									)}
+									{tokenInfoData && (
+										<div className="space-y-1 rounded bg-neutral-50 p-2 text-xs dark:bg-neutral-800/50">
+											<div className="flex justify-between gap-2">
+												<span className="text-neutral-500 dark:text-neutral-400">salePrice:</span>
+												<span className="font-mono">
+													{tokenInfoData.salePrice.toString()}
+													{s.tokenDecimals != null && s.tokenSymbol && (
+														<span className="ml-1 text-neutral-500">
+															({formatToken(tokenInfoData.salePrice, s.tokenDecimals, s.tokenSymbol, 6)})
+														</span>
+													)}
+												</span>
+											</div>
+											<div className="flex justify-between gap-2">
+												<span className="text-neutral-500 dark:text-neutral-400">proceedStatus:</span>
+												<span className="font-medium">
+													{formatBool(tokenInfoData.proceedStatus)}
+												</span>
+											</div>
+										</div>
+									)}
+								</div>
+							)}
+						</div>
+					</div>
 				</section>
 
 				<footer className="mt-10 flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">

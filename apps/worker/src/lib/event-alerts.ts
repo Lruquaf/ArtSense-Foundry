@@ -167,6 +167,22 @@ export async function checkEventAlert(event: ParsedEvent): Promise<void> {
 			});
 			break;
 		}
+		case "OwnershipTransferred": {
+			const previousOwner = args.previousOwner ?? args.previous;
+			const newOwner = args.newOwner ?? args.new;
+			await createAlert({
+				type: "event_admin",
+				severity: "critical",
+				code: "ownership_transferred",
+				message: `Kontrat sahipliği devredildi: ${String(previousOwner)} → ${String(newOwner)}`,
+				metadata: {
+					...baseMeta,
+					previousOwner,
+					newOwner,
+				},
+			});
+			break;
+		}
 		default:
 			break;
 	}
