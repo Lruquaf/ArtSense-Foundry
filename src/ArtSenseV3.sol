@@ -247,6 +247,8 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     ///
     /// @param name_ ERC721 koleksiyon adı.
     /// @param symbol_ ERC721 koleksiyon sembolü.
+    /// @param multisigAdmin_ DEFAULT_ADMIN_ROLE sahibi multisig adresi. Sıfır adres olamaz.
+    /// @param operators_ OPERATOR_ROLE sahibi operator adresleri dizisi. Tüm adresler sıfır adres olamaz.
     /// @param paymentToken_ Satış/refund/proceeds süreçlerinde kullanılan ERC20 ödeme token adresi (örn. USDC).
     /// @param maxSupply_ Koleksiyon toplam arz üst sınırı (reserve + public).
     /// @param reserveSupply_ Sadece OPERATOR_ROLE sahibi tarafından mint için ayrılmış rezerv arz.
