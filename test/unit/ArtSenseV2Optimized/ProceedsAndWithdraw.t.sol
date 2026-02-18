@@ -2,18 +2,18 @@
 pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
-import {ArtSenseV2} from "../../../src/ArtSenseV2Optimized.sol";
-import {DeployArtSenseV2Optimized} from "../../../script/DeployArtSenseV2Optimized.s.sol";
+import {ArtSenseV3} from "../../../src/ArtSenseV3.sol";
+import {DeployArtSenseV3} from "../../../script/DeployArtSenseV3.s.sol";
 import {HelperConfig} from "../../../script/HelperConfig.s.sol";
 import {USDCMock} from "../../../src/USDCMock.sol";
 
-contract ArtSenseV2ProceedsWithdrawFlow is Test {
+contract ArtSenseV3ProceedsWithdrawFlow is Test {
     // ------------------------------------------------------------
-    // Events (imzalar farklıysa kontratına göre uyarlarsın)
+    // Events (V3)
     // ------------------------------------------------------------
-    event ProceedsPaid(address indexed owner, uint256 indexed tokenId, uint256 amount, uint8 paymentChannel);
+    event ProceedsPaid(address indexed user, uint256 indexed tokenId, uint256 amount, bool isOnchainPayment);
     event Withdraw(address indexed to, uint256 amount);
-    event Deposit(uint256 amount);
+    event Deposit(address indexed from, uint256 amount);
     event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
 
     // ------------------------------------------------------------
@@ -24,13 +24,16 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
     address internal CAROL = makeAddr("carol");
     address internal DAVID = makeAddr("david");
     address internal ERIC = makeAddr("eric");
-    address internal OWNER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
 
-    ArtSenseV2 internal nft;
+    // Roles
+    address internal ADMIN; // multisigAdmin (DEFAULT_ADMIN_ROLE)
+    address internal OP; // operators[1] (OPERATOR_ROLE)
+
+    ArtSenseV3 internal nft;
     HelperConfig.NetworkConfig internal cfg;
     USDCMock internal usdc;
 
-    // Base setup’ta garanti ettiğimiz bir refundable token (ALICE üstünden)
+    // Base setup’ta garanti ettiğimiz bir proceeds-eligible token (salePrice != 0) (ALICE üstünden)
     uint256 internal aliceToken;
 
     // ------------------------------------------------------------
@@ -43,39 +46,49 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
 
     modifier afterDueDateWithProceeds() {
         vm.warp(nft.dueDate() + 1);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.setAuctionProceeds(3_000_000); // 3 USDC
         _;
     }
 
     modifier afterDueDateWithProceedsAndLiquidity() {
         vm.warp(nft.dueDate() + 1);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.setAuctionProceeds(3_000_000); // 3 USDC
+
         // deterministic likidite
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.deposit(200_000_000); // 200 USDC
         _;
     }
 
     // ------------------------------------------------------------
-    // setUp: dueDate öncesi temel, gerçekçi karma satış (ama sold-out değil)
+    // setUp: dueDate öncesi temel, gerçekçi karma satış
     // ------------------------------------------------------------
     function setUp() external {
-        DeployArtSenseV2Optimized deployer = new DeployArtSenseV2Optimized();
+        DeployArtSenseV3 deployer = new DeployArtSenseV3();
         (nft, cfg) = deployer.run();
 
-        OWNER = nft.owner();
+        ADMIN = cfg.multisigAdmin;
+        OP = cfg.operators[1];
         usdc = USDCMock(cfg.paymentToken);
 
         // USDC dağıt
-        vm.startPrank(OWNER);
+        address usdcOwner;
+        try usdc.owner() returns (address o) {
+            usdcOwner = o;
+        } catch {
+            usdcOwner = cfg.account;
+        }
+
+        vm.startPrank(usdcOwner);
         usdc.mint(ALICE, 2_000_000e6);
         usdc.mint(BOB, 2_000_000e6);
         usdc.mint(CAROL, 2_000_000e6);
         usdc.mint(DAVID, 2_000_000e6);
         usdc.mint(ERIC, 2_000_000e6);
-        usdc.mint(OWNER, 2_000_000e6);
+        usdc.mint(ADMIN, 2_000_000e6);
+        usdc.mint(OP, 2_000_000e6);
         vm.stopPrank();
 
         // Approve (ERC20)
@@ -89,28 +102,31 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         usdc.approve(address(nft), type(uint256).max);
         vm.prank(ERIC);
         usdc.approve(address(nft), type(uint256).max);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
+        usdc.approve(address(nft), type(uint256).max);
+        vm.prank(OP);
         usdc.approve(address(nft), type(uint256).max);
 
-        // Reserve (cfg.reserveSupply=5)
-        vm.prank(OWNER);
-        nft.ownerMint(OWNER, 2);
+        // Reserve (cfg.reserveSupply=5) -> operator mint
+        vm.prank(OP);
+        nft.ownerMint(OP, 2);
 
         // Wallet limit engel olmasın
-        vm.startPrank(OWNER);
+        vm.startPrank(OP);
         nft.setMaxPerWallet(200);
-        nft.setWalletLimitExcludedWallet(ALICE, true);
+        if (!nft.isWalletLimitExcluded(ALICE)) {
+            nft.addWalletLimitExcludedWallet(ALICE);
+        }
         vm.stopPrank();
 
-        // Web2 allocations (az miktar)
-        // saleEnabled kapalıyken çalışıyor varsayımı
-        vm.prank(OWNER);
+        // Web2 allocations
+        vm.prank(OP);
         nft.purchaseForWeb2User(BOB, 2);
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.purchaseForWeb2User(ERIC, 2);
 
         // Sale ON
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.setSaleEnabled(true);
 
         // Onchain purchases (kontrata USDC girişi olsun)
@@ -120,103 +136,103 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         // dueDate future olmalı
         assertTrue(nft.dueDate() > block.timestamp, "dueDate must be in the future");
 
-        // refundable token seç (ALICE)
-        aliceToken = _findRefundableTokenOwnedBy(ALICE);
+        // proceeds-eligible token seç (ALICE, salePrice != 0)
+        aliceToken = _findProceedsEligibleTokenOwnedBy(ALICE);
 
         // tokenURI testleri için base/final set edelim (supply>0 zaten var)
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.setTokenURIs("ipfs://base/", "ipfs://final/");
     }
 
     // ============================================================
-    // TIME GATES (eksik olanlar)
+    // TIME GATES
     // ============================================================
 
     function test_payProceeds_reverts_beforeDueDate_evenIfProceedsSet() external {
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.setAuctionProceeds(3_000_000);
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ProceedsNotAvailableYet.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ProceedsNotAvailableYet.selector);
         nft.payProceeds(aliceToken, false);
     }
 
     function test_withdraw_reverts_beforeOrAtDueDate_refundOngoing() external {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundOngoing.selector);
-        nft.withdraw(OWNER, 1);
+        vm.prank(ADMIN);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundOngoing.selector);
+        nft.withdraw(ADMIN, 1);
     }
 
     function test_payProceeds_reverts_afterDueDate_ifProceedsNotSet() external afterDueDate {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ProceedsNotSet.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ProceedsNotSet.selector);
         nft.payProceeds(aliceToken, false);
     }
 
     // ============================================================
-    // deposit(amount)
+    // deposit(amount)  (V3: onlyRole(DEFAULT_ADMIN_ROLE))
     // ============================================================
 
-    function test_deposit_onlyOwner() external {
+    function test_deposit_onlyAdmin() external {
         vm.prank(ALICE);
         vm.expectRevert();
         nft.deposit(1);
     }
 
     function test_deposit_zero_reverts() external {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ZeroQuantity.selector);
+        vm.prank(ADMIN);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ZeroQuantity.selector);
         nft.deposit(0);
     }
 
     function test_deposit_reverts_ifAllowanceInsufficient() external {
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         usdc.approve(address(nft), 0);
 
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         vm.expectRevert();
         nft.deposit(1_000_000);
     }
 
     function test_deposit_transfersERC20() external {
-        uint256 ownerBalBefore = usdc.balanceOf(OWNER);
+        uint256 adminBalBefore = usdc.balanceOf(ADMIN);
         uint256 contractBalBefore = usdc.balanceOf(address(nft));
 
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.deposit(5_000_000);
 
-        assertEq(usdc.balanceOf(OWNER), ownerBalBefore - 5_000_000);
+        assertEq(usdc.balanceOf(ADMIN), adminBalBefore - 5_000_000);
         assertEq(usdc.balanceOf(address(nft)), contractBalBefore + 5_000_000);
     }
 
     // ============================================================
-    // withdraw(to, amount)
+    // withdraw(to, amount) (V3: onlyRole(DEFAULT_ADMIN_ROLE), after dueDate)
     // ============================================================
 
-    function test_withdraw_onlyOwner() external afterDueDate {
+    function test_withdraw_onlyAdmin() external afterDueDate {
         vm.prank(ALICE);
         vm.expectRevert();
         nft.withdraw(ALICE, 1);
     }
 
     function test_withdraw_reverts_zeroAddress() external afterDueDate {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ZeroAddress.selector);
+        vm.prank(ADMIN);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ZeroAddress.selector);
         nft.withdraw(address(0), 1);
     }
 
     function test_withdraw_reverts_insufficientBalance() external afterDueDate {
         uint256 bal = usdc.balanceOf(address(nft));
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__InsufficientBalance.selector);
+        vm.prank(ADMIN);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__InsufficientBalance.selector);
         nft.withdraw(DAVID, bal + 1);
     }
 
     function test_withdraw_transfersERC20_afterDueDate() external afterDueDate {
         // setup'ta onchain alım var => contract’ta USDC olmalı; yoksa da önce deposit yap.
         if (usdc.balanceOf(address(nft)) < 7_000_000) {
-            vm.prank(OWNER);
+            vm.prank(ADMIN);
             nft.deposit(20_000_000);
         }
 
@@ -224,7 +240,7 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         uint256 toBefore = usdc.balanceOf(DAVID);
         uint256 contractBefore = usdc.balanceOf(address(nft));
 
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.withdraw(DAVID, amount);
 
         assertEq(usdc.balanceOf(DAVID), toBefore + amount);
@@ -232,21 +248,21 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
     }
 
     // ============================================================
-    // payProceeds(tokenId, isOnchain)
+    // payProceeds(tokenId, isOnchain) (V3: onlyRole(OPERATOR_ROLE))
     // ============================================================
 
-    function test_payProceeds_onlyOwner() external afterDueDateWithProceeds {
+    function test_payProceeds_onlyOperator() external afterDueDateWithProceeds {
         vm.prank(ALICE);
         vm.expectRevert();
         nft.payProceeds(aliceToken, true);
     }
 
     function test_payProceeds_reverts_ifAlreadyPaid() external afterDueDateWithProceeds {
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.payProceeds(aliceToken, false);
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ProceedsAlreadyPaid.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ProceedsAlreadyPaid.selector);
         nft.payProceeds(aliceToken, true);
     }
 
@@ -260,7 +276,7 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
 
         assertTrue(!_readProceedStatus(aliceToken), "status must be false before");
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.payProceeds(aliceToken, true);
 
         assertTrue(_readProceedStatus(aliceToken), "status must be true after");
@@ -269,14 +285,13 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
     }
 
     function test_payProceeds_offchain_setsStatus_noERC20Transfer() external afterDueDateWithProceeds {
-        // ERIC’in bir token’ını seçelim
-        uint256 ericToken = _findRefundableTokenOwnedBy(ERIC);
+        uint256 ericToken = _findProceedsEligibleTokenOwnedBy(ERIC);
         address holder = nft.ownerOf(ericToken);
 
         uint256 holderBefore = usdc.balanceOf(holder);
         uint256 contractBefore = usdc.balanceOf(address(nft));
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.payProceeds(ericToken, false);
 
         assertTrue(_readProceedStatus(ericToken));
@@ -288,28 +303,28 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         external
         afterDueDateWithProceeds
     {
-        // Likidite eklemiyoruz; ayrıca contract’ı boşaltıp kesinleştiriyoruz.
+        // Contract’ı boşalt -> sonra onchain proceeds fail etsin
         uint256 bal = usdc.balanceOf(address(nft));
         if (bal > 0) {
-            vm.prank(OWNER);
-            nft.withdraw(OWNER, bal);
+            vm.prank(ADMIN);
+            nft.withdraw(ADMIN, bal);
         }
 
         uint256 proceeds = nft.auctionProceedsPerToken();
         assertTrue(proceeds > 0);
 
-        uint256 ericToken = _findRefundableTokenOwnedBy(ERIC);
+        uint256 ericToken = _findProceedsEligibleTokenOwnedBy(ERIC);
         bool statusBefore = _readProceedStatus(ericToken);
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__InsufficientBalance.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__InsufficientBalance.selector);
         nft.payProceeds(ericToken, true);
 
         assertEq(_readProceedStatus(ericToken), statusBefore, "status must rollback on revert");
     }
 
     function test_payProceeds_reverts_forNonexistentToken() external afterDueDateWithProceeds {
-        vm.prank(OWNER);
+        vm.prank(OP);
         vm.expectRevert(); // ownerOf revert
         nft.payProceeds(type(uint256).max, false);
     }
@@ -321,7 +336,7 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
     function test_tokenURI_switchesToFinalAfterProceedsPaid() external afterDueDateWithProceeds {
         string memory beforeUri = nft.tokenURI(aliceToken);
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.payProceeds(aliceToken, false);
 
         string memory afterUri = nft.tokenURI(aliceToken);
@@ -330,11 +345,11 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         assertTrue(keccak256(bytes(beforeUri)) != keccak256(bytes(afterUri)));
     }
 
-    function test_setBaseTokenURIs_withSupply_emitsBatchMetadataUpdate() external {
+    function test_setTokenURIs_withSupply_emitsBatchMetadataUpdate() external {
         // supply>0 garanti (setup’ta mint var)
         uint256 toId = nft.totalSupply() - 1;
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         vm.expectEmit(false, false, false, true);
         emit BatchMetadataUpdate(0, toId);
         nft.setTokenURIs("ipfs://base2/", "ipfs://final2/");
@@ -354,17 +369,18 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
         return proceedStatus;
     }
 
-    function _findRefundableTokenOwnedBy(address who) internal view returns (uint256) {
+    function _findProceedsEligibleTokenOwnedBy(address who) internal view returns (uint256) {
+        // Proceeds "teknik olarak" salePrice != 0 şartı aramıyor,
+        // ama bizim senaryoda "satılmış token" seçmek daha anlamlı (refund/proceeds yaşam döngüsü).
         uint256 supply = nft.totalSupply();
         for (uint256 tokenId = 0; tokenId < supply + 50; tokenId++) {
             try nft.ownerOf(tokenId) returns (address o) {
                 if (o == who && _readSalePrice(tokenId) != 0) return tokenId;
             } catch {}
         }
-        revert("no refundable token found for owner");
+        revert("no proceeds-eligible token found for owner");
     }
 
-    /// @dev Unreachable/j++ uyarısını çözen doğru contains implementasyonu
     function _contains(string memory haystack, string memory needle) internal pure returns (bool) {
         bytes memory h = bytes(haystack);
         bytes memory n = bytes(needle);
@@ -374,7 +390,7 @@ contract ArtSenseV2ProceedsWithdrawFlow is Test {
             bool ok = true;
             for (uint256 j = 0; j < n.length; j++) {
                 if (h[i + j] != n[j]) {
-                    ok = false; // <-- FIX
+                    ok = false;
                     break;
                 }
             }

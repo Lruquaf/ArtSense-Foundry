@@ -2,12 +2,12 @@
 pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
-import {ArtSenseV2} from "../../../src/ArtSenseV2Optimized.sol";
-import {DeployArtSenseV2Optimized} from "../../../script/DeployArtSenseV2Optimized.s.sol";
+import {ArtSenseV3} from "../../../src/ArtSenseV3.sol";
+import {DeployArtSenseV3} from "../../../script/DeployArtSenseV3.s.sol";
 import {HelperConfig} from "../../../script/HelperConfig.s.sol";
 import {USDCMock} from "../../../src/USDCMock.sol";
 
-contract ArtSenseV2TransferRestrictionsSuite is Test {
+contract ArtSenseV3TransferRestrictionsSuite is Test {
     // ------------------------------------------------------------
     // Actors
     // ------------------------------------------------------------
@@ -15,15 +15,17 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
     address internal BOB = makeAddr("bob");
     address internal CAROL = makeAddr("carol");
     address internal DAVID = makeAddr("david");
-    address internal OWNER;
 
-    ArtSenseV2 internal nft;
+    address internal ADMIN; // multisigAdmin (DEFAULT_ADMIN_ROLE)
+    address internal OP; // operators[1] (OPERATOR_ROLE)
+
+    ArtSenseV3 internal nft;
     HelperConfig.NetworkConfig internal cfg;
     USDCMock internal usdc;
 
     // sample tokens
     uint256 internal aliceRefundableToken; // salePrice != 0, owner == ALICE
-    uint256 internal ownerReserveToken; // ownerMint ile basılmış, salePrice=0
+    uint256 internal opReserveToken; // ownerMint ile basılmış, salePrice=0
 
     // ------------------------------------------------------------
     // Modifiers
@@ -35,7 +37,7 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
 
     modifier afterDueDateWithProceedsSet() {
         vm.warp(nft.dueDate() + 1);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         nft.setAuctionProceeds(3_000_000); // 3 USDC
         _;
     }
@@ -44,19 +46,28 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
     // setUp
     // ------------------------------------------------------------
     function setUp() external {
-        DeployArtSenseV2Optimized deployer = new DeployArtSenseV2Optimized();
+        DeployArtSenseV3 deployer = new DeployArtSenseV3();
         (nft, cfg) = deployer.run();
 
-        OWNER = nft.owner();
+        ADMIN = cfg.multisigAdmin;
+        OP = cfg.operators[1];
+
         usdc = USDCMock(cfg.paymentToken);
 
         // USDC dağıt
-        vm.startPrank(OWNER);
+        address usdcOwner;
+        try usdc.owner() returns (address o) {
+            usdcOwner = o;
+        } catch {
+            usdcOwner = cfg.account;
+        }
+
+        vm.startPrank(usdcOwner);
         usdc.mint(ALICE, 2_000_000e6);
         usdc.mint(BOB, 2_000_000e6);
         usdc.mint(CAROL, 2_000_000e6);
         usdc.mint(DAVID, 2_000_000e6);
-        usdc.mint(OWNER, 2_000_000e6);
+        usdc.mint(ADMIN, 2_000_000e6);
         vm.stopPrank();
 
         // ERC20 approve
@@ -64,23 +75,23 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
         usdc.approve(address(nft), type(uint256).max);
         vm.prank(BOB);
         usdc.approve(address(nft), type(uint256).max);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         usdc.approve(address(nft), type(uint256).max);
 
         // Wallet limit engel olmasın
-        vm.startPrank(OWNER);
+        vm.startPrank(OP);
         nft.setMaxPerWallet(200);
-        nft.setWalletLimitExcludedWallet(ALICE, true);
-        nft.setWalletLimitExcludedWallet(BOB, true);
+        if (!nft.isWalletLimitExcluded(ALICE)) nft.addWalletLimitExcludedWallet(ALICE);
+        if (!nft.isWalletLimitExcluded(BOB)) nft.addWalletLimitExcludedWallet(BOB);
         vm.stopPrank();
 
-        // Reserve mint: owner tokenı
-        vm.prank(OWNER);
-        nft.ownerMint(OWNER, 1);
-        ownerReserveToken = _findTokenOwnedBy(OWNER);
+        // Reserve mint: OP tokenı (ownerMint onlyRole(OPERATOR_ROLE))
+        vm.prank(OP);
+        nft.ownerMint(OP, 1);
+        opReserveToken = _findTokenOwnedBy(OP);
 
         // Sale ON
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.setSaleEnabled(true);
 
         // ALICE satın alsın (refundable token oluşsun)
@@ -90,7 +101,7 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
         aliceRefundableToken = _findRefundableTokenOwnedBy(ALICE);
 
         // TokenURI (opsiyonel)
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.setTokenURIs("ipfs://base/", "ipfs://final/");
     }
 
@@ -102,7 +113,7 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
         uint256 tokenId = aliceRefundableToken;
 
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.transferFrom(ALICE, BOB, tokenId);
     }
 
@@ -110,16 +121,15 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
         uint256 tokenId = aliceRefundableToken;
 
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.safeTransferFrom(ALICE, BOB, tokenId);
     }
 
     function test_userCannotTransferToContractDirectly_withoutRefundFlow() external {
         uint256 tokenId = aliceRefundableToken;
 
-        // Kullanıcı "ben kontrata göndereyim" dese bile refundInProgress false => revert
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.transferFrom(ALICE, address(nft), tokenId);
     }
 
@@ -130,7 +140,7 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
     function test_refund_movesTokenToContract_andUserStillCannotTransfer() external {
         uint256 tokenId = aliceRefundableToken;
 
-        // refund için ERC721 approve gerekir (senin refund akışın bunu gerektiriyor)
+        // refund için ERC721 approve gerekir
         vm.prank(ALICE);
         nft.approve(address(nft), tokenId);
 
@@ -142,10 +152,8 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
 
         assertEq(nft.ownerOf(tokenId), address(nft), "token must be held by contract after refund");
 
-        // ALICE artık bu tokenın sahibi değil => transferFrom denemesi zaten ERC721A auth/owner revert edebilir.
-        // Biz burada transfer kısıtını değil, “refund sonrası kullanıcı keyfi işlem yapamıyor” davranışını görüyoruz.
         vm.prank(ALICE);
-        vm.expectRevert(); // owner check / approval check vb.
+        vm.expectRevert(); // artık owner değil
         nft.transferFrom(ALICE, BOB, tokenId);
     }
 
@@ -171,86 +179,85 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
 
         assertEq(nft.ownerOf(tokenId), BOB, "refunded token must be sold from inventory to buyer");
 
-        // 3) BOB tokenı CAROL'a gönderemez (P2P transfer kapalı)
+        // 3) BOB tokenı CAROL'a gönderemez
         vm.prank(BOB);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.transferFrom(BOB, CAROL, tokenId);
     }
 
     // ============================================================
-    // 4) OWNER / ADMIN: owner kendi tokenlarını transfer edebilir mi?
+    // 4) OPERATOR/ADMIN: operator kendi tokenlarını transfer edebilir mi?
+    // V3 kuralı: hasRole(DEFAULT_ADMIN_ROLE) || hasRole(OPERATOR_ROLE) || from==address(this) serbest
+    // (proceedStatus=true değilse)
     // ============================================================
 
-    function test_ownerCanTransferOwnReserveToken_anytime() external {
-        uint256 tokenId = ownerReserveToken;
+    function test_operatorCanTransferOwnReserveToken_anytime() external {
+        uint256 tokenId = opReserveToken;
 
-        assertEq(nft.ownerOf(tokenId), OWNER);
+        assertEq(nft.ownerOf(tokenId), OP);
 
-        vm.prank(OWNER);
-        nft.transferFrom(OWNER, CAROL, tokenId);
+        vm.prank(OP);
+        nft.transferFrom(OP, CAROL, tokenId);
 
-        assertEq(nft.ownerOf(tokenId), CAROL, "owner transfer should succeed for owner-held token");
+        assertEq(nft.ownerOf(tokenId), CAROL, "operator transfer should succeed");
     }
 
-    function test_newOwnerCannotForward_evenIfReceivedFromOwner() external {
-        uint256 tokenId = ownerReserveToken;
+    function test_newOwnerCannotForward_evenIfReceivedFromOperator() external {
+        uint256 tokenId = opReserveToken;
 
-        // owner -> CAROL
-        vm.prank(OWNER);
-        nft.transferFrom(OWNER, CAROL, tokenId);
+        // OP -> CAROL
+        vm.prank(OP);
+        nft.transferFrom(OP, CAROL, tokenId);
 
         // CAROL -> DAVID (yasak)
         vm.prank(CAROL);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.transferFrom(CAROL, DAVID, tokenId);
     }
 
     // ============================================================
-    // 5) DUE DATE SONRASI: kullanıcı transferi hâlâ kapalı (refund bitmiş)
+    // 5) DUE DATE SONRASI: kullanıcı transferi hâlâ kapalı
     // ============================================================
 
     function test_userCannotTransfer_afterDueDate() external afterDueDate {
         uint256 tokenId = _findAnyTokenOwnedBy(ALICE);
 
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.transferFrom(ALICE, BOB, tokenId);
     }
 
     // ============================================================
-    // 6) PROCEEDS SONRASI: proceeds transferleri açmamalı
+    // 6) PROCEEDS SONRASI: kullanıcı transferi açılmamalı
     // ============================================================
 
     function test_userCannotTransfer_afterProceedsMarkedOffchain() external afterDueDateWithProceedsSet {
         uint256 tokenId = _findRefundableTokenOwnedBy(ALICE);
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         nft.payProceeds(tokenId, false);
 
-        // Kullanıcı yine transfer yapamaz
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__RefundTransferOnly.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundTransferOnly.selector);
         nft.transferFrom(ALICE, BOB, tokenId);
     }
 
     // ============================================================
-    // 7) UNTRANSFERRABLE: proceedStatus=true iken owner bile transfer edemez
+    // 7) UNTRANSFERRABLE: proceedStatus=true iken operator bile transfer edemez
+    // Not: ownerMint tokenlarında salePrice=0 olabilir ama proceeds işleyebilir.
     // ============================================================
 
-    function test_ownerCannotTransfer_whenTokenMarkedProceeds() external afterDueDateWithProceedsSet {
-        uint256 tokenId = ownerReserveToken;
+    function test_operatorCannotTransfer_whenTokenMarkedProceeds() external afterDueDateWithProceedsSet {
+        uint256 tokenId = opReserveToken;
 
-        // ownerReserveToken zaten OWNER'da
-        assertEq(nft.ownerOf(tokenId), OWNER);
-
-        // proceedStatus'ü true yap
-        vm.prank(OWNER);
-        nft.payProceeds(tokenId, false); // onchain/offchain fark etmez; proceedStatus setleniyorsa yeter
+        // proceedStatus true yap
+        vm.prank(OP);
+        nft.payProceeds(tokenId, false);
 
         // Artık transfer imkansız
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__UntransferrableToken.selector);
-        nft.transferFrom(OWNER, CAROL, tokenId);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__UntransferrableToken.selector);
+        nft.transferFrom(OP, CAROL, tokenId);
     }
 
     // ============================================================
@@ -287,15 +294,13 @@ contract ArtSenseV2TransferRestrictionsSuite is Test {
     }
 
     function _ensureContractLiquidityForRefund(uint256 tokenId) internal {
-        // refundAmount = salePrice - fee, ama en güvenlisi “salePrice kadar” likidite koymak
-        // (fee oranına bağlı fark olsa da salePrice üst sınır olur)
         uint256 salePrice = _readSalePrice(tokenId);
         if (salePrice == 0) revert("token not refundable");
 
         uint256 bal = usdc.balanceOf(address(nft));
         if (bal < salePrice) {
             uint256 need = salePrice - bal;
-            vm.prank(OWNER);
+            vm.prank(ADMIN);
             nft.deposit(need);
         }
     }

@@ -2,18 +2,18 @@
 pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
-import {ArtSenseV2} from "../../../src/ArtSenseV2Optimized.sol";
-import {DeployArtSenseV2Optimized} from "../../../script/DeployArtSenseV2Optimized.s.sol";
+import {ArtSenseV3} from "../../../src/ArtSenseV3.sol";
+import {DeployArtSenseV3} from "../../../script/DeployArtSenseV3.s.sol";
 import {HelperConfig} from "../../../script/HelperConfig.s.sol";
 import {USDCMock} from "../../../src/USDCMock.sol";
 
 contract Purchase is Test {
     // ------------------------------------------------------------
-    // Events (isim/parametreler farklıysa kontratına göre düzelt)
+    // Events (V3)
     // ------------------------------------------------------------
-    event Minted(address indexed buyer, uint256 quantity, uint256 totalPaidUSDC, uint256 publicMintedAfter);
-    event Purchased(address indexed buyer, uint256 quantity, uint256 totalCost, bool isOnchain);
-    event BoughtRefunded(address indexed buyer, uint256 tokenId, uint256 salePrice, uint8 paymentChannel);
+    event Minted(address indexed buyer, uint256 quantity, uint256 totalPaid);
+    event Purchased(address indexed buyer, uint256 quantity, uint256 totalPaid, bool isOnchainPayment);
+    event BoughtRefunded(address indexed buyer, uint256 quantity, uint256 pricePerToken);
 
     // ------------------------------------------------------------
     // Actors
@@ -24,32 +24,43 @@ contract Purchase is Test {
     address internal DAVID = makeAddr("david");
     address internal ERIC = makeAddr("eric");
 
-    address internal OWNER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
+    // Roles
+    address internal ADMIN; // DEFAULT_ADMIN_ROLE (multisigAdmin)
+    address internal OP; // OPERATOR_ROLE (operators[1])
 
-    ArtSenseV2 internal nftContract;
+    ArtSenseV3 internal nftContract;
     HelperConfig.NetworkConfig internal networkConfig;
     USDCMock internal usdc;
 
     // ------------------------------------------------------------
     // Scenario Setup:
-    // deploy -> owner reserve mint to self -> exclude ALICE from wallet limit
+    // deploy -> operator reserve mint -> exclude ALICE from wallet limit
     // -> web2 pre-demand mints to BOB/CAROL -> finally saleEnabled ON
     // ------------------------------------------------------------
     function setUp() external {
-        DeployArtSenseV2Optimized deployer = new DeployArtSenseV2Optimized();
+        DeployArtSenseV3 deployer = new DeployArtSenseV3();
         (nftContract, networkConfig) = deployer.run();
 
-        OWNER = nftContract.owner();
+        ADMIN = networkConfig.multisigAdmin;
+        OP = networkConfig.operators[1];
         usdc = USDCMock(networkConfig.paymentToken);
 
-        // USDC dağıtımı (owner minter gibi davranıyor; mock buna izin veriyor)
-        vm.startPrank(OWNER);
+        // USDC dağıtımı: USDCMock mint yetkisi kimdeyse onunla mint edelim
+        address usdcOwner;
+        try usdc.owner() returns (address o) {
+            usdcOwner = o;
+        } catch {
+            usdcOwner = networkConfig.account;
+        }
+
+        vm.startPrank(usdcOwner);
         usdc.mint(ALICE, 1_000_000e6);
         usdc.mint(BOB, 1_000_000e6);
         usdc.mint(CAROL, 1_000_000e6);
         usdc.mint(DAVID, 1_000_000e6);
         usdc.mint(ERIC, 1_000_000e6);
-        usdc.mint(OWNER, 1_000_000e6);
+        usdc.mint(ADMIN, 1_000_000e6);
+        usdc.mint(OP, 1_000_000e6);
         vm.stopPrank();
 
         // Approve herkes
@@ -63,28 +74,30 @@ contract Purchase is Test {
         usdc.approve(address(nftContract), type(uint256).max);
         vm.prank(ERIC);
         usdc.approve(address(nftContract), type(uint256).max);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
+        usdc.approve(address(nftContract), type(uint256).max);
+        vm.prank(OP);
         usdc.approve(address(nftContract), type(uint256).max);
 
-        // --- Admin: kendi rezervini mint eder (reserve supply'dan)
-        vm.prank(OWNER);
-        nftContract.ownerMint(OWNER, 5);
+        // --- Operator: kendi rezervini mint eder (reserve supply'dan)
+        vm.prank(OP);
+        nftContract.ownerMint(OP, 5);
 
-        // --- Admin: wallet limit konfigürasyonu
+        // --- Operator: wallet limit konfigürasyonu
         // BOB/CAROL limitli olacak, ALICE muaf olacak
-        vm.startPrank(OWNER);
+        vm.startPrank(OP);
         nftContract.setMaxPerWallet(2);
-        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        nftContract.addWalletLimitExcludedWallet(ALICE);
         vm.stopPrank();
 
-        // --- Admin: Web2 ile ön talep toplama
-        vm.prank(OWNER);
+        // --- Operator: Web2 ile ön talep toplama
+        vm.prank(OP);
         nftContract.purchaseForWeb2User(BOB, 1);
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.purchaseForWeb2User(CAROL, 2);
 
         // --- En son: public sale açılır
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.setSaleEnabled(true);
 
         assertTrue(nftContract.dueDate() > block.timestamp, "dueDate must be in the future");
@@ -109,7 +122,8 @@ contract Purchase is Test {
     }
 
     function _readSalePrice(uint256 tokenId) internal view returns (uint256) {
-        (uint256 salePrice,) = nftContract.tokenInfo(tokenId);
+        (uint256 salePrice, bool proceedStatus) = nftContract.tokenInfo(tokenId);
+        proceedStatus; // silence warning
         return salePrice;
     }
 
@@ -118,6 +132,7 @@ contract Purchase is Test {
         bool found;
         uint256 best;
 
+        // totalSupply kadar taramak çoğu zaman yeterli, ama güvenli pay bırakalım
         for (uint256 tokenId = 0; tokenId < supply + 50; tokenId++) {
             try nftContract.ownerOf(tokenId) returns (address o) {
                 if (o == who) {
@@ -137,7 +152,7 @@ contract Purchase is Test {
     // ============================================================
 
     function test_purchase_reverts_whenPaused() external {
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.pause();
 
         vm.prank(ALICE);
@@ -146,11 +161,11 @@ contract Purchase is Test {
     }
 
     function test_purchase_reverts_whenSaleOff() external {
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.setSaleEnabled(false);
 
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__SaleOff.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__SaleOff.selector);
         nftContract.purchase(1);
     }
 
@@ -159,13 +174,13 @@ contract Purchase is Test {
         vm.warp(due + 1);
 
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__SaleOff.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__SaleOff.selector);
         nftContract.purchase(1);
     }
 
     function test_purchase_reverts_zeroQuantity() external {
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ZeroQuantity.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ZeroQuantity.selector);
         nftContract.purchase(0);
     }
 
@@ -173,12 +188,12 @@ contract Purchase is Test {
         assertEq(nftContract.balanceOf(BOB), 1);
 
         vm.prank(BOB);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__WalletLimitExceeded.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__WalletLimitExceeded.selector);
         nftContract.purchase(2);
     }
 
     function test_purchase_allows_excludedWallet_toExceedMaxPerWallet() external {
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.purchaseForWeb2User(ALICE, 2);
 
         assertEq(nftContract.balanceOf(ALICE), 2);
@@ -225,23 +240,24 @@ contract Purchase is Test {
     }
 
     function test_purchase_reverts_whenPublicSoldOut_forMintPortion() external {
-        vm.prank(OWNER);
-        nftContract.setWalletLimitExcludedWallet(OWNER, true);
+        // OWNER yerine: limit muafiyeti OP’ye verelim ki tek adresten doldurabilelim
+        vm.prank(OP);
+        nftContract.addWalletLimitExcludedWallet(OP);
 
         uint256 pub = nftContract.PUBLIC_SUPPLY();
         uint256 minted = nftContract.publicMinted();
 
         if (minted >= pub) {
-            vm.prank(OWNER);
-            vm.expectRevert(ArtSenseV2.ArtSenseV2__PublicSoldOut.selector);
+            vm.prank(OP);
+            vm.expectRevert(ArtSenseV3.ArtSenseV3__PublicSoldOut.selector);
             nftContract.purchase(1);
             return;
         }
 
         uint256 remaining = pub - minted;
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__PublicSoldOut.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__PublicSoldOut.selector);
         nftContract.purchase(remaining + 1);
     }
 
@@ -250,9 +266,12 @@ contract Purchase is Test {
     // ============================================================
 
     function test_purchase_reverts_whenSoldOut_sanity() external {
-        vm.startPrank(OWNER);
+        vm.startPrank(OP);
         nftContract.setMaxPerWallet(500);
-        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        // ALICE'yi muaf tutalım (limit engeli olmasın)
+        if (!nftContract.isWalletLimitExcluded(ALICE)) {
+            nftContract.addWalletLimitExcludedWallet(ALICE);
+        }
         vm.stopPrank();
 
         uint256 pub = nftContract.PUBLIC_SUPPLY();
@@ -265,7 +284,7 @@ contract Purchase is Test {
         assertEq(nftContract.publicMinted(), pub);
 
         vm.prank(ALICE);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__PublicSoldOut.selector);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__PublicSoldOut.selector);
         nftContract.purchase(1);
     }
 
@@ -274,9 +293,11 @@ contract Purchase is Test {
     // ============================================================
 
     function test_tierPricing_boundary_preSaleToOpenSale_salePriceRecordedCorrectly() external {
-        vm.startPrank(OWNER);
+        vm.startPrank(OP);
         nftContract.setMaxPerWallet(500);
-        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        if (!nftContract.isWalletLimitExcluded(ALICE)) {
+            nftContract.addWalletLimitExcludedWallet(ALICE);
+        }
         vm.stopPrank();
 
         uint256 preQ = nftContract.preSaleQuantity();
@@ -299,9 +320,11 @@ contract Purchase is Test {
     }
 
     function test_tierPricing_splitPurchase_costMatches_prePlusOpen() external {
-        vm.startPrank(OWNER);
+        vm.startPrank(OP);
         nftContract.setMaxPerWallet(500);
-        nftContract.setWalletLimitExcludedWallet(ALICE, true);
+        if (!nftContract.isWalletLimitExcluded(ALICE)) {
+            nftContract.addWalletLimitExcludedWallet(ALICE);
+        }
         vm.stopPrank();
 
         uint256 preQ = nftContract.preSaleQuantity();
@@ -346,24 +369,24 @@ contract Purchase is Test {
     }
 
     // ============================================================
-    // purchaseForWeb2User() - OnlyOwner + input/limit + "no ERC20 transfer"
+    // purchaseForWeb2User() - onlyRole(OPERATOR_ROLE) + input/limit + "no ERC20 transfer"
     // ============================================================
 
-    function test_purchaseForWeb2User_onlyOwner() external {
+    function test_purchaseForWeb2User_onlyOperator() external {
         vm.prank(ALICE);
         vm.expectRevert();
         nftContract.purchaseForWeb2User(DAVID, 1);
     }
 
     function test_purchaseForWeb2User_reverts_zeroAddress() external {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ZeroAddress.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ZeroAddress.selector);
         nftContract.purchaseForWeb2User(address(0), 1);
     }
 
     function test_purchaseForWeb2User_reverts_zeroQuantity() external {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ZeroQuantity.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ZeroQuantity.selector);
         nftContract.purchaseForWeb2User(DAVID, 0);
     }
 
@@ -371,18 +394,18 @@ contract Purchase is Test {
         uint256 due = nftContract.dueDate();
         vm.warp(due + 1);
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__SaleOff.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__SaleOff.selector);
         nftContract.purchaseForWeb2User(DAVID, 1);
     }
 
     function test_purchaseForWeb2User_appliesWalletLimit_likePurchase() external {
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.purchaseForWeb2User(DAVID, 2);
         assertEq(nftContract.balanceOf(DAVID), 2);
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__WalletLimitExceeded.selector);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__WalletLimitExceeded.selector);
         nftContract.purchaseForWeb2User(DAVID, 1);
     }
 
@@ -393,7 +416,7 @@ contract Purchase is Test {
         uint256 supplyBefore = nftContract.totalSupply();
         uint256 mintedBefore = nftContract.publicMinted();
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         nftContract.purchaseForWeb2User(DAVID, 1);
 
         assertEq(usdc.balanceOf(address(nftContract)), contractBalBefore);

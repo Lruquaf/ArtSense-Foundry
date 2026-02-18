@@ -2,13 +2,14 @@
 pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
-import {ArtSenseV2} from "../../../src/ArtSenseV2Optimized.sol";
-import {DeployArtSenseV2Optimized} from "../../../script/DeployArtSenseV2Optimized.s.sol";
+
+import {ArtSenseV3} from "../../../src/ArtSenseV3.sol";
+import {DeployArtSenseV3} from "../../../script/DeployArtSenseV3.s.sol";
 import {HelperConfig} from "../../../script/HelperConfig.s.sol";
 import {USDCMock} from "../../../src/USDCMock.sol";
 
 contract OwnerMint is Test {
-    // Events (isimler farklıysa uyarlarsın)
+    // Events (V3)
     event OwnerMinted(address indexed to, uint256 quantity);
     event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
 
@@ -18,32 +19,43 @@ contract OwnerMint is Test {
     address internal DAVID = makeAddr("david");
     address internal ERIC = makeAddr("eric");
 
-    // Not: Deployer owner'ı farklı set edebilir; setUp'ta override ediyoruz.
-    address internal OWNER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
+    // Roles
+    address internal ADMIN; // multisigAdmin (DEFAULT_ADMIN_ROLE)
+    address internal OP; // operators[1] (OPERATOR_ROLE)
 
-    ArtSenseV2 internal nftContract;
+    ArtSenseV3 internal nftContract;
     HelperConfig.NetworkConfig internal networkConfig;
     USDCMock internal usdc;
 
     function setUp() external {
-        DeployArtSenseV2Optimized deployer = new DeployArtSenseV2Optimized();
+        DeployArtSenseV3 deployer = new DeployArtSenseV3();
         (nftContract, networkConfig) = deployer.run();
 
-        OWNER = nftContract.owner();
+        ADMIN = networkConfig.multisigAdmin;
+        OP = networkConfig.operators[1];
 
         usdc = USDCMock(networkConfig.paymentToken);
 
-        // USDC dağıtımı (admin suite ile aynı stil)
-        vm.startPrank(OWNER);
+        // USDC dağıtımı: mint yetkisi kimdeyse onunla mint edelim
+        // (USDCMock owner() yoksa, bunu networkConfig.account ile değiştir)
+        address usdcOwner;
+        try usdc.owner() returns (address o) {
+            usdcOwner = o;
+        } catch {
+            usdcOwner = networkConfig.account;
+        }
+
+        vm.startPrank(usdcOwner);
         usdc.mint(ALICE, 1_000_000e6);
         usdc.mint(BOB, 1_000_000e6);
         usdc.mint(CAROL, 1_000_000e6);
         usdc.mint(DAVID, 1_000_000e6);
         usdc.mint(ERIC, 1_000_000e6);
-        usdc.mint(OWNER, 1_000_000e6);
+        usdc.mint(ADMIN, 1_000_000e6);
+        usdc.mint(OP, 1_000_000e6);
         vm.stopPrank();
 
-        // Approve (admin suite ile aynı)
+        // Approve
         vm.prank(ALICE);
         usdc.approve(address(nftContract), type(uint256).max);
         vm.prank(BOB);
@@ -54,72 +66,72 @@ contract OwnerMint is Test {
         usdc.approve(address(nftContract), type(uint256).max);
         vm.prank(ERIC);
         usdc.approve(address(nftContract), type(uint256).max);
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
+        usdc.approve(address(nftContract), type(uint256).max);
+        vm.prank(OP);
         usdc.approve(address(nftContract), type(uint256).max);
     }
 
     // ============================================================
-    // ownerMint
+    // ownerMint (V3: onlyRole(OPERATOR_ROLE))
     // ============================================================
 
     function test_ownerMint_happyPath_incrementsStateAndEmits() external {
         uint256 supplyBefore = nftContract.totalSupply();
         uint256 reservedBefore = nftContract.reservedMinted();
-        uint256 balBefore = nftContract.balanceOf(ALICE);
+        uint256 balBefore = nftContract.balanceOf(ADMIN);
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         vm.expectEmit(true, false, false, true);
-        emit OwnerMinted(OWNER, 3);
-        nftContract.ownerMint(OWNER, 3);
+        emit OwnerMinted(ADMIN, 3);
+        nftContract.ownerMint(ADMIN, 3);
 
         assertEq(nftContract.totalSupply(), supplyBefore + 3, "totalSupply should increase");
         assertEq(nftContract.reservedMinted(), reservedBefore + 3, "reservedMinted should increase");
-        assertEq(nftContract.balanceOf(OWNER), balBefore + 3, "balance should increase");
+        assertEq(nftContract.balanceOf(ADMIN), balBefore + 3, "balance should increase");
     }
 
     function test_ownerMint_zeroQuantity_reverts() external {
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ZeroQuantity.selector);
-        nftContract.ownerMint(OWNER, 0);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ZeroQuantity.selector);
+        nftContract.ownerMint(ALICE, 0);
     }
 
     function test_ownerMint_reserveExceeded_reverts() external {
         uint256 reserveSupply = nftContract.RESERVE_SUPPLY();
         uint256 reservedMinted_ = nftContract.reservedMinted();
 
-        // remaining + 1
         uint256 tooMuch = (reserveSupply - reservedMinted_) + 1;
 
-        vm.prank(OWNER);
-        vm.expectRevert(ArtSenseV2.ArtSenseV2__ReserveExceeded.selector);
-        nftContract.ownerMint(OWNER, tooMuch);
+        vm.prank(OP);
+        vm.expectRevert(ArtSenseV3.ArtSenseV3__ReserveExceeded.selector);
+        nftContract.ownerMint(ALICE, tooMuch);
     }
 
-    function test_ownerMint_onlyOwner_revertsForNonOwner() external {
+    function test_ownerMint_onlyOperator_revertsForNonOperator() external {
         vm.prank(ALICE);
-        vm.expectRevert(); // OwnableUnauthorizedAccount(...) veya custom onlyOwner fark etmez
+        vm.expectRevert(); // AccessControl revert
         nftContract.ownerMint(ALICE, 1);
     }
 
     // ============================================================
-    // Mint sonrası EIP-4906 BatchMetadataUpdate (setter ile bağlı)
+    // Mint sonrası EIP-4906 BatchMetadataUpdate (setTokenURIs ile)
     // ============================================================
 
-    /// @dev Doküman varsayımı: supply>0 ise BatchMetadataUpdate(0, totalSupply-1).
-    /// Eğer ERC721A startTokenId() 1 ise, bu testi startTokenId'a göre ayarlamalısın.
-    function test_setBaseTokenURIs_withSupply_emitsBatchMetadataUpdate() external {
-        vm.prank(OWNER);
-        nftContract.ownerMint(OWNER, 2);
+    /// @dev V3 setTokenURIs: totalSupply>0 ise BatchMetadataUpdate(0, totalSupply-1) emit eder.
+    function test_setTokenURIs_withSupply_emitsBatchMetadataUpdate() external {
+        vm.prank(OP);
+        nftContract.ownerMint(ALICE, 2);
         assertEq(nftContract.totalSupply(), 2);
 
         uint256 totalSupply = nftContract.totalSupply();
 
-        vm.prank(OWNER);
+        vm.prank(OP);
         vm.expectEmit(false, false, false, true);
         emit BatchMetadataUpdate(0, totalSupply - 1);
         nftContract.setTokenURIs("ipfs://base2/", "ipfs://final2/");
 
+        // TokenId 0 mint edildi varsayımı (ERC721A startTokenId default 0)
         assertEq(nftContract.tokenURI(0), "ipfs://base2/");
-        // assertEq(nftContract.finalTokenURI(), "ipfs://final2/");
     }
 }

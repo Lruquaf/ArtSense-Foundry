@@ -81,13 +81,13 @@ contract HelperConfig is Script, NetworkConstants {
     function getSepoliaConfig() public pure returns (NetworkConfig memory) {
         address paymentToken_ = SEPOLIA_USDC_MOCK;
 
-        address multisig = 0x7dD935C530e0Dc017ff5b1110182296f0793f363;
+        address multisig = 0x625907d2976c7f237CdF92c514F5F8EcE6A8ccBE;
 
         address[4] memory ops = [
+            0x625907d2976c7f237CdF92c514F5F8EcE6A8ccBE,
             0x7dD935C530e0Dc017ff5b1110182296f0793f363,
-            0x7dD935C530e0Dc017ff5b1110182296f0793f363,
-            0x7dD935C530e0Dc017ff5b1110182296f0793f363,
-            0x7dD935C530e0Dc017ff5b1110182296f0793f363
+            0xE5E91eCbAC2a753558Cf5fCf41690a376ddae49B,
+            0xa6863B92B8a5F2e7D432456e1e33b5ADcc44d898
         ];
 
         return NetworkConfig({
