@@ -123,10 +123,93 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     error ArtSenseV3__UntransferrableToken();
 
     /*//////////////////////////////////////////////////////////////
-                        GLOBAL VARIABLES
+                            GLOBAL VARIABLES
     //////////////////////////////////////////////////////////////*/
 
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
+
+    /// @notice ArtSenseV3 kurulum (constructor) parametrelerini tek pakette taşır.
+    /// @dev Büyük constructor arg listelerini önleyerek stack-too-deep riskini azaltır.
+    /// Parametrelerin çoğu deploy sırasında invariant kontrollerinden geçirilir.
+    struct InitParams {
+        /*//////////////////////////////////////////////////////////////
+                                    METADATA
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice ERC721 koleksiyon adı.
+        string name;
+
+        /// @notice ERC721 koleksiyon sembolü.
+        string symbol;
+
+        /*//////////////////////////////////////////////////////////////
+                                    ROLES
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice DEFAULT_ADMIN_ROLE sahibi multisig adresi. Sıfır adres olamaz.
+        address multisigAdmin;
+
+        /// @notice OPERATOR_ROLE verilecek operator adresleri. Her biri sıfır adres olamaz.
+        /// @dev Bu listeye giren adresler; satış yönetimi, ownerMint, refund/proceeds operasyonları gibi
+        /// yönetimsel fonksiyonları çağırabilir (kontrat içindeki role kısıtlarına göre).
+        address[] operators;
+
+        /*//////////////////////////////////////////////////////////////
+                                    PAYMENT
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice Satış/refund/proceeds süreçlerinde kullanılan ERC20 ödeme token adresi (örn. USDC).
+        /// @dev `decimals()` değeri `TOKEN_DECIMALS` ile birebir aynı olmalıdır.
+        address paymentToken;
+
+        /*//////////////////////////////////////////////////////////////
+                                    SUPPLY
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice Koleksiyon toplam arz üst sınırı (reserve + public). Sıfır olamaz.
+        uint256 maxSupply;
+
+        /// @notice OPERATOR_ROLE sahibi tarafından mint için ayrılmış rezerv arz.
+        uint256 reserveSupply;
+
+        /// @notice Public satış (kullanıcı alımı) için ayrılmış arz.
+        uint256 publicSupply;
+
+        /*//////////////////////////////////////////////////////////////
+                                REFUND / TIMING
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice Satış ve refund için son zaman damgası; proceeds işlemleri için başlangıç eşiği (timestamp).
+        /// @dev Deploy anında `block.timestamp`’ten büyük olmalıdır.
+        uint256 dueDate;
+
+        /// @notice Refund kesintisi (basis points). `BPS_DENOM=10_000` ise 100 = %1.
+        /// @dev `refundFeeBps < BPS_DENOM` olmak zorundadır.
+        uint96 refundFeeBps;
+
+        /*//////////////////////////////////////////////////////////////
+                                    LIMITS
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice Cüzdan başına maksimum sahip olunabilecek token adedi (muaf adresler hariç).
+        uint256 maxPerWallet;
+
+        /*//////////////////////////////////////////////////////////////
+                                    TRANCHES
+        //////////////////////////////////////////////////////////////*/
+
+        /// @notice Pre-sale tranche’i için ayrılan public miktar.
+        uint256 preSaleQty;
+
+        /// @notice Open-sale tranche’i için ayrılan public miktar.
+        uint256 openSaleQty;
+
+        /// @notice Pre-sale tranche fiyatı (paymentToken cinsinden).
+        uint256 preSalePrice;
+
+        /// @notice Open-sale tranche fiyatı (paymentToken cinsinden).
+        uint256 openSalePrice;
+    }
 
     // --- Koleksiyon sayıları ---
 
@@ -216,11 +299,10 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     uint256 public auctionProceedsPerToken;
 
     /// @notice Token bazlı muhasebe ve durum bilgisi.
-    /// @dev
-    /// - `salePrice`: tokenın son satış fiyatı; 0 ise token refund kapsamı dışıdır veya refund edilmiştir.
-    /// - `proceedStatus`: token için proceeds işlenip işlenmediği.
     struct TokenInfo {
+        /// @notice Tokenın son satış fiyatı; 0 ise token refund kapsamı dışıdır veya refund edilmiştir.
         uint256 salePrice;
+        /// @notice Token için proceeds işlenip işlenmediği.
         bool proceedStatus;
     }
 
@@ -228,87 +310,64 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     mapping(uint256 tokenId => TokenInfo info) public tokenInfo;
 
     /*//////////////////////////////////////////////////////////////
-                            CONSTRUCTOR
+                                CONSTRUCTOR
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice ArtSenseV3 sözleşmesini kurar ve ilk yapılandırma parametrelerini set eder.
-    /// @dev
-    /// Bu kurulum sırasında aşağıdaki invariant’lar garanti altına alınır:
-    /// - `paymentToken_` sıfır adres olamaz ve `decimals()` değeri `TOKEN_DECIMALS` (örn. 6) olmalıdır.
-    /// - `maxSupply_` sıfır olamaz.
-    /// - `reserveSupply_ + publicSupply_ == maxSupply_` olmalıdır.
-    /// - `dueDate_` geçmişte (veya şimdi) olamaz; `dueDate` satış/refund bitişi ve proceeds başlangıç eşiğidir.
-    /// - `refundFeeBps_ < BPS_DENOM` olmalıdır (>= %100 olamaz).
-    /// - `preSaleQty_ + openSaleQty_ == publicSupply_` olmalıdır (public arz tranche’lara eksiksiz dağılmalıdır).
+    /// @notice ArtSenseV3 sözleşmesini kurar ve ilk yapılandırmayı `InitParams` üzerinden yapar.
+    /// @dev Deploy sırasında aşağıdaki invariant’lar zorlanır:
+    /// - `p.multisigAdmin != address(0)`
+    /// - `p.operators[i] != address(0)` (tüm operatorlar)
+    /// - `p.paymentToken != address(0)` ve `decimals() == TOKEN_DECIMALS`
+    /// - `p.maxSupply != 0`
+    /// - `p.reserveSupply + p.publicSupply == p.maxSupply`
+    /// - `p.dueDate > block.timestamp`
+    /// - `p.refundFeeBps < BPS_DENOM`
+    /// - `p.preSaleQty + p.openSaleQty == p.publicSupply`
     ///
     /// Tranche mantığı:
     /// - `preSaleQuantity` ve `openSaleQuantity` toplamı `PUBLIC_SUPPLY`’yi oluşturur.
     /// - Fiyatlar `preSalePrice` ve `openSalePrice` olarak kaydedilir; ödeme birimi `paymentToken`’dır.
     ///
-    /// @param name_ ERC721 koleksiyon adı.
-    /// @param symbol_ ERC721 koleksiyon sembolü.
-    /// @param multisigAdmin_ DEFAULT_ADMIN_ROLE sahibi multisig adresi. Sıfır adres olamaz.
-    /// @param operators_ OPERATOR_ROLE sahibi operator adresleri dizisi. Tüm adresler sıfır adres olamaz.
-    /// @param paymentToken_ Satış/refund/proceeds süreçlerinde kullanılan ERC20 ödeme token adresi (örn. USDC).
-    /// @param maxSupply_ Koleksiyon toplam arz üst sınırı (reserve + public).
-    /// @param reserveSupply_ Sadece OPERATOR_ROLE sahibi tarafından mint için ayrılmış rezerv arz.
-    /// @param publicSupply_ Kullanıcı satışları (purchase / purchaseForWeb2User) için ayrılmış arz.
-    /// @param dueDate_ Satış ve refund için son zaman; proceeds işlemleri için başlangıç eşiği (timestamp).
-    /// @param refundFeeBps_ Refund kesintisi (basis points). `BPS_DENOM=10_000` ise 100 = %1.
-    /// @param maxPerWallet_ Cüzdan başına maksimum sahip olunabilecek token adedi (muaf adresler hariç).
-    /// @param preSaleQty_ Pre-sale tranche’i için ayrılan public miktar.
-    /// @param openSaleQty_ Open-sale tranche’i için ayrılan public miktar.
-    /// @param preSalePrice_ Pre-sale tranche fiyatı (paymentToken cinsinden).
-    /// @param openSalePrice_ Open-sale tranche fiyatı (paymentToken cinsinden).
-    constructor(
-        string memory name_,
-        string memory symbol_,
-        address multisigAdmin_,
-        address[] memory operators_,
-        address paymentToken_,
-        uint256 maxSupply_,
-        uint256 reserveSupply_,
-        uint256 publicSupply_,
-        uint256 dueDate_,
-        uint96 refundFeeBps_,
-        uint256 maxPerWallet_,
-        uint256 preSaleQty_,
-        uint256 openSaleQty_,
-        uint256 preSalePrice_,
-        uint256 openSalePrice_
-    ) ERC721A(name_, symbol_) {
-        if (multisigAdmin_ == address(0)) revert ArtSenseV3__ZeroAddress();
-        _grantRole(DEFAULT_ADMIN_ROLE, multisigAdmin_);
+    /// Roles:
+    /// - `DEFAULT_ADMIN_ROLE` → `p.multisigAdmin`
+    /// - `OPERATOR_ROLE` → `p.operators` içindeki tüm adresler
+    ///
+    /// @param p Kurulum parametreleri (struct).
+    constructor(InitParams memory p) ERC721A(p.name, p.symbol) {
+        if (p.multisigAdmin == address(0)) revert ArtSenseV3__ZeroAddress();
 
-        uint256 operatorsLength = operators_.length;
-        for (uint256 i = 0; i < operatorsLength; i++) {
-            if (operators_[i] == address(0)) revert ArtSenseV3__ZeroAddress();
-            _grantRole(OPERATOR_ROLE, operators_[i]);
+        _grantRole(DEFAULT_ADMIN_ROLE, p.multisigAdmin);
+
+        uint256 opsLen = p.operators.length;
+        for (uint256 i = 0; i < opsLen; i++) {
+            if (p.operators[i] == address(0)) revert ArtSenseV3__ZeroAddress();
+            _grantRole(OPERATOR_ROLE, p.operators[i]);
         }
 
-        if (paymentToken_ == address(0)) revert ArtSenseV3__ZeroAddress();
-        paymentToken = IERC20(paymentToken_);
-        uint8 paymentTokenDecimals = IERC20Decimals(paymentToken_).decimals();
+        if (p.paymentToken == address(0)) revert ArtSenseV3__ZeroAddress();
+        paymentToken = IERC20(p.paymentToken);
+        uint8 paymentTokenDecimals = IERC20Decimals(p.paymentToken).decimals();
         if (paymentTokenDecimals != TOKEN_DECIMALS) revert ArtSenseV3__InvalidPaymentTokenDecimals();
 
-        if (maxSupply_ == 0) revert ArtSenseV3__MaxSupplyZero();
-        if (reserveSupply_ + publicSupply_ != maxSupply_) revert ArtSenseV3__SupplyMismatch();
-        MAX_SUPPLY = maxSupply_;
-        RESERVE_SUPPLY = reserveSupply_;
-        PUBLIC_SUPPLY = publicSupply_;
+        if (p.maxSupply == 0) revert ArtSenseV3__MaxSupplyZero();
+        if (p.reserveSupply + p.publicSupply != p.maxSupply) revert ArtSenseV3__SupplyMismatch();
+        MAX_SUPPLY = p.maxSupply;
+        RESERVE_SUPPLY = p.reserveSupply;
+        PUBLIC_SUPPLY = p.publicSupply;
 
-        if (dueDate_ <= block.timestamp) revert ArtSenseV3__DueDateInPast();
-        dueDate = dueDate_;
+        if (p.dueDate <= block.timestamp) revert ArtSenseV3__DueDateInPast();
+        dueDate = p.dueDate;
 
-        if (refundFeeBps_ >= BPS_DENOM) revert ArtSenseV3__RefundFeeTooHigh();
-        refundFeeBps = refundFeeBps_;
-        maxPerWallet = maxPerWallet_;
+        if (p.refundFeeBps >= BPS_DENOM) revert ArtSenseV3__RefundFeeTooHigh();
+        refundFeeBps = p.refundFeeBps;
 
-        if (preSaleQty_ + openSaleQty_ != publicSupply_) revert ArtSenseV3__TierQuantityMismatch();
-        preSaleQuantity = preSaleQty_;
-        openSaleQuantity = openSaleQty_;
-        preSalePrice = preSalePrice_;
-        openSalePrice = openSalePrice_;
+        maxPerWallet = p.maxPerWallet;
+
+        if (p.preSaleQty + p.openSaleQty != p.publicSupply) revert ArtSenseV3__TierQuantityMismatch();
+        preSaleQuantity = p.preSaleQty;
+        openSaleQuantity = p.openSaleQty;
+        preSalePrice = p.preSalePrice;
+        openSalePrice = p.openSalePrice;
     }
 
     /// @notice OPERATOR_ROLE sahibinin rezerv arzdan (reserve supply) toplu mint yapmasını sağlar.

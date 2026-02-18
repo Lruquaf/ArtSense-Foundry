@@ -7,7 +7,7 @@ import {console2} from "forge-std/Test.sol";
 import {HelperConfig} from "./HelperConfig.s.sol";
 import {ArtSenseV3} from "../src/ArtSenseV3.sol";
 
-contract DeployArtSenseV3Direct is Script {
+contract DeployArtSenseV3 is Script {
     function run() external returns (ArtSenseV3 nft, HelperConfig.NetworkConfig memory config) {
         HelperConfig helper = new HelperConfig();
         config = helper.getConfig();
@@ -15,33 +15,34 @@ contract DeployArtSenseV3Direct is Script {
         // dueDate’i config’ten gelen refundDuration ile dinamik hesaplıyoruz
         uint256 dueDate = block.timestamp + config.refundDuration;
 
-        // operators fixed-array -> dynamic memory array (constructor address[] istiyor)
+        // operators fixed-array -> dynamic memory array
         address[] memory operators = new address[](4);
         operators[0] = config.operators[0];
         operators[1] = config.operators[1];
         operators[2] = config.operators[2];
         operators[3] = config.operators[3];
 
+        // ✅ ArtSenseV3.InitParams ile deploy (yeni constructor)
+        ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
+            name: "ArtSense",
+            symbol: "ARTS",
+            multisigAdmin: config.multisigAdmin,
+            operators: operators,
+            paymentToken: config.paymentToken,
+            maxSupply: config.maxSupply,
+            reserveSupply: config.reserveSupply,
+            publicSupply: config.publicSupply,
+            dueDate: dueDate,
+            refundFeeBps: config.refundFeeBps,
+            maxPerWallet: config.maxPerWallet,
+            preSaleQty: config.tier1quantity,
+            openSaleQty: config.tier2quantity,
+            preSalePrice: config.priceTier1,
+            openSalePrice: config.priceTier2
+        });
+
         vm.startBroadcast(config.account);
-
-        nft = new ArtSenseV3(
-            "ArtSense", // name
-            "ARTS", // symbol
-            config.multisigAdmin, // multisig admin (DEFAULT_ADMIN_ROLE)
-            operators, // operators (OPERATOR_ROLE)
-            config.paymentToken, // payment token (USDC mock/real)
-            config.maxSupply,
-            config.reserveSupply,
-            config.publicSupply,
-            dueDate,
-            config.refundFeeBps,
-            config.maxPerWallet,
-            config.tier1quantity,
-            config.tier2quantity,
-            config.priceTier1,
-            config.priceTier2
-        );
-
+        nft = new ArtSenseV3(p);
         vm.stopBroadcast();
 
         console2.log("Running on chain:", block.chainid);

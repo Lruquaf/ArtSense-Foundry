@@ -6,6 +6,7 @@ import {console2} from "forge-std/Test.sol";
 
 import {HelperConfig} from "../HelperConfig.s.sol";
 import {ArtSenseFactory} from "../../src/ArtSenseFactory.sol";
+import {ArtSenseV3} from "../../src/ArtSenseV3.sol";
 
 contract CreateArtSense is Script {
     function run() external returns (address artsense, HelperConfig.NetworkConfig memory config) {
@@ -28,7 +29,7 @@ contract CreateArtSense is Script {
         operators[2] = config.operators[2];
         operators[3] = config.operators[3];
 
-        ArtSenseFactory.ArtSenseV3Params memory p = ArtSenseFactory.ArtSenseV3Params({
+        ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
             name: "ArtSense",
             symbol: "ARTS",
             multisigAdmin: config.multisigAdmin,

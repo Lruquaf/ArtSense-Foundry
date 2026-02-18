@@ -93,40 +93,18 @@ contract ArtSenseFactory is Ownable {
     //////////////////////////////////////////////////////////////*/
     /// @notice Yeni bir ArtSenseV3 deploy eder.
     /// @dev onlyOwner: üretimi factory owner ile sınırlar.
-    function createArtSense(ArtSenseV3Params calldata p) external onlyOwner returns (address artsense) {
+    function createArtSense(ArtSenseV3.InitParams memory p) external onlyOwner returns (address artsense) {
         if (p.multisigAdmin == address(0)) revert Factory__ZeroAddress();
         if (p.paymentToken == address(0)) revert Factory__ZeroAddress();
 
-        artsense = _deploy(p);
+        artsense = address(new ArtSenseV3(p));
         _register(artsense, p.name, p.symbol);
-    }
-
-    function _deploy(ArtSenseV3Params calldata p) internal returns (address artsense) {
-        address[] memory ops = p.operators; // calldata->memory
-        ArtSenseV3 instance = new ArtSenseV3(
-            p.name,
-            p.symbol,
-            p.multisigAdmin,
-            ops,
-            p.paymentToken,
-            p.maxSupply,
-            p.reserveSupply,
-            p.publicSupply,
-            p.dueDate,
-            p.refundFeeBps,
-            p.maxPerWallet,
-            p.preSaleQty,
-            p.openSaleQty,
-            p.preSalePrice,
-            p.openSalePrice
-        );
-        artsense = address(instance);
     }
 
     /*//////////////////////////////////////////////////////////////
                                 INTERNAL
     //////////////////////////////////////////////////////////////*/
-    function _register(address artsense, string calldata name_, string calldata symbol_) internal {
+    function _register(address artsense, string memory name_, string memory symbol_) internal {
         if (artsense == address(0)) revert Factory__ZeroAddress();
 
         _all.push(ArtSenseInfo({artsense: artsense, name: name_, symbol: symbol_, deployedAt: uint64(block.timestamp)}));
