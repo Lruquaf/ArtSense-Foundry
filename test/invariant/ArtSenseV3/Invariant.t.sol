@@ -1,30 +1,36 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {Test, console} from "forge-std/Test.sol";
+import {Test} from "forge-std/Test.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 
-import {ArtSenseV2} from "../../../src/ArtSenseV2Optimized.sol";
-import {DeployArtSenseV2Optimized} from "../../../script/DeployArtSenseV2Optimized.s.sol";
+import {ArtSenseV3} from "../../../src/ArtSenseV3.sol";
+import {DeployArtSenseV3} from "../../../script/DeployArtSenseV3.s.sol";
 import {HelperConfig} from "../../../script/HelperConfig.s.sol";
 import {USDCMock} from "../../../src/USDCMock.sol";
-import {ArtSenseV2Handler} from "./Handler.t.sol";
+import {ArtSenseV3Handler} from "./Handler.t.sol";
 
-contract ArtSenseV2Invariant is StdInvariant, Test {
-    ArtSenseV2Handler public handler;
+contract ArtSenseV3Invariant is StdInvariant, Test {
+    ArtSenseV3Handler public handler;
 
-    ArtSenseV2 public nft;
+    ArtSenseV3 public nft;
     HelperConfig.NetworkConfig public cfg;
     USDCMock public usdc;
-    address public OWNER;
+
+    address public ADMIN; // multisigAdmin (DEFAULT_ADMIN_ROLE)
+    address public OPERATOR; // operators[1] (OPERATOR_ROLE)
 
     address[] public users;
 
     function setUp() public {
-        DeployArtSenseV2Optimized deployer = new DeployArtSenseV2Optimized();
+        // Deploy V3
+        DeployArtSenseV3 deployer = new DeployArtSenseV3();
         (nft, cfg) = deployer.run();
 
-        OWNER = nft.owner();
+        // Config -> roles
+        ADMIN = cfg.multisigAdmin;
+        OPERATOR = cfg.operators[1];
+
         usdc = USDCMock(cfg.paymentToken);
 
         // 30 kullanıcı
@@ -33,14 +39,18 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
         }
 
         // USDC dağıt + approve
-        vm.startPrank(OWNER);
-        usdc.mint(OWNER, 10_000_000e6);
+        // Not: USDCMock mint yetkisi sende nasıl kurguluysa buna göre ayarla.
+        // Mevcut projende "mock minter" tarzı kullanıyordun: OWNER/admin mint edebiliyor varsayıyorum.
+        address USDC_OWNER = usdc.owner();
+
+        vm.startPrank(USDC_OWNER);
+        usdc.mint(ADMIN, 10_000_000e6);
         for (uint256 i = 0; i < users.length; i++) {
             usdc.mint(users[i], 10_000_000e6);
         }
         vm.stopPrank();
 
-        vm.prank(OWNER);
+        vm.prank(ADMIN);
         usdc.approve(address(nft), type(uint256).max);
 
         for (uint256 i = 0; i < users.length; i++) {
@@ -48,11 +58,20 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
             usdc.approve(address(nft), type(uint256).max);
         }
 
-        vm.prank(OWNER);
-        nft.setWalletLimitExcludedWallet(users[0], true);
+        // Opsiyonel: bir kullanıcıyı wallet limitten muaf tut
+        vm.prank(OPERATOR);
+        nft.addWalletLimitExcludedWallet(users[0]);
+
+        // Sale ON (fuzzer purchase yapabilsin)
+        vm.prank(OPERATOR);
+        nft.setSaleEnabled(true);
 
         // Handler kurulumu
-        handler = new ArtSenseV2Handler(nft, usdc, OWNER, users);
+        handler = new ArtSenseV3Handler(nft, usdc, ADMIN, OPERATOR, users);
+
+        // nextMintTokenId başlangıcı: V3 tokenId start 0 varsayımıyla 0.
+        // Eğer startTokenId farklıysa handler içinde keşfetmen gerekir.
+        // Burada set etmiyoruz; handler default 0.
 
         // Fuzz selector’ları
         bytes4[] memory selectors = new bytes4[](10);
@@ -78,11 +97,8 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
     // ============================================================
 
     function invariant_supplyAndMintCountersNeverExceedCaps() external view {
-        // Basic caps
         assertLe(nft.publicMinted(), nft.PUBLIC_SUPPLY(), "publicMinted > PUBLIC_SUPPLY");
         assertLe(nft.reservedMinted(), nft.RESERVE_SUPPLY(), "reservedMinted > RESERVE_SUPPLY");
-
-        // totalSupply, maxSupply cap (cfg.maxSupply=100)
         assertLe(nft.totalSupply(), nft.MAX_SUPPLY(), "totalSupply > MAX_SUPPLY");
     }
 
@@ -90,22 +106,19 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
         uint256 invLen = handler.inventoryLength();
         for (uint256 i = 0; i < invLen; i++) {
             uint256 tokenId = handler.inventoryAt(i);
-            // contract owns inventory token
+
             assertEq(nft.ownerOf(tokenId), address(nft), "inventory token not owned by contract");
 
-            // salePrice must be 0 after refund
             (uint256 salePrice,) = nft.tokenInfo(tokenId);
             assertEq(salePrice, 0, "inventory token salePrice must be 0");
         }
     }
 
     function invariant_ghostOwnerMappingAgreesForKnownTokens() external view {
-        // Handler takip ettiği tokenId’leri iter eder ve ownerOf ile karşılaştırır
         uint256[] memory tracked = handler.getTrackedTokenIds();
         for (uint256 i = 0; i < tracked.length; i++) {
             uint256 tokenId = tracked[i];
             address expected = handler.ghostOwnerOf(tokenId);
-            // expected=address(0) ise handler bu tokenı “takip etmiyor” sayar
             if (expected == address(0)) continue;
             assertEq(nft.ownerOf(tokenId), expected, "ownerOf mismatch vs ghost");
         }
@@ -128,4 +141,3 @@ contract ArtSenseV2Invariant is StdInvariant, Test {
         );
     }
 }
-

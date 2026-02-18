@@ -632,7 +632,7 @@ test-unit:
 	forge test --match-path "test/unit/ArtSenseV2Optimized/*.t.sol"
 
 test-invariant:
-	forge test --match-path "test/invariant/ArtSenseV2Optimized/Invariant.t.sol"
+	forge test --match-path "test/invariant/ArtSenseV3/Invariant.t.sol" -vvv
 
 fmt:
 	forge fmt
