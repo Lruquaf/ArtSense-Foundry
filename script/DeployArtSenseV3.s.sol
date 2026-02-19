@@ -24,8 +24,8 @@ contract DeployArtSenseV3 is Script {
 
         // ✅ ArtSenseV3.InitParams ile deploy (yeni constructor)
         ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
-            name: "ArtSense",
-            symbol: "ARTS",
+            name: "Istanbul Manzarasi",
+            symbol: "MU PILE",
             multisigAdmin: config.multisigAdmin,
             operators: operators,
             paymentToken: config.paymentToken,

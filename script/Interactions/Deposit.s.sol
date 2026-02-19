@@ -4,8 +4,8 @@ pragma solidity 0.8.30;
 import {Script, console} from "forge-std/Script.sol";
 import {DevOpsTools} from "lib/foundry-devops/src/DevOpsTools.sol";
 
-import {ArtSenseV2} from "../../src/ArtSenseV2Optimized.sol";
 import {HelperConfig} from "../HelperConfig.s.sol";
+import {ArtSenseV3} from "../../src/ArtSenseV3.sol";
 
 interface IERC20 {
     function approve(address spender, uint256 amount) external returns (bool);
@@ -16,16 +16,23 @@ interface IERC20 {
 contract Deposit is Script {
     function run() external {
         HelperConfig helperConfig = new HelperConfig();
-        address account = helperConfig.getConfig().account;
-        address paymentToken = helperConfig.getConfig().paymentToken;
+        HelperConfig.NetworkConfig memory cfg = helperConfig.getConfig();
 
-        address nft = DevOpsTools.get_most_recent_deployment("ArtSenseV2", block.chainid);
+        // ROLE=admin => cfg.multisigAdmin
+        // ROLE=op    => cfg.operators[1] (default)
+        string memory role = vm.envOr("ROLE", string("op"));
+        address account = (keccak256(bytes(role)) == keccak256("admin")) ? cfg.multisigAdmin : cfg.operators[1];
+
+        address paymentToken = cfg.paymentToken;
+
+        address nft = DevOpsTools.get_most_recent_deployment("ArtSenseV3", block.chainid);
 
         uint256 amount = vm.envUint("AMOUNT");
 
         console.log("--------------------------------------------------");
         console.log("DEPOSIT");
         console.log("ChainId:", block.chainid);
+        console.log("ROLE:", role);
         console.log("Account:", account);
         console.log("NFT:", nft);
         console.log("PaymentToken:", paymentToken);
@@ -36,8 +43,8 @@ contract Deposit is Script {
         uint256 contractBefore = IERC20(paymentToken).balanceOf(nft);
         uint256 allowanceBefore = IERC20(paymentToken).allowance(account, nft);
 
-        console.log("Owner USDC before:", ownerBefore);
-        console.log("Contract USDC before:", contractBefore);
+        console.log("Owner token before:", ownerBefore);
+        console.log("Contract token before:", contractBefore);
         console.log("Allowance before:", allowanceBefore);
 
         vm.startBroadcast(account);
@@ -56,7 +63,7 @@ contract Deposit is Script {
         }
 
         // deposit
-        ArtSenseV2(nft).deposit(amount);
+        ArtSenseV3(nft).deposit(amount);
 
         vm.stopBroadcast();
 
@@ -65,8 +72,8 @@ contract Deposit is Script {
         uint256 contractAfter = IERC20(paymentToken).balanceOf(nft);
         uint256 allowanceAfter = IERC20(paymentToken).allowance(account, nft);
 
-        console.log("Owner USDC after:", ownerAfter);
-        console.log("Contract USDC after:", contractAfter);
+        console.log("Owner token after:", ownerAfter);
+        console.log("Contract token after:", contractAfter);
         console.log("Allowance after:", allowanceAfter);
 
         console.log("Owner delta:", int256(ownerAfter) - int256(ownerBefore));

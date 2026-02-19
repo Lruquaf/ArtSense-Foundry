@@ -2,7 +2,7 @@ SHELL := /bin/bash
 -include .env
 
 # =============================================================================
-# Fragmented Art / ArtSenseV2 - Makefile (network-agnostic)
+# Fragmented Art / ArtSenseV3 - Makefile (network-agnostic)
 #
 # Usage examples:
 #   make deploy NET=anvil
@@ -34,7 +34,11 @@ NET ?= anvil
 # Local Anvil
 ANVIL_RPC_URL ?= http://127.0.0.1:8545
 # NOTE: fine to keep for local anvil only
-ANVIL_PRIVATE_KEY ?= 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+# Local Anvil (default keys)
+ANVIL_ADMIN_PRIVATE_KEY ?= 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+ANVIL_OP_PRIVATE_KEY    ?= 0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
+
+
 
 # Ethereum Sepolia
 ETH_SEPOLIA_RPC_URL ?= 
@@ -44,15 +48,18 @@ ETH_SEPOLIA_CHAIN_ID ?= 11155111
 ETH_MAINNET_RPC_URL ?= 
 ETH_MAINNET_CHAIN_ID ?= 1
 
-# Auth inputs for public networks (recommended: keystore account)
-#   cast wallet import artsense-eth-sepolia-deployer --interactive
-#   export ETHEREUM_SEPOLIA_ACCOUNT=artsense-eth-sepolia-deployer
-ETH_SEPOLIA_ACCOUNT ?= artsense-eth-sepolia-deployer
-ETH_SEPOLIA_PRIVATE_KEY ?=
+# -----------------------------------------------------------------------------
+# Role-based signer selection
+# -----------------------------------------------------------------------------
+ROLE ?= admin   # admin | op
 
-# Ethereum Mainnet (ileride)
-# ETH_MAINNET_ACCOUNT ?=
-# ETH_MAINNET_PRIVATE_KEY ?=
+# Sepolia keystore accounts
+SEPOLIA_ADMIN_ACCOUNT ?= artsense-eth-sepolia-deployer
+SEPOLIA_OP_ACCOUNT    ?= artsense-eth-sepolia-operator
+
+# Optional: raw private keys fallback (if you don't want keystore)
+SEPOLIA_ADMIN_PRIVATE_KEY ?=
+SEPOLIA_OP_PRIVATE_KEY    ?=
 
 # -----------------------------------------------------------------------------
 # General config
@@ -80,10 +87,10 @@ ifeq ($(VERIFY),true)
 endif
 
 
-DEPLOY_SCRIPT_V2_5 ?= script/DeployArtSenseV2Optimized.s.sol:DeployArtSenseV2Optimized
+DEPLOY_SCRIPT_V3 ?= script/DeployArtSenseV3.s.sol:DeployArtSenseV3
 
 # DevOpsTools deployment name (broadcast kayıtlarındaki isimle aynı olmalı)
-DEPLOY_NAME ?= ArtSenseV2
+DEPLOY_NAME ?= ArtSenseV3
 
 # -----------------------------------------------------------------------------
 # Derived vars by NET
@@ -93,23 +100,34 @@ RPC_ALIAS :=
 CHAIN_ID_FLAG :=
 FORGE_AUTH :=
 
+ROLE := $(strip $(ROLE))
+
 ifeq ($(NET),anvil)
   RPC_ALIAS := anvil
   CHAIN_ID_FLAG :=
-  FORGE_AUTH := --private-key $(ANVIL_PRIVATE_KEY)
+  ifeq ($(ROLE),admin)
+    FORGE_AUTH := --private-key $(ANVIL_ADMIN_PRIVATE_KEY)
+  else ifeq ($(ROLE),op)
+    FORGE_AUTH := --private-key $(ANVIL_OP_PRIVATE_KEY)
+  else
+    $(error Unknown ROLE '$(ROLE)'. Use admin|op)
+  endif
 
 else ifeq ($(NET),eth-sepolia)
   RPC_ALIAS := sepolia
   CHAIN_ID_FLAG := --chain-id 11155111
-  ifneq ($(strip $(ETH_SEPOLIA_ACCOUNT)),)
-    FORGE_AUTH := --account $(ETH_SEPOLIA_ACCOUNT)
+  ifeq ($(ROLE),admin)
+    FORGE_AUTH := --account $(SEPOLIA_ADMIN_ACCOUNT)
+  else ifeq ($(ROLE),op)
+    FORGE_AUTH := --account $(SEPOLIA_OP_ACCOUNT)
   else
-    FORGE_AUTH := --private-key $(ETH_SEPOLIA_PRIVATE_KEY)
+    $(error Unknown ROLE '$(ROLE)'. Use admin|op)
   endif
 
 else ifeq ($(NET),eth-mainnet)
   RPC_ALIAS := mainnet
   CHAIN_ID_FLAG := --chain-id 1
+  # İleride aynı pattern ile MAINNET_ADMIN_ACCOUNT / MAINNET_OP_ACCOUNT eklersin
   ifneq ($(strip $(ETH_MAINNET_ACCOUNT)),)
     FORGE_AUTH := --account $(ETH_MAINNET_ACCOUNT)
   else
@@ -119,6 +137,8 @@ else ifeq ($(NET),eth-mainnet)
 else
   $(error Unknown NET '$(NET)')
 endif
+
+
 
 
 
@@ -166,9 +186,12 @@ endef
 #
 require-auth:
 ifeq ($(NET),eth-sepolia)
-	@if [ -z "$(ETH_SEPOLIA_ACCOUNT)" ] && [ -z "$(ETH_SEPOLIA_PRIVATE_KEY)" ]; then \
-		echo "Missing ETH_SEPOLIA_ACCOUNT or ETH_SEPOLIA_PRIVATE_KEY for NET=eth-sepolia"; \
-		exit 1; \
+	@if [ "$(ROLE)" = "admin" ]; then \
+		if [ -z "$(SEPOLIA_ADMIN_ACCOUNT)" ]; then echo "Missing SEPOLIA_ADMIN_ACCOUNT"; exit 1; fi; \
+	elif [ "$(ROLE)" = "op" ]; then \
+		if [ -z "$(SEPOLIA_OP_ACCOUNT)" ]; then echo "Missing SEPOLIA_OP_ACCOUNT"; exit 1; fi; \
+	else \
+		echo "Unknown ROLE '$(ROLE)'. Use admin|op"; exit 1; \
 	fi
 endif
 ifeq ($(NET),eth-mainnet)
@@ -239,95 +262,95 @@ endif
 help:
 	@echo ""
 	@echo "=================================================="
-	@echo " Fragmented Art / ArtSenseV2 - Make Targets"
+	@echo " Fragmented Art / ArtSenseV3 - Make Targets"
 	@echo "=================================================="
 	@echo ""
 	@echo "NETWORK"
 	@echo "  NET=anvil | NET=eth-sepolia | NET=eth-mainnet"
 	@echo "  VERIFY=true | VERIFY=false"
+	@echo ""
+	@echo "ROLE (Signer Selection)"
+	@echo "  ROLE=admin | ROLE=op"
+	@echo "    - admin : DEFAULT_ADMIN_ROLE (multisig / admin EOA)"
+	@echo "    - op    : OPERATOR_ROLE (all operators share identical permissions)"
+	@echo ""
 	@echo "  Examples:"
-	@echo "    make deploy NET=anvil"
-	@echo "    make deploy NET=eth-sepolia VERIFY=true"
-	@echo "    make admin  NET=eth-sepolia ACTION=sale ENABLE=true"
+	@echo "    make deploy NET=anvil ROLE=admin"
+	@echo "    make admin  NET=eth-sepolia ROLE=admin ACTION=sale ENABLE=true"
+	@echo "    make web2purchase NET=eth-sepolia ROLE=op TO=0x.. QTY=3"
 	@echo ""
 	@echo "MAINNET SAFETY"
 	@echo "  Any broadcast action on eth-mainnet requires explicit confirmation:"
 	@echo "    CONFIRM_MAINNET=true"
 	@echo ""
 	@echo "  Example:"
-	@echo "    make deploy NET=eth-mainnet CONFIRM_MAINNET=true VERIFY=true"
+	@echo "    make deploy NET=eth-mainnet ROLE=admin CONFIRM_MAINNET=true VERIFY=true"
 	@echo ""
 	@echo "DEPLOY & VERIFY"
-	@echo "  Deploys support optional Etherscan verification."
+	@echo "  Deploy supports optional Etherscan verification."
 	@echo "  Verification is ONLY performed during deployment."
 	@echo ""
 	@echo "  Examples:"
-	@echo "    make deploy NET=eth-sepolia"
-	@echo "    make deploy NET=eth-sepolia VERIFY=true"
-	@echo "    make deploy NET=eth-mainnet CONFIRM_MAINNET=true VERIFY=true"
+	@echo "    make deploy NET=eth-sepolia ROLE=admin"
+	@echo "    make deploy NET=eth-sepolia ROLE=admin VERIFY=true"
 	@echo ""
 	@echo "CORE"
 	@echo "  make anvil                                   Start anvil at :8545"
-	@echo "  make deploy [NET=...]                        Deploy to selected network (broadcast)"
+	@echo "  make deploy [NET=...] [ROLE=admin]           Deploy to selected network"
 	@echo ""
 	@echo "ADMIN (ALL SETTERS IN ONE TARGET)"
-	@echo "  make admin [NET=...] ACTION=sale ENABLE=true|false"
-	@echo "  make admin [NET=...] ACTION=maxperwallet LIMIT=n"
-	@echo "  make admin [NET=...] ACTION=exclude WHO=0x.. EXCLUDED=true|false"
-	@echo "  make admin [NET=...] ACTION=paymenttoken TOKEN=0x.."
-	@echo "  make admin [NET=...] ACTION=saleqty Q1=n Q2=n"
-	@echo "  make admin [NET=...] ACTION=saleprices P1=3.5 P2=5            (USDC, auto converts)"
-	@echo "  make admin [NET=...] ACTION=refundparams BPS=250"
-	@echo "  make admin [NET=...] ACTION=duedate DUE=timestamp"
-	@echo "  make admin [NET=...] ACTION=auctionproceeds PROCEEDS=3.5      (USDC, auto converts)"
-	@echo "  make admin [NET=...] ACTION=contracturi CONTRACT_URI='ipfs://...'"
-	@echo "  make admin [NET=...] ACTION=tokenuris BASE_URI='ipfs://base/' FINAL_URI='ipfs://final/'"
-	@echo "  make admin [NET=...] ACTION=pause PAUSED=true|false"
+	@echo "  make admin NET=... ROLE=admin ACTION=sale ENABLE=true|false"
+	@echo "  make admin NET=... ROLE=admin ACTION=maxperwallet LIMIT=n"
+	@echo "  make admin NET=... ROLE=admin ACTION=exclude WHO=0x.. EXCLUDED=true|false"
+	@echo "  make admin NET=... ROLE=admin ACTION=paymenttoken TOKEN=0x.."
+	@echo "  make admin NET=... ROLE=admin ACTION=saleqty Q1=n Q2=n"
+	@echo "  make admin NET=... ROLE=admin ACTION=saleprices P1=3.5 P2=5            (USDC auto converts)"
+	@echo "  make admin NET=... ROLE=admin ACTION=refundparams BPS=250"
+	@echo "  make admin NET=... ROLE=admin ACTION=duedate DUE=timestamp"
+	@echo "  make admin NET=... ROLE=admin ACTION=auctionproceeds PROCEEDS=3.5      (USDC auto converts)"
+	@echo "  make admin NET=... ROLE=admin ACTION=contracturi CONTRACT_URI='ipfs://...'"
+	@echo "  make admin NET=... ROLE=admin ACTION=tokenuris BASE_URI='ipfs://base/' FINAL_URI='ipfs://final/'"
+	@echo "  make admin NET=... ROLE=admin ACTION=pause PAUSED=true|false"
 	@echo ""
 	@echo "ACTIONS / INTERACTIONS"
-	@echo "  make web2purchase [NET=...] TO=0x.. QTY=n                     purchaseForWeb2User(TO,QTY)"
-	@echo "  make refundweb2  [NET=...] TOKEN_ID=n                          refundForWeb2User(TOKEN_ID)"
-	@echo "  make payproceeds [NET=...] TOKEN_ID=n ONCHAIN=true|false      payProceeds(TOKEN_ID,ONCHAIN)"
-	@echo "  make ownermint   [NET=...] TO=0x.. QTY=n                        ownerMint(TO,QTY)"
-	@echo "  make deposit     [NET=...] AMOUNT=10.25                         deposit(AMOUNT USDC, auto converts; script approves if needed)"
-	@echo "  make withdraw    [NET=...] TO=0x.. AMOUNT=5.75                  withdraw(TO, AMOUNT USDC, auto converts)"
+	@echo "  make web2purchase NET=... ROLE=op TO=0x.. QTY=n"
+	@echo "  make refundweb2  NET=... ROLE=op TOKEN_ID=n"
+	@echo "  make payproceeds NET=... ROLE=admin TOKEN_ID=n ONCHAIN=true|false"
+	@echo "  make ownermint   NET=... ROLE=admin TO=0x.. QTY=n"
+	@echo "  make deposit     NET=... ROLE=admin AMOUNT=10.25"
+	@echo "  make withdraw    NET=... ROLE=admin TO=0x.. AMOUNT=5.75"
 	@echo ""
 	@echo "BATCH (JSON list)"
-	@echo "  BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch [NET=...]"
-	@echo "  BATCH_JSON=script/data/payproceeds_batch.json   make payproceeds-batch [NET=...]"
-	@echo "  make web2purchase-batch-anvil | web2purchase-batch-eth-sepolia"
-	@echo "  make payproceeds-batch-anvil | payproceeds-batch-eth-sepolia"
+	@echo "  BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch NET=... ROLE=op"
+	@echo "  BATCH_JSON=script/data/payproceeds_batch.json   make payproceeds-batch NET=... ROLE=admin"
 	@echo ""
 	@echo "DEPLOYMENT DATA"
-	@echo "  make update-latest-deployment   Regenerate LatestDeployment.json from broadcast/ and out/"
-	@echo "  (Runs automatically after make deploy and make deploy-usdc-mock.)"
+	@echo "  make update-latest-deployment   Regenerate LatestDeployment.json"
+	@echo "  (Runs automatically after deploy and deploy-usdc-mock.)"
 	@echo ""
-	@echo "NOTE"
-	@echo "  All admin and interaction commands are state-changing."
-	@echo "  On eth-mainnet they require CONFIRM_MAINNET=true."
+	@echo "STATUS / SNAPSHOT (read-only, no broadcast)"
+	@echo "  make status NET=..."
+	@echo "    Optional:"
+	@echo "      NFT=0x..        Override contract address"
+	@echo "      WHO=0x..        Print tokensOfOwner(WHO)"
+	@echo "      TOKEN_ID=n      Print tokenInfo + tokenURI"
+	@echo "      DUMP_OWNERS=true|false"
 	@echo ""
-	@echo "STATUS / SNAPSHOT"
-	@echo "  make status [NET=...]                                           Print a full snapshot"
-	@echo "    Optional ENV params (if your Status.s.sol supports them):"
-	@echo "      NFT=0x..                Override contract address (otherwise uses most recent deployment)"
-	@echo "      WHO=0x..                Also print tokensOfOwner(WHO)"
-	@echo "      TOKEN_ID=n              Also print tokenInfo(TOKEN_ID) + tokenURI(TOKEN_ID)"
-	@echo "      DUMP_OWNERS=true|false  Dump getAllOwners() (can be heavy)"
-	@echo ""
-	@echo "E2E (HAPPY PATH - ANVIL ONLY FOR NOW)"
-	@echo "  make happy1-anvil                               Part1: sales + refunds (NO time travel)"
-	@echo "  make anvil-fastforward [FF_SECS=n] [FF_BLOCKS=n] Fast-forward time and mine blocks (default: +10y, 10 blocks)"
-	@echo "  make happy2-anvil                               Part2: proceeds + deposit + pay + withdraw (requires after dueDate)"
-	@echo "  make happy-anvil                                Run Part1 -> fastforward -> Part2"
+	@echo "E2E (ANVIL ONLY)"
+	@echo "  make happy1-anvil"
+	@echo "  make anvil-fastforward [FF_SECS=n] [FF_BLOCKS=n]"
+	@echo "  make happy2-anvil"
+	@echo "  make happy-anvil"
 	@echo ""
 	@echo "DEV"
-	@echo "  make build                                     Build"
-	@echo "  make test                                      Run all tests"
-	@echo "  make test-unit                                 Unit tests"
-	@echo "  make test-invariant                            Invariant tests"
-	@echo "  make fmt                                       Format"
-	@echo "  make clean-broadcast                           Remove broadcast/ artifacts"
+	@echo "  make build"
+	@echo "  make test"
+	@echo "  make test-unit"
+	@echo "  make test-invariant"
+	@echo "  make fmt"
+	@echo "  make clean-broadcast"
 	@echo ""
+
 
 
 # -----------------------------------------------------------------------------
@@ -337,15 +360,10 @@ anvil:
 	anvil -p 8545
 
 deploy: require-auth require-verify-key require-mainnet-confirm
-	$(call FORGE_DEPLOY_SCRIPT,$(DEPLOY_SCRIPT_V2_5))
+	$(call FORGE_DEPLOY_SCRIPT,$(DEPLOY_SCRIPT_V3))
 	@$(MAKE) update-latest-deployment
 
-# Backwards-compatible deploy aliases
-deploy-anvil:
-	@$(MAKE) deploy NET=anvil
 
-deploy-eth-sepolia:
-	@$(MAKE) deploy NET=eth-sepolia
 
 clean-broadcast:
 	rm -rf broadcast
@@ -355,7 +373,7 @@ clean-broadcast:
 # Requires script/interactions/Admin.s.sol:Admin
 # -----------------------------------------------------------------------------
 admin: require-auth require-mainnet-confirm
-	$(call REQUIRE,ACTION,Example: make admin NET=$(NET) ACTION=sale ENABLE=true)
+	$(call REQUIRE,ACTION,Example: make admin NET=$(NET) ROLE=op/admin ACTION=sale ENABLE=true)
 	@set -euo pipefail; \
 	ACTION="$(ACTION)"; \
 	export ACTION; \
@@ -368,11 +386,13 @@ admin: require-auth require-mainnet-confirm
 			: "$${LIMIT:?Missing LIMIT}"; \
 			export LIMIT="$(LIMIT)"; \
 			;; \
-		exclude) \
+				exclude-add) \
 			: "$${WHO:?Missing WHO}"; \
-			: "$${EXCLUDED:?Missing EXCLUDED (true/false)}"; \
 			export WHO="$(WHO)"; \
-			export EXCLUDED="$(EXCLUDED)"; \
+			;; \
+		exclude-remove) \
+			: "$${WHO:?Missing WHO}"; \
+			export WHO="$(WHO)"; \
 			;; \
 		paymenttoken) \
 			: "$${TOKEN:?Missing TOKEN}"; \
@@ -418,7 +438,7 @@ admin: require-auth require-mainnet-confirm
 			;; \
 		*) \
 			echo "Unknown ACTION: $$ACTION"; \
-			echo "Valid ACTIONs: sale, maxperwallet, exclude, paymenttoken, saleqty, saleprices, refundparams, duedate, auctionproceeds, contracturi, tokenuris, pause"; \
+			echo "Valid ACTIONs: sale, maxperwallet, exclude-add, exclude-remove, paymenttoken, saleqty, saleprices, refundparams, duedate, auctionproceeds, contracturi, tokenuris, pause"; \
 			exit 1; \
 			;; \
 	esac; \
@@ -428,12 +448,7 @@ admin: require-auth require-mainnet-confirm
 		$(VERBOSITY)
 
 
-# Backwards-compatible admin aliases
-admin-anvil:
-	@$(MAKE) admin NET=anvil ACTION=$(ACTION) ENABLE=$(ENABLE) LIMIT=$(LIMIT) WHO=$(WHO) EXCLUDED=$(EXCLUDED) TOKEN=$(TOKEN) Q1=$(Q1) Q2=$(Q2) P1=$(P1) P2=$(P2) BPS=$(BPS) DUE=$(DUE) PROCEEDS=$(PROCEEDS) CONTRACT_URI=$(CONTRACT_URI) BASE_URI=$(BASE_URI) FINAL_URI=$(FINAL_URI) PAUSED=$(PAUSED)
 
-admin-eth-sepolia:
-	@$(MAKE) admin NET=eth-sepolia ACTION=$(ACTION) ENABLE=$(ENABLE) LIMIT=$(LIMIT) WHO=$(WHO) EXCLUDED=$(EXCLUDED) TOKEN=$(TOKEN) Q1=$(Q1) Q2=$(Q2) P1=$(P1) P2=$(P2) BPS=$(BPS) DUE=$(DUE) PROCEEDS=$(PROCEEDS) CONTRACT_URI=$(CONTRACT_URI) BASE_URI=$(BASE_URI) FINAL_URI=$(FINAL_URI) PAUSED=$(PAUSED)
 
 # -----------------------------------------------------------------------------
 # Actions / Interactions (network-agnostic)
@@ -441,41 +456,29 @@ admin-eth-sepolia:
 
 # purchaseForWeb2User(TO, QTY)
 web2purchase: require-auth require-mainnet-confirm
-	$(call REQUIRE,TO,Example: make web2purchase NET=$(NET) TO=0xabc... QTY=3)
-	$(call REQUIRE,QTY,Example: make web2purchase NET=$(NET) TO=0xabc... QTY=3)
+	$(call REQUIRE,TO,Example: make web2purchase NET=$(NET) ROLE=op TO=0xabc... QTY=3)
+	$(call REQUIRE,QTY,Example: make web2purchase NET=$(NET) ROLE=op TO=0xabc... QTY=3)
 	TO=$(TO) QTY=$(QTY) \
 	$(call FORGE_SCRIPT,script/interactions/PurchaseWeb2.s.sol:PurchaseWeb2)
 
-web2purchase-anvil:
-	@$(MAKE) web2purchase NET=anvil TO=$(TO) QTY=$(QTY)
 
-web2purchase-eth-sepolia:
-	@$(MAKE) web2purchase NET=eth-sepolia TO=$(TO) QTY=$(QTY)
 
 # refundForWeb2User(TOKEN_ID)
 refundweb2: require-auth require-mainnet-confirm
-	$(call REQUIRE,TOKEN_ID,Example: make refundweb2 NET=$(NET) TOKEN_ID=7)
+	$(call REQUIRE,TOKEN_ID,Example: make refundweb2 NET=$(NET) ROLE=op TOKEN_ID=7)
 	TOKEN_ID=$(TOKEN_ID) \
 	$(call FORGE_SCRIPT,script/interactions/RefundWeb2.s.sol:RefundWeb2)
 
-refundweb2-anvil:
-	@$(MAKE) refundweb2 NET=anvil TOKEN_ID=$(TOKEN_ID)
 
-refundweb2-eth-sepolia:
-	@$(MAKE) refundweb2 NET=eth-sepolia TOKEN_ID=$(TOKEN_ID)
 
 # payProceeds(TOKEN_ID, ONCHAIN)
 payproceeds: require-auth require-mainnet-confirm
-	$(call REQUIRE,TOKEN_ID,Example: make payproceeds NET=$(NET) TOKEN_ID=0 ONCHAIN=true)
-	$(call REQUIRE,ONCHAIN,Example: make payproceeds NET=$(NET) TOKEN_ID=0 ONCHAIN=true)
+	$(call REQUIRE,TOKEN_ID,Example: make payproceeds NET=$(NET) ROLE=op TOKEN_ID=0 ONCHAIN=true)
+	$(call REQUIRE,ONCHAIN,Example: make payproceeds NET=$(NET) ROLE=op TOKEN_ID=0 ONCHAIN=true)
 	TOKEN_ID=$(TOKEN_ID) ONCHAIN=$(ONCHAIN) \
 	$(call FORGE_SCRIPT,script/interactions/PayProceeds.s.sol:PayProceeds)
 
-payproceeds-anvil:
-	@$(MAKE) payproceeds NET=anvil TOKEN_ID=$(TOKEN_ID) ONCHAIN=$(ONCHAIN)
 
-payproceeds-eth-sepolia:
-	@$(MAKE) payproceeds NET=eth-sepolia TOKEN_ID=$(TOKEN_ID) ONCHAIN=$(ONCHAIN)
 
 # -----------------------------------------------------------------------------
 # Batch (JSON-driven)
@@ -484,25 +487,17 @@ payproceeds-eth-sepolia:
 BATCH_JSON ?= script/data/purchaseweb2_batch.json
 
 web2purchase-batch: require-auth require-mainnet-confirm
-	$(call REQUIRE,BATCH_JSON,Example: BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch NET=anvil)
+	$(call REQUIRE,BATCH_JSON,Example: BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch NET=anvil ROLE=op)
 	BATCH_JSON=$(BATCH_JSON) $(call FORGE_SCRIPT,script/Interactions/PurchaseWeb2Batch.s.sol:PurchaseWeb2Batch)
 
-web2purchase-batch-anvil:
-	@$(MAKE) web2purchase-batch NET=anvil BATCH_JSON=$(BATCH_JSON)
 
-web2purchase-batch-eth-sepolia:
-	@$(MAKE) web2purchase-batch NET=eth-sepolia BATCH_JSON=$(BATCH_JSON)
 
 # BATCH_JSON=script/data/payproceeds_batch.json make payproceeds-batch NET=anvil
 payproceeds-batch: require-auth require-mainnet-confirm
-	$(call REQUIRE,BATCH_JSON,Example: BATCH_JSON=script/data/payproceeds_batch.json make payproceeds-batch NET=anvil)
+	$(call REQUIRE,BATCH_JSON,Example: BATCH_JSON=script/data/payproceeds_batch.json make payproceeds-batch NET=anvil ROLE=op)
 	BATCH_JSON=$(BATCH_JSON) $(call FORGE_SCRIPT,script/Interactions/PayProceedsBatch.s.sol:PayProceedsBatch)
 
-payproceeds-batch-anvil:
-	@$(MAKE) payproceeds-batch NET=anvil BATCH_JSON=$(BATCH_JSON)
 
-payproceeds-batch-eth-sepolia:
-	@$(MAKE) payproceeds-batch NET=eth-sepolia BATCH_JSON=$(BATCH_JSON)
 
 # -----------------------------------------------------------------------------
 # LatestDeployment.json (post-deploy)
@@ -512,41 +507,29 @@ update-latest-deployment:
 
 # ownerMint(TO, QTY)
 ownermint: require-auth require-mainnet-confirm
-	$(call REQUIRE,TO,Example: make ownermint NET=$(NET) TO=0xabc... QTY=2)
-	$(call REQUIRE,QTY,Example: make ownermint NET=$(NET) TO=0xabc... QTY=2)
+	$(call REQUIRE,TO,Example: make ownermint NET=$(NET) ROLE=op TO=0xabc... QTY=2)
+	$(call REQUIRE,QTY,Example: make ownermint NET=$(NET) ROLE=op TO=0xabc... QTY=2)
 	TO=$(TO) QTY=$(QTY) \
 	$(call FORGE_SCRIPT,script/interactions/OwnerMint.s.sol:OwnerMint)
 
-ownermint-anvil:
-	@$(MAKE) ownermint NET=anvil TO=$(TO) QTY=$(QTY)
 
-ownermint-eth-sepolia:
-	@$(MAKE) ownermint NET=eth-sepolia TO=$(TO) QTY=$(QTY)
 
 # deposit(AMOUNT in USDC)  (script includes approve logic)
 deposit: require-auth require-mainnet-confirm
-	$(call REQUIRE,AMOUNT,Example: make deposit NET=$(NET) AMOUNT=10.25)
+	$(call REQUIRE,AMOUNT,Example: make deposit NET=$(NET) ROLE=admin AMOUNT=10.25)
 	AMOUNT=$(call TO_USDC,$(AMOUNT)) \
 	$(call FORGE_SCRIPT,script/interactions/Deposit.s.sol:Deposit)
 
-deposit-anvil:
-	@$(MAKE) deposit NET=anvil AMOUNT=$(AMOUNT)
 
-deposit-eth-sepolia:
-	@$(MAKE) deposit NET=eth-sepolia AMOUNT=$(AMOUNT)
 
 # withdraw(TO, AMOUNT in USDC)
 withdraw: require-auth require-mainnet-confirm
-	$(call REQUIRE,TO,Example: make withdraw NET=$(NET) TO=0xabc... AMOUNT=5.75)
-	$(call REQUIRE,AMOUNT,Example: make withdraw NET=$(NET) TO=0xabc... AMOUNT=5.75)
+	$(call REQUIRE,TO,Example: make withdraw NET=$(NET) ROLE=admin TO=0xabc... AMOUNT=5.75)
+	$(call REQUIRE,AMOUNT,Example: make withdraw NET=$(NET) ROLE=admin TO=0xabc... AMOUNT=5.75)
 	TO=$(TO) AMOUNT=$(call TO_USDC,$(AMOUNT)) \
 	$(call FORGE_SCRIPT,script/interactions/Withdraw.s.sol:Withdraw)
 
-withdraw-anvil:
-	@$(MAKE) withdraw NET=anvil TO=$(TO) AMOUNT=$(AMOUNT)
 
-withdraw-eth-sepolia:
-	@$(MAKE) withdraw NET=eth-sepolia TO=$(TO) AMOUNT=$(AMOUNT)
 
 # -----------------------------------------------------------------------------
 # Status / Snapshot (read-only; no broadcast/auth)
@@ -564,11 +547,11 @@ status:
 		--rpc-url $(RPC_ALIAS) $(CHAIN_ID_FLAG) -vv
 
 
-status-anvil:
-	@$(MAKE) status NET=anvil
 
-status-eth-sepolia:
-	@$(MAKE) status NET=eth-sepolia
+# factory.createArtSense()
+create-artsense: require-auth require-mainnet-confirm
+	$(call FORGE_SCRIPT,script/interactions/CreateArtSense.s.sol:CreateArtSense)
+
 
 # -----------------------------------------------------------------------------
 # E2E Happy Path (ANVIL ONLY for now)
@@ -619,6 +602,12 @@ DEPLOY_USDC_MOCK ?= script/DeployUSDCMock.s.sol:DeployUSDCMock
 
 deploy-usdc-mock: require-auth require-verify-key
 	$(call FORGE_DEPLOY_SCRIPT,$(DEPLOY_USDC_MOCK))
+	@$(MAKE) update-latest-deployment
+
+DEPLOY_FACTORY ?= script/DeployArtSenseFactory.s.sol:DeployArtSenseFactory
+
+deploy-factory: require-auth require-verify-key
+	$(call FORGE_DEPLOY_SCRIPT,$(DEPLOY_FACTORY))
 	@$(MAKE) update-latest-deployment
 
 

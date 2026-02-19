@@ -4,51 +4,79 @@ pragma solidity 0.8.30;
 import {Script, console} from "forge-std/Script.sol";
 import {DevOpsTools} from "lib/foundry-devops/src/DevOpsTools.sol";
 
-import {ArtSenseV2} from "../../src/ArtSenseV2Optimized.sol";
+import {ArtSenseV3} from "../../src/ArtSenseV3.sol";
 
-interface IERC20 {
+interface IERC20Meta {
     function balanceOf(address who) external view returns (uint256);
     function allowance(address owner, address spender) external view returns (uint256);
     function decimals() external view returns (uint8);
     function symbol() external view returns (string memory);
 }
 
+// AccessControlEnumerable-compatible minimal interface (best-effort)
+interface IAccessControlEnumerableLike {
+    function DEFAULT_ADMIN_ROLE() external view returns (bytes32);
+    function getRoleMember(bytes32 role, uint256 index) external view returns (address);
+    function getRoleMemberCount(bytes32 role) external view returns (uint256);
+}
+
 contract Status is Script {
     function run() external view {
-        address nftAddr = DevOpsTools.get_most_recent_deployment("ArtSenseV2", block.chainid);
-        ArtSenseV2 nft = ArtSenseV2(nftAddr);
+        address nftAddr = DevOpsTools.get_most_recent_deployment("ArtSenseV3", block.chainid);
+        ArtSenseV3 nft = ArtSenseV3(nftAddr);
 
-        address owner = nft.owner();
+        address admin = _readDefaultAdminBestEffort(nftAddr);
+
+        // Payment token (assumption: V3 returns address)
         address token = address(nft.paymentToken());
 
         console.log("==================================================");
-        console.log("ARTSENSEV2 STATUS SNAPSHOT");
+        console.log("ARTSENSEV3 STATUS SNAPSHOT");
         console.log("ChainId:", block.chainid);
         console.log("NFT:", nftAddr);
-        console.log("Owner:", owner);
+        console.log("DEFAULT_ADMIN (best-effort):", admin);
         console.log("PaymentToken:", token);
 
-        // Token meta (best-effort)
         _logTokenMeta(token);
 
         console.log("--------------------------------------------------");
         console.log("SUPPLY / CAPS");
-        console.log("MAX_SUPPLY:", nft.MAX_SUPPLY());
-        console.log("RESERVE_SUPPLY:", nft.RESERVE_SUPPLY());
-        console.log("PUBLIC_SUPPLY:", nft.PUBLIC_SUPPLY());
+        // These exist in your V3? keep best-effort to avoid compile errors if some are missing.
+        try nft.MAX_SUPPLY() returns (uint256 v) {
+            console.log("MAX_SUPPLY:", v);
+        } catch {}
+        try nft.RESERVE_SUPPLY() returns (uint256 v) {
+            console.log("RESERVE_SUPPLY:", v);
+        } catch {}
+        try nft.PUBLIC_SUPPLY() returns (uint256 v) {
+            console.log("PUBLIC_SUPPLY:", v);
+        } catch {}
         console.log("totalSupply():", nft.totalSupply());
-        console.log("publicMinted:", nft.publicMinted());
-        console.log("reservedMinted:", nft.reservedMinted());
+        try nft.publicMinted() returns (uint256 v) {
+            console.log("publicMinted:", v);
+        } catch {}
+        try nft.reservedMinted() returns (uint256 v) {
+            console.log("reservedMinted:", v);
+        } catch {}
 
         console.log("--------------------------------------------------");
         console.log("SALE / TRANCHE");
-        console.log("saleEnabled:", nft.saleEnabled());
-        console.log("preSaleQuantity:", nft.preSaleQuantity());
-        console.log("openSaleQuantity:", nft.openSaleQuantity());
-        console.log("preSalePrice:", nft.preSalePrice());
-        console.log("openSalePrice:", nft.openSalePrice());
+        try nft.saleEnabled() returns (bool v) {
+            console.log("saleEnabled:", v);
+        } catch {}
+        try nft.preSaleQuantity() returns (uint256 v) {
+            console.log("preSaleQuantity:", v);
+        } catch {}
+        try nft.openSaleQuantity() returns (uint256 v) {
+            console.log("openSaleQuantity:", v);
+        } catch {}
+        try nft.preSalePrice() returns (uint256 v) {
+            console.log("preSalePrice:", v);
+        } catch {}
+        try nft.openSalePrice() returns (uint256 v) {
+            console.log("openSalePrice:", v);
+        } catch {}
 
-        // currentPrice() external view
         try nft.currentPrice() returns (uint256 cp) {
             console.log("currentPrice():", cp);
         } catch {
@@ -57,18 +85,26 @@ contract Status is Script {
 
         console.log("--------------------------------------------------");
         console.log("REFUND / DUE DATE");
-        console.log("dueDate:", nft.dueDate());
-        console.log("refundFeeBps:", uint256(nft.refundFeeBps()));
-        console.log("auctionProceedsPerToken:", nft.auctionProceedsPerToken());
+        try nft.dueDate() returns (uint256 v) {
+            console.log("dueDate:", v);
+        } catch {}
+        try nft.refundFeeBps() returns (uint96 v) {
+            console.log("refundFeeBps:", uint256(v));
+        } catch {}
+        try nft.auctionProceedsPerToken() returns (uint256 v) {
+            console.log("auctionProceedsPerToken:", v);
+        } catch {}
 
         console.log("--------------------------------------------------");
         console.log("WALLET LIMIT");
-        console.log("maxPerWallet:", nft.maxPerWallet());
+        try nft.maxPerWallet() returns (uint256 v) {
+            console.log("maxPerWallet:", v);
+        } catch {}
 
-        // Optional: check excluded mapping for WHO / EXCLUDED_CHECK
+        // Optional: check excluded for WHO
         address who = _envOrZeroAddress("WHO");
         if (who != address(0)) {
-            bool ex = nft.walletLimitExcludedAddresses(who);
+            bool ex = nft.isWalletLimitExcluded(who);
             console.log("WHO:", who);
             console.log("WHO excluded?:", ex);
 
@@ -79,6 +115,21 @@ contract Status is Script {
                 }
             } catch {
                 console.log("tokensOfOwner(WHO): <revert>");
+            }
+        }
+
+        // Optional: dump excluded array
+        bool printExcluded = _envOrBool("PRINT_EXCLUDED", false);
+        if (printExcluded) {
+            console.log("--------------------------------------------------");
+            console.log("WALLET LIMIT EXCLUDED LIST");
+            try nft.getWalletLimitExcludedAddresses() returns (address[] memory wallets) {
+                console.log("excluded len:", wallets.length);
+                for (uint256 i = 0; i < wallets.length; i++) {
+                    console.log("  excluded:", wallets[i]);
+                }
+            } catch {
+                console.log("getWalletLimitExcludedAddresses(): <revert>");
             }
         }
 
@@ -98,11 +149,14 @@ contract Status is Script {
             uint256 limit = maxTokenUri < ts ? maxTokenUri : ts;
 
             for (uint256 tid = 0; tid < limit; tid++) {
-                // tokenInfo
-                (uint256 salePrice, bool proceedStatus) = nft.tokenInfo(tid);
-                console.log(" tokenId:", tid);
-                console.log("   salePrice:", salePrice);
-                console.log("   proceedStatus:", proceedStatus);
+                try nft.tokenInfo(tid) returns (uint256 salePrice, bool proceedStatus) {
+                    console.log(" tokenId:", tid);
+                    console.log("   salePrice:", salePrice);
+                    console.log("   proceedStatus:", proceedStatus);
+                } catch {
+                    console.log(" tokenId:", tid);
+                    console.log("   tokenInfo: <revert>");
+                }
 
                 try nft.tokenURI(tid) returns (string memory tUri) {
                     console.log("   tokenURI:", tUri);
@@ -124,13 +178,23 @@ contract Status is Script {
         }
 
         console.log("--------------------------------------------------");
-        console.log("USDC BALANCES");
-        uint256 ownerUSDC = IERC20(token).balanceOf(owner);
-        uint256 contractUSDC = IERC20(token).balanceOf(nftAddr);
-        uint256 allowance = IERC20(token).allowance(owner, nftAddr);
-        console.log("owner token balance:", ownerUSDC);
-        console.log("contract token balance:", contractUSDC);
-        console.log("owner->contract allowance:", allowance);
+        console.log("TOKEN BALANCES");
+        // "admin" unknown olabilir; o yüzden token balance kısmını admin varsa basıyoruz
+        uint256 contractBal = IERC20Meta(token).balanceOf(nftAddr);
+        console.log("contract token balance:", contractBal);
+
+        if (admin != address(0)) {
+            uint256 adminBal = IERC20Meta(token).balanceOf(admin);
+            console.log("admin token balance:", adminBal);
+
+            try IERC20Meta(token).allowance(admin, nftAddr) returns (uint256 a) {
+                console.log("admin->contract allowance:", a);
+            } catch {
+                console.log("admin->contract allowance: <revert>");
+            }
+        } else {
+            console.log("admin token balance: <unknown (no enumerable admin)>");
+        }
 
         console.log("--------------------------------------------------");
         console.log("OPTIONAL: ALL OWNERS DUMP");
@@ -152,21 +216,30 @@ contract Status is Script {
 
     // ---------------- helpers ----------------
 
+    function _readDefaultAdminBestEffort(address nftAddr) internal view returns (address) {
+        // If contract is AccessControlEnumerable: read member 0 of DEFAULT_ADMIN_ROLE
+        try IAccessControlEnumerableLike(nftAddr).DEFAULT_ADMIN_ROLE() returns (bytes32 role) {
+            try IAccessControlEnumerableLike(nftAddr).getRoleMemberCount(role) returns (uint256 c) {
+                if (c > 0) {
+                    try IAccessControlEnumerableLike(nftAddr).getRoleMember(role, 0) returns (address a) {
+                        return a;
+                    } catch {}
+                }
+            } catch {}
+        } catch {}
+        return address(0);
+    }
+
     function _logTokenMeta(address token) internal view {
-        try IERC20(token).symbol() returns (string memory sym) {
+        try IERC20Meta(token).symbol() returns (string memory sym) {
             console.log("Token symbol:", sym);
         } catch {}
-        try IERC20(token).decimals() returns (uint8 dec) {
+        try IERC20Meta(token).decimals() returns (uint8 dec) {
             console.log("Token decimals():", uint256(dec));
         } catch {}
-        // Contract already stores paymentTokenDecimals; also print it:
-        // (we'll read it from nft in main if you want, but token.decimals() is enough)
     }
 
     function _envOrZeroAddress(string memory key) internal view returns (address) {
-        // vm.envAddress reverts if missing; so use envOr by try/catch (ffi not needed)
-        // Unfortunately Script has no "envOrAddress" in older forge-std versions.
-        // We'll use envBytes + decode trick.
         try vm.envAddress(key) returns (address a) {
             return a;
         } catch {
