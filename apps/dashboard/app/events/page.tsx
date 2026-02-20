@@ -6,6 +6,7 @@ import { type ParsedEvent } from "@/lib/events";
 import { triggerGapBackfill, triggerStatsBackfill, triggerIncrementalBackfill, type IncrementalBackfillResponse } from "@/lib/api";
 import { useEventStats, useEventStream } from "@/lib/hooks";
 import { EventGroups } from "./EventGroups";
+import { getContractAddress } from "@/lib/web3";
 
 const BACKFILL_STORAGE_KEY = "incremental_backfill_state";
 
@@ -29,8 +30,10 @@ function formatTimestamp(timestamp: number): string {
 
 
 export default function EventsPage() {
+	// Default to current contract address from LatestDeployment.json
+	const defaultContractAddress = getContractAddress()?.toLowerCase() || "";
 	const [filterType, setFilterType] = useState<string>("all");
-	const [filterAddress, setFilterAddress] = useState<string>("");
+	const [filterAddress, setFilterAddress] = useState<string>(defaultContractAddress);
 	const [filterFromBlock, setFilterFromBlock] = useState<string>("");
 	const [filterToBlock, setFilterToBlock] = useState<string>("");
 	const [filterFromDate, setFilterFromDate] = useState<string>("");
@@ -320,7 +323,8 @@ export default function EventsPage() {
 
 	const handleClearFilters = () => {
 		setFilterType("all");
-		setFilterAddress("");
+		// Keep contract address filter - always filter by current contract
+		setFilterAddress(defaultContractAddress);
 		setFilterFromBlock("");
 		setFilterToBlock("");
 		setFilterFromDate("");
@@ -506,10 +510,11 @@ export default function EventsPage() {
 				<div className="flex flex-wrap items-center gap-2">
 					<input
 						type="text"
-						placeholder="Kontrat adresi"
+						placeholder="Kontrat adresi (varsayılan: mevcut kontrat)"
 						value={filterAddress}
 						onChange={(e) => setFilterAddress(e.target.value)}
 						className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 w-64"
+						title={`Filtreleme: ${filterAddress || "Tüm kontratlar"}`}
 					/>
 					<button
 						type="button"

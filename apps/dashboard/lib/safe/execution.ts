@@ -96,7 +96,8 @@ export async function executeSafeTransaction(
 		console.log("[executeSafeTransaction] Direct execution failed, creating transaction manually:", error);
 		
 		// Create Safe transaction object from transaction data
-		const transactions = tx.transactions ?? [
+		// SafeMultisigTransactionResponse may not have transactions array, use single transaction
+		const transactions = (tx as any).transactions ?? [
 			{
 				to: tx.to ?? "",
 				value: tx.value ?? "0",
@@ -108,12 +109,12 @@ export async function executeSafeTransaction(
 		const safeTransaction = await safeSdk.createTransaction({
 			transactions,
 			options: {
-				safeTxGas: tx.safeTxGas,
-				baseGas: tx.baseGas,
-				gasPrice: tx.gasPrice,
-				gasToken: tx.gasToken,
-				refundReceiver: tx.refundReceiver,
-				nonce: tx.nonce,
+				safeTxGas: typeof tx.safeTxGas === "string" ? tx.safeTxGas : String(tx.safeTxGas ?? 0),
+				baseGas: typeof tx.baseGas === "string" ? tx.baseGas : String(tx.baseGas ?? 0),
+				gasPrice: typeof tx.gasPrice === "string" ? tx.gasPrice : String(tx.gasPrice ?? 0),
+				gasToken: tx.gasToken ?? "0x0000000000000000000000000000000000000000",
+				refundReceiver: tx.refundReceiver ?? "0x0000000000000000000000000000000000000000",
+				nonce: typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0),
 			},
 		});
 

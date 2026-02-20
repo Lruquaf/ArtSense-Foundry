@@ -48,12 +48,9 @@ export default function ActionsPage() {
 								? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-300 !bg-white hover:!bg-neutral-50 dark:!border-neutral-700 dark:!bg-neutral-900 dark:hover:!bg-neutral-800 !transition-colors"
 								: "!py-2 !px-4 !text-sm !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !transition-colors",
 						}}
-						connectModal={{
-							showThirdwebBranding: false,
-						}}
-						detailsButton={{
-							showBalance: false,
-						}}
+					connectModal={{
+						showThirdwebBranding: false,
+					}}
 					/>
 				</div>
 				</div>

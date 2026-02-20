@@ -1,5 +1,5 @@
 export { prisma } from "./client.js";
-export { addEvent, addBatchEvents, getEvents, addBatchFromBackfill, getMinBlockNumber } from "./events.js";
+export { addEvent, addBatchEvents, getEvents, addBatchFromBackfill, getMinBlockNumber, getMaxBlockNumber } from "./events.js";
 export { getEventStats, backfillEventStats } from "./event-stats.js";
 export { serializeEventArgs } from "./serialize.js";
 export {
@@ -10,6 +10,13 @@ export {
 	clearBackfillError,
 } from "./system-status.js";
 export { createAlert, getAlerts } from "./alerts.js";
+export {
+	addKnownContract,
+	getKnownContracts,
+	getKnownContract,
+	getLastProcessedBlock,
+	updateLastProcessedBlock,
+} from "./contracts.js";
 export type {
 	GetEventsFilters,
 	GetEventsResult,

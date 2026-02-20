@@ -68,3 +68,27 @@ model Alert {
 	@@index([type])
 	@@map("alerts")
 }
+
+/// Bilinen ArtSense kontratları (Factory'den oluşturulan)
+model KnownContract {
+	id            String   @id // contract address (lowercase)
+	address       String   @unique @db.VarChar(42)
+	createdAt     BigInt   // Block timestamp
+	createdAtBlock BigInt  // Block number
+	creator       String?  @db.VarChar(42) // Factory'den oluşturan adres
+	
+	createdAtDb   DateTime @default(now())
+	updatedAtDb   DateTime @updatedAt
+	
+	@@index([createdAtBlock])
+	@@map("known_contracts")
+}
+
+/// Sistem durumu (subgraph polling için)
+model SystemState {
+	id                  String   @id @default("singleton")
+	lastProcessedBlock  BigInt   @default(0) // Son işlenen block numarası
+	lastProcessedAt     DateTime @updatedAt
+	
+	@@map("system_state")
+}

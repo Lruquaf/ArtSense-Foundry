@@ -8,7 +8,8 @@
 export { SAFE_CONFIG, getSafeAddress, isSafeConfigured, getSafeSigners, isSafeSigner } from "./config";
 
 // Detection
-export { isSafeWallet, getSafeAddressForAddress, isSafeSigner as isSafeSignerAddress } from "./detection";
+export { isSafeWallet, getSafeAddressForAddress } from "./detection";
+// Note: isSafeSigner is exported from config, not detection, to avoid naming conflict
 
 // Client
 export { getSafeSDK, getEthersSigner, canInitializeSafeSDK } from "./client";

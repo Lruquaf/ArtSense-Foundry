@@ -72,13 +72,8 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 	const parsed: ParsedEvent[] = [];
 
 	try {
-		const contractAddress = getContractAddress()?.toLowerCase();
-		if (!contractAddress) {
-			console.warn("[webhook] ❌ Contract address not configured");
-			console.warn("[webhook] Check NEXT_PUBLIC_CONTRACT_ADDRESS or CONTRACT_ADDRESS env var");
-			return parsed;
-		}
-		console.log(`[webhook] ✅ Contract address configured: ${contractAddress}`);
+		const contractAddress = getContractAddress().toLowerCase();
+		console.log(`[webhook] ✅ Contract address from LatestDeployment.json: ${contractAddress}`);
 
 		// Log raw payload for debugging
 		console.log("[webhook] 🔍 Analyzing payload structure...");

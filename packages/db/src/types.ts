@@ -1,5 +1,6 @@
 // Event types (DB model uyumlu)
 export type EventType =
+	| "Transfer" // ERC721 Transfer event (tokenId bilgisi için önemli)
 	| "Purchased"
 	| "Minted"
 	| "Refunded"

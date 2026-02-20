@@ -43,6 +43,7 @@ export interface SafeProposal {
 	to: string;
 	data: string;
 	value: string;
+	executedTxHash?: string | null; // On-chain transaction hash after Safe execution
 }
 
 /**
@@ -160,23 +161,25 @@ export function useSafeProposals() {
 			const results = response.results ?? [];
 
 			const formatted: SafeProposal[] = results
-				.filter((tx: { to?: string }) => {
+				.filter((tx: { to?: string | null }) => {
 					// Only show transactions to our contract
 					const txTo = (tx.to ?? "").toLowerCase();
 					return txTo === contractAddress.toLowerCase();
 				})
 				.map((tx: {
-					safeTxHash?: string;
-					confirmations?: Array<{ owner: string; signature: string; submissionDate?: string }>;
-					proposer?: string;
-					creator?: string;
-					safe?: string;
-					nonce?: number;
-					submissionDate?: string;
-					to?: string;
-					data?: string;
-					value?: string;
-					transactions?: Array<{ to: string; data: string; value: string }>;
+					safeTxHash?: string | null;
+					confirmations?: Array<{ owner: string; signature: string; submissionDate?: string | null }> | null;
+					proposer?: string | null;
+					creator?: string | null;
+					safe?: string | null;
+					nonce?: number | string | null;
+					submissionDate?: string | null;
+					to?: string | null;
+					data?: string | null;
+					value?: string | null;
+					transactions?: Array<{ to: string; data: string; value: string }> | null;
+					transactionHash?: string | null;
+					isExecuted?: boolean | null;
 				}) => {
 					// Safe can have batched transactions - use first one for ArtSense
 					let txData = tx.data ?? "0x";
@@ -205,17 +208,18 @@ export function useSafeProposals() {
 						functionName,
 						params,
 						proposer: tx.proposer ?? tx.creator ?? tx.safe ?? "",
-						signatures: confirmations.map((c: { owner: string; signature: string; submissionDate?: string }) => ({
+						signatures: confirmations.map((c: { owner: string; signature: string; submissionDate?: string | null }) => ({
 							signer: c.owner,
 							signature: c.signature,
 							signedAt: c.submissionDate ?? null,
 						})),
 						canExecute,
-						nonce: tx.nonce ?? 0,
+						nonce: typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0),
 						submissionDate: tx.submissionDate ?? "",
 						to: txTo,
 						data: txData,
 						value: txValue,
+						executedTxHash: tx.transactionHash ?? null,
 					};
 				})
 				// Sort by submissionDate descending (newest first)

@@ -9,7 +9,6 @@ import { decodeEventLog, type Abi } from "viem";
 import { sepolia } from "viem/chains";
 import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import { getContractAddress, getRpcUrl } from "./config.js";
-import { ARTSENSE_V3_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
 import type { ParsedEvent, EventType } from "@fragmented-art/db";
 
 /** Alchemy Free: max 10 blok. PAYG için ALCHEMY_GETLOGS_BLOCK_RANGE artırılabilir. */
@@ -34,12 +33,6 @@ function getChunkDelayMs(): number {
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function getContractAddressOrDefault(): `0x${string}` {
-	const addr = getContractAddress();
-	if (addr) return addr;
-	return ARTSENSE_V3_SEPOLIA_ADDRESS as `0x${string}`;
-}
-
 /**
  * Kontratın deploy edildiği blok numarası.
  * CONTRACT_DEPLOYMENT_BLOCK env yoksa foundry/broadcast run-latest'ten bilinen değer kullanılır.
@@ -61,7 +54,7 @@ export async function fetchHistoricalEvents(opts?: {
 	fromBlock?: number;
 	toBlock?: number;
 }): Promise<ParsedEvent[]> {
-	const address = getContractAddressOrDefault();
+	const address = getContractAddress();
 	const fromBlock = opts?.fromBlock ?? getDeploymentBlock();
 	const client = createPublicClient({
 		chain: sepolia,
@@ -209,7 +202,7 @@ export async function fetchHistoricalEventsIncremental(opts: {
 	hasMore: boolean;
 }> {
 	const { fromBlock, toBlock, maxBlocksPerChunk = 1000 } = opts;
-	const address = getContractAddressOrDefault();
+	const address = getContractAddress();
 	const client = createPublicClient({
 		chain: sepolia,
 		transport: http(getRpcUrl()),

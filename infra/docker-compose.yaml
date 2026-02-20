@@ -27,9 +27,10 @@ services:
             args:
                 # Pass env vars as build args so they're embedded in the bundle at build time
                 # These are read from .env file in infra/ directory
+                # NEXT_PUBLIC_CONTRACT_ADDRESS is optional - if not set, LatestDeployment.json will be used
                 - NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
                 - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
-                - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS}
+                - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS:-}
         ports:
             - "5173:5173"
         environment:

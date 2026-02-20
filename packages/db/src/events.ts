@@ -351,3 +351,14 @@ export async function getMinBlockNumber(): Promise<number | null> {
 	});
 	return result ? Number(result.blockNumber) : null;
 }
+
+/**
+ * DB'deki en yüksek block numarasını bulur (subgraph polling için başlangıç noktası)
+ */
+export async function getMaxBlockNumber(): Promise<number | null> {
+	const result = await prisma.event.findFirst({
+		orderBy: { blockNumber: "desc" },
+		select: { blockNumber: true },
+	});
+	return result ? Number(result.blockNumber) : null;
+}

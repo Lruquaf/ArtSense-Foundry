@@ -72,7 +72,7 @@ export async function signSafeTransaction(
 
 	// Create Safe transaction object from pending transaction data
 	// Safe Transaction Service returns transactions in an array format
-	const transactions = pendingTx.transactions ?? [
+	const transactions = (pendingTx as any).transactions ?? [
 		{
 			to: pendingTx.to ?? "",
 			value: pendingTx.value ?? "0",
@@ -84,12 +84,12 @@ export async function signSafeTransaction(
 	const safeTransaction = await safeSdk.createTransaction({
 		transactions,
 		options: {
-			safeTxGas: pendingTx.safeTxGas,
-			baseGas: pendingTx.baseGas,
-			gasPrice: pendingTx.gasPrice,
-			gasToken: pendingTx.gasToken,
-			refundReceiver: pendingTx.refundReceiver,
-			nonce: pendingTx.nonce,
+			safeTxGas: typeof pendingTx.safeTxGas === "string" ? pendingTx.safeTxGas : String(pendingTx.safeTxGas ?? 0),
+			baseGas: typeof pendingTx.baseGas === "string" ? pendingTx.baseGas : String(pendingTx.baseGas ?? 0),
+			gasPrice: typeof pendingTx.gasPrice === "string" ? pendingTx.gasPrice : String(pendingTx.gasPrice ?? 0),
+			gasToken: pendingTx.gasToken ?? "0x0000000000000000000000000000000000000000",
+			refundReceiver: pendingTx.refundReceiver ?? "0x0000000000000000000000000000000000000000",
+			nonce: typeof pendingTx.nonce === "string" ? parseInt(pendingTx.nonce, 10) : (pendingTx.nonce ?? 0),
 		},
 	});
 

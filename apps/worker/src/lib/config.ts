@@ -1,13 +1,12 @@
-import { ARTSENSE_V3_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
+// ENV VAR KULLANMAZ - LatestDeployment.json tek kaynak
+import { getContractAddress as getContractAddressFromFile } from "./get-contract-address.js";
 
-export function getContractAddress(): `0x${string}` | undefined {
-	const addr = process.env.CONTRACT_ADDRESS as `0x${string}` | undefined;
-	if (addr) return addr;
-	return ARTSENSE_V3_SEPOLIA_ADDRESS as `0x${string}`;
+export function getContractAddress(): `0x${string}` {
+	return getContractAddressFromFile();
 }
 
-export function getContractAddressString(): string | undefined {
-	return process.env.CONTRACT_ADDRESS ?? undefined;
+export function getContractAddressString(): string {
+	return getContractAddressFromFile();
 }
 
 export function getRpcUrl(): string {

@@ -1,11 +1,9 @@
 import "dotenv/config";
 import { createThirdwebClient, readContract } from "thirdweb";
-import {
-	getArtSenseV3Contract,
-	ARTSENSE_V3_SEPOLIA_ADDRESS,
-} from "@fragmented-art/contracts";
+import { getArtSenseV3Contract } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { performGapBackfill } from "./lib/gap-backfill.js";
+import { getContractAddress } from "./lib/get-contract-address.js";
 
 const clientId = process.env.THIRDWEB_CLIENT_ID;
 const alchemyKey = process.env.ALCHEMY_API_KEY;
@@ -15,14 +13,13 @@ if (!alchemyKey) throw new Error("Missing ALCHEMY_API_KEY");
 
 const client = createThirdwebClient({ clientId });
 
-const address =
-	(process.env.CONTRACT_ADDRESS as `0x${string}` | undefined) ??
-	(ARTSENSE_V3_SEPOLIA_ADDRESS as `0x${string}`);
+// Kontrat adresini al - GÜVENİLİR YÖNTEM (runtime'da LatestDeployment.json'dan direkt okur)
+const contractAddress = getContractAddress();
 
 const contract = getArtSenseV3Contract({
 	client,
 	alchemyApiKey: alchemyKey,
-	address,
+	address: contractAddress,
 });
 
 const interval = Number(process.env.POLL_INTERVAL_MS ?? "15000");

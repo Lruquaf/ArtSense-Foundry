@@ -171,7 +171,7 @@ export async function proposeSafeTransaction(
 	
 	// safeTransaction.data is a single object with to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver, nonce
 	// Normalize so all numeric fields are strings (API requirement) and we have a plain object for JSON
-	const rawData = safeTransaction.data as Record<string, unknown>;
+	const rawData = safeTransaction.data as unknown as Record<string, unknown>;
 	const transactionDataForService = normalizeSafeTransactionDataForApi(rawData);
 	
 	// Sign transaction using EIP-712 typed data signature
@@ -285,7 +285,7 @@ export async function proposeRejectionTransaction(
 	});
 	const safeTxHash = await safeSdk.getTransactionHash(rejectionTransaction);
 
-	const rawData = rejectionTransaction.data as Record<string, unknown>;
+	const rawData = rejectionTransaction.data as unknown as Record<string, unknown>;
 	const transactionDataForService = normalizeSafeTransactionDataForApi(rawData);
 
 	let signedRejectionTx;

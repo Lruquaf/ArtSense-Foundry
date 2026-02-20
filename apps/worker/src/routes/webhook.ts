@@ -7,10 +7,13 @@ import { createAlert } from "../lib/alert.js";
 const router = Router();
 
 router.get("/", (_req: Request, res: Response) => {
+	console.log("[webhook] ✅ GET request received - health check");
 	res.json({
 		status: "ok",
 		message: "Alchemy webhook endpoint is ready",
 		timestamp: new Date().toISOString(),
+		endpoint: "/api/webhook",
+		methods: ["GET", "POST"],
 	});
 });
 
@@ -18,14 +21,17 @@ router.post("/", async (req: Request, res: Response) => {
 	const startTime = Date.now();
 	const requestId = Math.random().toString(36).substring(7);
 
-	console.log("[webhook] ========================================");
-	console.log(`[webhook] 📨 POST request received [${requestId}]`);
+	try {
+		console.log("[webhook] ========================================");
+		console.log(`[webhook] 📨 POST request received [${requestId}]`);
+		console.log(`[webhook] Headers:`, JSON.stringify(req.headers, null, 2));
+		console.log(`[webhook] Body length: ${typeof req.body === "string" ? req.body.length : "N/A"}`);
 
-	const signingKey = process.env.ALCHEMY_WEBHOOK_SIGNING_KEY;
-	if (!signingKey?.length) {
-		console.error("[webhook] ❌ ALCHEMY_WEBHOOK_SIGNING_KEY not configured");
-		return res.status(500).json({ error: "Webhook signing key not configured" });
-	}
+		const signingKey = process.env.ALCHEMY_WEBHOOK_SIGNING_KEY;
+		if (!signingKey?.length) {
+			console.error("[webhook] ❌ ALCHEMY_WEBHOOK_SIGNING_KEY not configured");
+			return res.status(500).json({ error: "Webhook signing key not configured" });
+		}
 
 	const signature = req.headers["x-alchemy-signature"] as string | undefined;
 	if (!signature) {
@@ -131,15 +137,30 @@ router.post("/", async (req: Request, res: Response) => {
 			console.error(`[webhook] ❌ Gap backfill error:`, err);
 		});
 
-	// Hata response döndür
-	return res.status(500).json({
-		error: "Webhook processing failed after retries",
-		message: lastError ?? "Unknown error",
-		requestId,
-		retries: MAX_RETRIES + 1,
-		gapBackfillTriggered: true,
-		timestamp: new Date().toISOString(),
-	});
+		// Hata response döndür
+		return res.status(500).json({
+			error: "Webhook processing failed after retries",
+			message: lastError ?? "Unknown error",
+			requestId,
+			retries: MAX_RETRIES + 1,
+			gapBackfillTriggered: true,
+			timestamp: new Date().toISOString(),
+		});
+	} catch (error) {
+		// Beklenmeyen hata - route handler seviyesinde
+		console.error(`[webhook] ❌ Fatal error in route handler:`, error);
+		if (error instanceof Error) {
+			console.error(`[webhook] Error name:`, error.name);
+			console.error(`[webhook] Error message:`, error.message);
+			console.error(`[webhook] Error stack:`, error.stack);
+		}
+		return res.status(500).json({
+			error: "Internal server error",
+			message: error instanceof Error ? error.message : "Unknown error",
+			requestId,
+			timestamp: new Date().toISOString(),
+		});
+	}
 });
 
 export default router;

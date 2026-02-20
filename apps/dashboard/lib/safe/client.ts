@@ -59,8 +59,9 @@ export async function getSafeSDK(
 	// Configure contract networks for Sepolia
 	// Safe SDK v6 needs explicit contract addresses for some networks
 	// Use BigInt for chain ID as Safe SDK expects it
-	const contractNetworks = {
-		[BigInt(SAFE_CONFIG.CHAIN_ID)]: {
+	const chainIdBigInt = BigInt(SAFE_CONFIG.CHAIN_ID);
+	const contractNetworks: Record<string, any> = {
+		[String(chainIdBigInt)]: {
 			safeSingletonAddress: SAFE_CONFIG.CONTRACT_ADDRESSES.safeSingletonAddress,
 			safeProxyFactoryAddress: SAFE_CONFIG.CONTRACT_ADDRESSES.safeProxyFactoryAddress,
 			multiSendAddress: SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendAddress,
@@ -86,7 +87,7 @@ export async function getSafeSDK(
 			provider: hybridProvider,
 			signer: signerAddress,
 			safeAddress,
-			contractNetworks,
+			contractNetworks: contractNetworks as any, // Safe SDK expects Record<bigint, ...> but TypeScript doesn't allow BigInt as key
 			// Sepolia uses SafeL2.sol (not Safe.sol), so isL1SafeSingleton should be false
 			isL1SafeSingleton: false,
 		});
@@ -179,9 +180,9 @@ async function createHybridProvider(
 				throw error;
 			}
 		},
-		// Expose other provider properties
-		on: walletProvider.on?.bind(walletProvider),
-		removeListener: walletProvider.removeListener?.bind(walletProvider),
+		// Expose other provider properties if they exist (optional chaining for type safety)
+		...(("on" in walletProvider && walletProvider.on) ? { on: (walletProvider as any).on.bind(walletProvider) } : {}),
+		...(("removeListener" in walletProvider && walletProvider.removeListener) ? { removeListener: (walletProvider as any).removeListener.bind(walletProvider) } : {}),
 	} as import("ethers").Eip1193Provider;
 	
 	return hybridProvider;

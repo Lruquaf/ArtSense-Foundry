@@ -65,17 +65,17 @@ export function usePaymentToken() {
 				const [symbol, decimals, contractBalance] = await Promise.all([
 					readContract({
 						contract: tokenContract,
-						method: "function symbol() view returns (string)",
+						method: "symbol",
 						params: [],
 					}),
 					readContract({
 						contract: tokenContract,
-						method: "function decimals() view returns (uint8)",
+						method: "decimals",
 						params: [],
 					}),
 					readContract({
 						contract: tokenContract,
-						method: "function balanceOf(address) view returns (uint256)",
+						method: "balanceOf",
 						params: [contractAddress],
 					}),
 				]);
@@ -83,19 +83,20 @@ export function usePaymentToken() {
 				// Read user balance if account is connected
 				let userBalance: bigint | null = null;
 				if (account?.address) {
-					userBalance = await readContract({
+					const balanceResult = await readContract({
 						contract: tokenContract,
-						method: "function balanceOf(address) view returns (uint256)",
+						method: "balanceOf",
 						params: [account.address],
 					});
+					userBalance = typeof balanceResult === "bigint" ? balanceResult : BigInt(String(balanceResult));
 				}
 
 				setInfo({
 					address: tokenAddress as string,
-					symbol: symbol as string,
+					symbol: String(symbol),
 					decimals: Number(decimals),
-					contractBalance: contractBalance as bigint,
-					userBalance: userBalance as bigint | null,
+					contractBalance: typeof contractBalance === "bigint" ? contractBalance : BigInt(String(contractBalance)),
+					userBalance,
 				});
 			} catch (err) {
 				const errorMessage =

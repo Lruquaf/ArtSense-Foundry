@@ -54,6 +54,7 @@ services:
             - /repo/apps/dashboard/.next
             - /repo/packages/contracts/node_modules
             # packages/contracts/dist will be built in container and synced to host
+            # LatestDeployment.json is mounted from host (read-only)
         restart: unless-stopped
         # Dashboard doesn't depend on ngrok - ngrok depends on dashboard
 
@@ -85,7 +86,10 @@ services:
             - /repo/apps/worker/node_modules
             - /repo/apps/worker/dist
             - /repo/packages/contracts/node_modules
-            # packages/contracts/dist will be built in container and synced to host
+            # Exclude dist folders - they will be built fresh in container
+            - /repo/packages/contracts/dist
+            - /repo/packages/db/dist
+            # LatestDeployment.json is mounted from host (read-only)
         restart: unless-stopped
 
     ngrok:

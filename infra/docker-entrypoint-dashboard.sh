@@ -10,5 +10,8 @@ npm install --prefer-offline --no-audit
 echo "🔨 Building @fragmented-art/contracts package..."
 npm -w @fragmented-art/contracts run build
 
+echo "📦 Building @fragmented-art/db package..."
+npm -w @fragmented-art/db run build
+
 echo "🚀 Starting dashboard dev server..."
 exec npm -w @fragmented-art/dashboard run dev

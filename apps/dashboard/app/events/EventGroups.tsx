@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { shortenAddress } from "@/lib/format";
-import { type ParsedEvent } from "@/lib/events";
+import { type ParsedEvent, type EventType } from "@/lib/events";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
@@ -168,11 +168,8 @@ function groupEventsByTxHash(events: ParsedEvent[]): GroupedEvent[] {
 
 // Nested yapı oluştur: Transfer eventlerini kendinden SONRAKİ en yakın Minted/BoughtRefunded'e bağla
 function buildNestedStructure(events: ParsedEvent[]): NestedEvent[] {
-	// Approval eventlerini filtrele (göstermiyoruz)
-	const filteredEvents = events.filter((e) => e.type !== "Approval");
-	
 	// Eventleri log index'e göre sırala (emit sırası)
-	const sortedEvents = [...filteredEvents].sort((a, b) => a.logIndex - b.logIndex);
+	const sortedEvents = [...events].sort((a, b) => a.logIndex - b.logIndex);
 	const nested: NestedEvent[] = [];
 	const usedTransferIds = new Set<string>();
 
@@ -223,8 +220,7 @@ function buildNestedStructure(events: ParsedEvent[]): NestedEvent[] {
 		} else if (
 			event.type !== "Minted" &&
 			event.type !== "BoughtRefunded" &&
-			event.type !== "Transfer" &&
-			event.type !== "Approval"
+			event.type !== "Transfer"
 		) {
 			// Diğer eventler
 			nested.push({ event, children: [] });

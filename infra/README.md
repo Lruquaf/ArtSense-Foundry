@@ -1,146 +1,100 @@
-# Docker Infrastructure Setup
+# Docker Infrastructure
 
-## Environment Variables
-
-Before building Docker containers, you need to create `infra/.env` file:
-
-```bash
-# Copy environment variables for Docker build
-cat ../apps/dashboard/.env.local | grep -E "^NEXT_PUBLIC_" > infra/.env
-
-# Add ngrok authtoken
-echo "NGROK_AUTHTOKEN=your_ngrok_authtoken_here" >> infra/.env
-
-# Add webhook signing key (optional, can be in .env.local)
-echo "ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key_here" >> infra/.env
-```
-
-**Required environment variables:**
-- `NEXT_PUBLIC_THIRDWEB_CLIENT_ID`
-- `NEXT_PUBLIC_ALCHEMY_API_KEY`
-- `NEXT_PUBLIC_CONTRACT_ADDRESS`
-- `NGROK_AUTHTOKEN` - Get from [ngrok dashboard](https://dashboard.ngrok.com/get-started/your-authtoken)
-
-## Quick Start
-
-### One-Command Setup
+## 🚀 Hızlı Başlangıç
 
 ```bash
 cd infra
-./CLEAN_AND_REBUILD_FULL.sh
+
+# Dev ortamını başlat (hot reload, volume mount)
+./docker.sh dev
+
+# Production build ve start
+./docker.sh prod
+
+# Servisleri durdur
+./docker.sh stop
+
+# Logları göster
+./docker.sh logs
+
+# Sadece worker logları
+./docker.sh logs worker
 ```
 
-This will:
-1. Clean all containers and images
-2. Rebuild everything from scratch
-3. Start all services (dashboard, worker, ngrok)
-4. Show ngrok URL for webhook configuration
+## 📋 Komutlar
 
-### Manual Setup
+| Komut | Açıklama |
+|-------|----------|
+| `./docker.sh dev` | Dev ortamını başlat (hot reload) |
+| `./docker.sh prod` | Production build ve start |
+| `./docker.sh stop` | Tüm servisleri durdur |
+| `./docker.sh clean` | Temizle (volume'lar korunur) |
+| `./docker.sh clean-all` | Tam temizlik (volume'lar silinir - DİKKAT!) |
+| `./docker.sh logs` | Tüm logları göster |
+| `./docker.sh logs [service]` | Belirli servisin logları |
+| `./docker.sh status` | Container durumları |
+| `./docker.sh restart` | Servisleri yeniden başlat |
+| `./docker.sh restart [service]` | Belirli servisi yeniden başlat |
+
+## 🏗️ Servisler
+
+- **postgres**: PostgreSQL 16 (port 5432)
+- **dashboard**: Next.js Dashboard (port 5173)
+- **worker**: Worker API (port 3000)
+- **ngrok**: Ngrok tunnel (port 4040)
+
+## 📁 Dosya Yapısı
+
+```
+infra/
+├── docker.sh                 # Tek yönetim script'i
+├── docker-compose.yaml       # Production compose
+├── docker-compose.dev.yaml   # Dev compose
+├── docker-entrypoint-worker.sh    # Worker entrypoint (gerekli)
+├── docker-entrypoint-dashboard.sh # Dashboard entrypoint (gerekli)
+└── .env                      # Environment variables
+```
+
+## 🔧 Environment Variables
+
+`infra/.env` dosyası oluşturun:
 
 ```bash
-# Build and start containers
-docker compose -f infra/docker-compose.yaml up --build -d
-
-# Start containers (without rebuild)
-docker compose -f infra/docker-compose.yaml up -d
-
-# Stop containers
-docker compose -f infra/docker-compose.yaml down
+POSTGRES_PASSWORD=dev_password
+NGROK_AUTHTOKEN=your_token
+NEXT_PUBLIC_THIRDWEB_CLIENT_ID=your_id
+NEXT_PUBLIC_ALCHEMY_API_KEY=your_key
+ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key
 ```
 
-## Services
+## 💡 İpuçları
 
-### Dashboard (Frontend)
-- **URL:** http://localhost:5173
-- **Port:** 5173
-- **Routes:**
-  - `/` → redirects to `/dashboard`
-  - `/dashboard` → Main dashboard
-  - `/events` → Event feed
+- **Dev ortamı**: Source code değişiklikleri anında yansır (hot reload)
+- **Production**: Optimize edilmiş build, küçük image boyutu
+- **Loglar**: `./docker.sh logs` ile tüm logları görebilirsiniz
+- **Temizlik**: `clean-all` komutu veritabanını da siler, dikkatli kullanın!
 
-### Worker
-- **Port:** 3000
-- Reserved for future HTTP API
+## 🐛 Sorun Giderme
 
-### ngrok (Tunnel)
-- **Web Interface:** http://localhost:4040
-- **Tunnel:** Automatically tunnels `dashboard:5173` to public HTTPS URL
-- **Get Public URL:**
-  ```bash
-  curl http://localhost:4040/api/tunnels | jq -r '.tunnels[0].public_url'
-  ```
-
-## Getting ngrok Public URL
-
-After starting containers, get the ngrok public URL:
-
+### Port çakışması
 ```bash
-# Method 1: Using curl and jq
-curl -s http://localhost:4040/api/tunnels | jq -r '.tunnels[0].public_url'
+# Çalışan servisleri kontrol et
+./docker.sh status
 
-# Method 2: Using curl only
-curl -s http://localhost:4040/api/tunnels | grep -o '"public_url":"[^"]*' | cut -d'"' -f4
-
-# Method 3: Check ngrok web interface
-# Open http://localhost:4040 in browser
+# Durdur ve yeniden başlat
+./docker.sh stop
+./docker.sh dev
 ```
 
-Use this URL for Alchemy webhook configuration:
-```
-https://your-ngrok-url.ngrok.io/api/webhook
-```
-
-## Database Migrations
-
-Schema değişiklikleri için migration best practices: **`packages/db/MIGRATION.md`**
-
-Worker container başlarken otomatik olarak `prisma migrate deploy` çalıştırır. Yeni migration öncesi staging/production için backup alınması önerilir (`npm -w @fragmented-art/db run db:backup`).
-
-## Logs
-
+### Build hataları
 ```bash
-# All services
-docker compose logs -f
-
-# Specific service
-docker compose logs -f dashboard
-docker compose logs -f worker
-docker compose logs -f ngrok
+# Temiz build
+./docker.sh clean
+./docker.sh prod
 ```
 
-## Health Checks
-
+### Veritabanı sorunları
 ```bash
-# Check all services
-docker compose ps
-
-# Check ngrok status
-curl http://localhost:4040/api/tunnels
-
-# Check dashboard
-curl http://localhost:5173/api/webhook
-
-# Check events API
-curl http://localhost:5173/api/events
+# Container içinde Prisma migrate
+docker exec -it artsense-infra-worker-dev npm -w @fragmented-art/worker run db:migrate
 ```
-
-## Troubleshooting
-
-### ngrok Not Starting
-
-1. Check `NGROK_AUTHTOKEN` is set in `infra/.env`
-2. Check ngrok logs: `docker compose logs ngrok`
-3. Verify authtoken: `curl http://localhost:4040/api/tunnels`
-
-### Dashboard Not Accessible
-
-1. Check dashboard logs: `docker compose logs dashboard`
-2. Verify port 5173 is not in use: `lsof -i:5173`
-3. Rebuild: `docker compose build --no-cache dashboard`
-
-### Webhook Not Working
-
-1. Get ngrok public URL (see above)
-2. Update Alchemy webhook URL: `https://your-ngrok-url.ngrok.io/api/webhook`
-3. Test webhook: `curl https://your-ngrok-url.ngrok.io/api/webhook`

@@ -8,6 +8,10 @@ import healthRoutes from "./routes/health.js";
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
 
+// Webhook endpoint'i için özel CORS ayarı (tüm origin'lere izin ver - webhook'lar server-to-server)
+// Bu middleware'i route'lardan ÖNCE tanımlamalıyız
+app.use("/api/webhook", cors({ origin: "*" }));
+
 // CORS middleware - allow requests from dashboard (localhost:5173)
 app.use(
 	cors({
@@ -47,6 +51,26 @@ app.use("/api/alerts", alertsRoutes);
 
 // Health API
 app.use("/api/health", healthRoutes);
+
+// Error handler - tüm hataları yakala
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+	console.error("[server] ❌ Unhandled error:", err);
+	console.error("[server] Error stack:", err.stack);
+	res.status(500).json({
+		error: "Internal server error",
+		message: err.message,
+		timestamp: new Date().toISOString(),
+	});
+});
+
+// 404 handler
+app.use((_req: express.Request, res: express.Response) => {
+	res.status(404).json({
+		error: "Not found",
+		message: "The requested endpoint does not exist",
+		timestamp: new Date().toISOString(),
+	});
+});
 
 export function startServer(): Promise<void> {
 	return new Promise((resolve) => {

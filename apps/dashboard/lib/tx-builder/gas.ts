@@ -87,9 +87,14 @@ export async function estimateGasForTransaction(
 		});
 
 		// Estimate gas
+		// account can be undefined, but thirdwebEstimateGas requires Account type
+		if (!account) {
+			return CONSERVATIVE_GAS_ESTIMATES[functionDef.name] || null;
+		}
+		
 		const gasEstimate = await thirdwebEstimateGas({
 			transaction: preparedTx,
-			account: account,
+			account: account as any, // thirdweb Account type - account is already validated as non-undefined
 		});
 
 		return gasEstimate;
