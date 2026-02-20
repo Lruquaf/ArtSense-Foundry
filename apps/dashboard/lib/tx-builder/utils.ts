@@ -41,11 +41,34 @@ export function toAddress(value: any, paramName: string): `0x${string}` {
 }
 
 /**
+ * Helper to convert bytes32 (role) string to bytes32 format
+ * Accepts hex string (with or without 0x prefix) and ensures it's 66 chars (0x + 64 hex chars)
+ */
+export function toBytes32(value: any, paramName: string): `0x${string}` {
+	if (!value || (typeof value === "string" && value.trim() === "")) {
+		throw new Error(`Parameter ${paramName} is required`);
+	}
+	const str = String(value).trim();
+	// If it starts with 0x, use as is (but validate length)
+	if (str.startsWith("0x")) {
+		if (str.length !== 66) {
+			throw new Error(`Parameter ${paramName} must be 66 characters (0x + 64 hex chars), got ${str.length}`);
+		}
+		return str as `0x${string}`;
+	}
+	// If no 0x prefix, add it
+	if (str.length === 64) {
+		return `0x${str}` as `0x${string}`;
+	}
+	throw new Error(`Parameter ${paramName} must be 64 hex characters (with or without 0x prefix)`);
+}
+
+/**
  * Convert a parameter value to the correct type based on its type definition
  */
 export function convertParamValue(
 	value: any,
-	paramType: "address" | "uint256" | "uint96" | "bool" | "string",
+	paramType: "address" | "uint256" | "uint96" | "bool" | "string" | "bytes32",
 	paramName: string
 ): any {
 	switch (paramType) {
@@ -61,6 +84,8 @@ export function convertParamValue(
 				throw new Error(`Parameter ${paramName} is required`);
 			}
 			return String(value);
+		case "bytes32":
+			return toBytes32(value, paramName);
 		default:
 			throw new Error(`Unknown parameter type: ${paramType}`);
 	}

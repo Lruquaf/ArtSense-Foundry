@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createViemPublicClient } from "@/lib/utils/multicall";
 import { getAlchemyApiKey, getContractAddress } from "@/lib/web3";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 
 function isEthAddress(s: string): boolean {
 	return /^0x[a-fA-F0-9]{40}$/.test(s.trim());
@@ -30,7 +30,7 @@ export function useWalletLimitExcluded(address: string | null) {
 			const publicClient = createViemPublicClient(rpcUrl);
 			const result = await publicClient.readContract({
 				address: contractAddress!,
-				abi: ArtSenseV2ABI,
+				abi: ArtSenseV3ABI,
 				functionName: "walletLimitExcludedAddresses",
 				args: [normalized as `0x${string}`],
 			});
@@ -63,7 +63,7 @@ export function useWalletLimitExcludedBatch(addresses: string[]) {
 			const publicClient = createViemPublicClient(rpcUrl);
 			const contracts = normalized.map((addr) => ({
 				address: contractAddress!,
-				abi: ArtSenseV2ABI,
+				abi: ArtSenseV3ABI,
 				functionName: "walletLimitExcludedAddresses" as const,
 				args: [addr as `0x${string}`] as const,
 			}));

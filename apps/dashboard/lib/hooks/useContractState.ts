@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useActiveWalletChain } from "thirdweb/react";
 import { readContract } from "thirdweb";
-import { getArtSenseV2Contract } from "@fragmented-art/contracts";
+import { getArtSenseV3Contract } from "@fragmented-art/contracts";
 import { getClient, getAlchemyApiKey, getContractAddress } from "../web3";
 
 type ContractStateValue = bigint | boolean | string | null;
@@ -40,7 +40,7 @@ export function useContractState(readChecks?: string[]) {
 					return;
 				}
 
-				const contract = getArtSenseV2Contract({
+				const contract = getArtSenseV3Contract({
 					client,
 					alchemyApiKey: alchemyKey,
 					address: contractAddress,

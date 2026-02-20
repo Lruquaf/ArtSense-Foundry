@@ -232,7 +232,7 @@ export async function proposeSafeTransaction(
 			safeTxHash,
 			signerAddress,
 			signatureHex,
-			"ArtSenseV2 Admin Dashboard"
+			"ArtSenseV3 Admin Dashboard"
 		);
 	} catch (error) {
 		// proposeTransactionDirect throws with message like "Safe API (422): ..."
@@ -316,7 +316,7 @@ export async function proposeRejectionTransaction(
 		safeTxHash,
 		signerAddress,
 		signatureObj.data,
-		"ArtSenseV2 Admin Dashboard (Reject)"
+		"ArtSenseV3 Admin Dashboard (Reject)"
 	);
 
 	return safeTxHash;

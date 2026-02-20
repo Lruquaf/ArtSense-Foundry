@@ -141,21 +141,30 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		],
 		readChecks: ["maxPerWallet"],
 	},
-	setWalletLimitExcludedWallet: {
-		name: "setWalletLimitExcludedWallet",
+	addWalletLimitExcludedWallet: {
+		name: "addWalletLimitExcludedWallet",
 		category: "configuration",
-		description: "Exclude or include a wallet from the limit",
+		description: "Add a wallet to the excluded list (bypass maxPerWallet limit)",
 		params: [
 			{
 				name: "wallet",
 				type: "address",
-				description: "Wallet address to modify",
+				description: "Wallet address to exclude from limit",
 				placeholder: "0x...",
 			},
+		],
+		readChecks: ["maxPerWallet"],
+	},
+	removeWalletLimitExcludedWallet: {
+		name: "removeWalletLimitExcludedWallet",
+		category: "configuration",
+		description: "Remove a wallet from the excluded list (re-enable maxPerWallet limit)",
+		params: [
 			{
-				name: "isExcluded",
-				type: "bool",
-				description: "Whether to exclude from limit",
+				name: "wallet",
+				type: "address",
+				description: "Wallet address to remove from exclusion",
+				placeholder: "0x...",
 			},
 		],
 	},
@@ -295,7 +304,6 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		category: "emergency",
 		description: "Pause contract (emergency stop)",
 		params: [],
-		requiresSafe: true, // Safe-only: Critical operational control
 	},
 	unpause: {
 		name: "unpause",
@@ -303,6 +311,65 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		description: "Unpause contract (resume operations)",
 		params: [],
 		requiresSafe: true, // Safe-only: Critical operational control
+	},
+	grantRole: {
+		name: "grantRole",
+		category: "access-control",
+		description: "Grant a role to an account (AccessControl)",
+		params: [
+			{
+				name: "role",
+				type: "bytes32",
+				description: "Role identifier (e.g., '0x...' for DEFAULT_ADMIN_ROLE or OPERATOR_ROLE)",
+				placeholder: "0x0000000000000000000000000000000000000000000000000000000000000000",
+			},
+			{
+				name: "account",
+				type: "address",
+				description: "Account address to grant the role to",
+				placeholder: "0x...",
+			},
+		],
+		requiresSafe: true, // Safe-only: Critical access control
+	},
+	revokeRole: {
+		name: "revokeRole",
+		category: "access-control",
+		description: "Revoke a role from an account (AccessControl)",
+		params: [
+			{
+				name: "role",
+				type: "bytes32",
+				description: "Role identifier (e.g., '0x...' for DEFAULT_ADMIN_ROLE or OPERATOR_ROLE)",
+				placeholder: "0x0000000000000000000000000000000000000000000000000000000000000000",
+			},
+			{
+				name: "account",
+				type: "address",
+				description: "Account address to revoke the role from",
+				placeholder: "0x...",
+			},
+		],
+		requiresSafe: true, // Safe-only: Critical access control
+	},
+	renounceRole: {
+		name: "renounceRole",
+		category: "access-control",
+		description: "Renounce a role from the caller's account (AccessControl)",
+		params: [
+			{
+				name: "role",
+				type: "bytes32",
+				description: "Role identifier to renounce",
+				placeholder: "0x0000000000000000000000000000000000000000000000000000000000000000",
+			},
+			{
+				name: "callerConfirmation",
+				type: "address",
+				description: "Address of the account renouncing the role (must be msg.sender)",
+				placeholder: "0x...",
+			},
+		],
 	},
 };
 
@@ -326,6 +393,10 @@ export const CATEGORY_CONFIG: Record<
 		title: "Emergency Controls",
 		icon: "🚨",
 	},
+	"access-control": {
+		title: "Access Control",
+		icon: "🔐",
+	},
 };
 
 export function getFunctionsByCategory(
@@ -342,5 +413,6 @@ export function getAllCategories(): FunctionCategory[] {
 		"treasury",
 		"configuration",
 		"emergency",
+		"access-control",
 	];
 }

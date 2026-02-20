@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { getArtSenseV2Contract, getErc20Contract, ERC20_MIN_ABI } from "@fragmented-art/contracts";
+import { getArtSenseV3Contract, getErc20Contract, ERC20_MIN_ABI } from "@fragmented-art/contracts";
 import { getClient, getAlchemyApiKey, getContractAddress } from "@/lib/web3";
 import {
 	createViemPublicClient,
@@ -47,7 +47,7 @@ export interface ContractStates {
 }
 
 /**
- * Tüm ArtSenseV2 contract state'lerini multicall ile okur
+ * Tüm ArtSenseV3 contract state'lerini multicall ile okur
  * Tek bir RPC çağrısı ile tüm state'leri döndürür
  */
 export function useContractStates() {
@@ -67,7 +67,7 @@ export function useContractStates() {
 		queryFn: async (): Promise<ContractStates> => {
 			const publicClient = createViemPublicClient(rpcUrl);
 
-			// Tüm ArtSenseV2 state'lerini okumak için çağrı listesi
+			// Tüm ArtSenseV3 state'lerini okumak için çağrı listesi
 			const calls = [
 				{ method: "saleEnabled", params: [] },
 				{ method: "paused", params: [] },

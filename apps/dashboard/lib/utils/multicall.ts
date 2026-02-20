@@ -1,6 +1,6 @@
 import { createPublicClient, http, type Abi, type PublicClient } from "viem";
 import { sepolia } from "viem/chains";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import type { HexAddress } from "@fragmented-art/contracts";
 
 /**
@@ -25,7 +25,7 @@ export interface ContractReadCall {
 }
 
 /**
- * ArtSenseV2 contract'ının tüm state'lerini multicall ile okur
+ * ArtSenseV3 contract'ının tüm state'lerini multicall ile okur
  * Tek bir RPC çağrısı ile tüm state'leri döndürür
  */
 export async function batchReadContractStates(
@@ -35,7 +35,7 @@ export async function batchReadContractStates(
 ): Promise<unknown[]> {
 	const contracts = calls.map((call) => ({
 		address: contractAddress,
-		abi: ArtSenseV2ABI,
+		abi: ArtSenseV3ABI,
 		functionName: call.method,
 		args: call.params || [],
 	}));

@@ -1,5 +1,5 @@
 import { encodeFunctionData } from "viem";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import type { OwnerFunction, FunctionDefinition } from "./types";
 import { FUNCTION_DEFINITIONS } from "./functions";
 import { convertParamValue } from "./utils";
@@ -13,7 +13,7 @@ export function encodeTransaction(
 		const args = Array.isArray(params) ? params : [];
 		
 		const data = encodeFunctionData({
-			abi: ArtSenseV2ABI,
+			abi: ArtSenseV3ABI,
 			functionName,
 			args,
 		});

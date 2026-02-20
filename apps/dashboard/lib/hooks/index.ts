@@ -28,6 +28,7 @@ export { useTransactionCard } from "./useTransactionCard";
 export { useContractState } from "./useContractState";
 export { usePaymentToken } from "./usePaymentToken";
 export { useWalletLimitExcluded, useWalletLimitExcludedBatch } from "./useWalletLimitExcluded";
+export { useExcludedWallets } from "./useExcludedWallets";
 export {
 	useTokenInfoByTokenId,
 	type TokenInfoResult,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { readContract } from "thirdweb";
-import { getArtSenseV2Contract, getErc20Contract } from "@fragmented-art/contracts";
+import { getArtSenseV3Contract, getErc20Contract } from "@fragmented-art/contracts";
 import { getClient, getAlchemyApiKey, getContractAddress } from "../web3";
 
 interface PaymentTokenInfo {
@@ -12,7 +12,7 @@ interface PaymentTokenInfo {
 	userBalance: bigint | null;
 }
 
-const TOKEN_DECIMALS = 6; // ArtSenseV2 uses 6 decimals
+const TOKEN_DECIMALS = 6; // ArtSenseV3 uses 6 decimals
 
 export function usePaymentToken() {
 	const account = useActiveAccount();
@@ -42,7 +42,7 @@ export function usePaymentToken() {
 					return;
 				}
 
-				const contract = getArtSenseV2Contract({
+				const contract = getArtSenseV3Contract({
 					client,
 					alchemyApiKey: alchemyKey,
 					address: contractAddress,

@@ -5,7 +5,7 @@ Bu rehber Alchemy dashboard'da Custom GraphQL webhook oluşturmanız için adım
 ## 📋 Ön Hazırlık
 
 1. Alchemy hesabınız ve Sepolia network'ünde bir app'iniz olmalı
-2. Contract address: `0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170`
+2. Contract address: `0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0`
 3. Local development için ngrok kurulu olmalı (veya başka bir tunnel servisi)
 
 ## 🚀 Adım Adım Kurulum
@@ -35,7 +35,7 @@ Gördüğünüz ekranda:
     hash
     number
     timestamp
-    logs(filter: { addresses: ["0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170"] }) {
+    logs(filter: { addresses: ["0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0"] }) {
       address
       topics
       data
@@ -51,7 +51,7 @@ Gördüğünüz ekranda:
 
 **Bu query ne yapıyor?**
 - Her yeni block'u izler
-- Sadece ArtSenseV2 contract'ından (`0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170`) gelen event log'larını filtreler
+- Sadece ArtSenseV3 contract'ından (`0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0`) gelen event log'larını filtreler
 - Event decode için gerekli tüm verileri (`topics`, `data`) alır
 
 **Query'i test etmek için:**

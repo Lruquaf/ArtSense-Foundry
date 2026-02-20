@@ -51,7 +51,7 @@ export async function checkEventAlert(event: ParsedEvent): Promise<void> {
 		eventType: type,
 		txHash,
 		contractAddress,
-		contractName: "ArtSenseV2",
+		contractName: "ArtSenseV3",
 	};
 
 	switch (type) {
@@ -179,6 +179,76 @@ export async function checkEventAlert(event: ParsedEvent): Promise<void> {
 					...baseMeta,
 					previousOwner,
 					newOwner,
+				},
+			});
+			break;
+		}
+		case "WalletLimitExclusionUpdated": {
+			const wallet = args.wallet;
+			const isExcluded = args.isExcluded === true || args.isExcluded === "true" || args.isExcluded === 1;
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "wallet_limit_exclusion_updated",
+				message: `Wallet limit exclusion ${isExcluded ? "eklendi" : "kaldırıldı"}: ${String(wallet)}`,
+				metadata: {
+					...baseMeta,
+					wallet,
+					isExcluded,
+				},
+			});
+			break;
+		}
+		case "RoleGranted": {
+			const role = args.role;
+			const account = args.account;
+			const sender = args.sender;
+			await createAlert({
+				type: "event_admin",
+				severity: "critical",
+				code: "role_granted",
+				message: `Role verildi: ${String(account)} (role: ${String(role).substring(0, 10)}...)`,
+				metadata: {
+					...baseMeta,
+					role,
+					account,
+					sender,
+				},
+			});
+			break;
+		}
+		case "RoleRevoked": {
+			const role = args.role;
+			const account = args.account;
+			const sender = args.sender;
+			await createAlert({
+				type: "event_admin",
+				severity: "critical",
+				code: "role_revoked",
+				message: `Role iptal edildi: ${String(account)} (role: ${String(role).substring(0, 10)}...)`,
+				metadata: {
+					...baseMeta,
+					role,
+					account,
+					sender,
+				},
+			});
+			break;
+		}
+		case "RoleAdminChanged": {
+			const role = args.role;
+			const previousAdminRole = args.previousAdminRole;
+			const newAdminRole = args.newAdminRole;
+			await createAlert({
+				type: "event_admin",
+				severity: "critical",
+				code: "role_admin_changed",
+				message: `Role admin değiştirildi (role: ${String(role).substring(0, 10)}...)`,
+				metadata: {
+					...baseMeta,
+					role,
+					previousAdminRole,
+					newAdminRole,
 				},
 			});
 			break;

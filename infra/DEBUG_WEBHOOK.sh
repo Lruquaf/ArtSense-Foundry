@@ -34,7 +34,7 @@ if [ -z "$CONTRACT_ADDR" ]; then
     echo "   ⚠️  .env.local'de contract address bulunamadı"
 else
     echo "   ✅ Contract address: $CONTRACT_ADDR"
-    if [ "$CONTRACT_ADDR" = "0x9B05ebaa9Df2a6cB556639e6E56fA66c6448D0eb" ]; then
+    if [ "$CONTRACT_ADDR" = "0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0" ]; then
         echo "   ✅ Güncel address kullanılıyor"
     else
         echo "   ⚠️  Eski address kullanılıyor olabilir!"
@@ -63,7 +63,7 @@ echo ""
 
 echo "📋 Yapılacaklar:"
 echo "   1. Alchemy Dashboard'da webhook GraphQL query'sini kontrol edin"
-echo "   2. Contract address'in 0x9B05ebaa9Df2a6cB556639e6E56fA66c6448D0eb olduğundan emin olun"
+echo "   2. Contract address'in 0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0 olduğundan emin olun"
 echo "   3. Webhook URL'inin $NGROK_URL/api/webhook olduğundan emin olun"
 echo "   4. Webhook'un aktif olduğundan emin olun"
 echo "   5. setSaleEnabled çalıştırın ve log'ları izleyin:"

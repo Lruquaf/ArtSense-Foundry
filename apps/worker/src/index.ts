@@ -1,8 +1,8 @@
 import "dotenv/config";
 import { createThirdwebClient, readContract } from "thirdweb";
 import {
-	getArtSenseV2Contract,
-	ARTSENSE_V2_SEPOLIA_ADDRESS,
+	getArtSenseV3Contract,
+	ARTSENSE_V3_SEPOLIA_ADDRESS,
 } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { performGapBackfill } from "./lib/gap-backfill.js";
@@ -17,9 +17,9 @@ const client = createThirdwebClient({ clientId });
 
 const address =
 	(process.env.CONTRACT_ADDRESS as `0x${string}` | undefined) ??
-	(ARTSENSE_V2_SEPOLIA_ADDRESS as `0x${string}`);
+	(ARTSENSE_V3_SEPOLIA_ADDRESS as `0x${string}`);
 
-const contract = getArtSenseV2Contract({
+const contract = getArtSenseV3Contract({
 	client,
 	alchemyApiKey: alchemyKey,
 	address,

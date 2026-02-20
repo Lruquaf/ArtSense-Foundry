@@ -17,7 +17,11 @@ export type EventType =
 	| "RefundParamsUpdated"
 	| "DueDateUpdated"
 	| "AuctionProceedsPerTokenUpdated"
-	| "OwnershipTransferred";
+	| "OwnershipTransferred"
+	| "WalletLimitExclusionUpdated"
+	| "RoleGranted"
+	| "RoleRevoked"
+	| "RoleAdminChanged";
 
 export interface ParsedEvent {
 	id: string;

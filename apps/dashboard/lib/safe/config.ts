@@ -1,7 +1,7 @@
 /**
  * Safe Multisig Configuration
  * 
- * Safe wallet configuration for ArtSenseV2 Admin Dashboard
+ * Safe wallet configuration for ArtSenseV3 Admin Dashboard
  */
 
 export const SAFE_CONFIG = {

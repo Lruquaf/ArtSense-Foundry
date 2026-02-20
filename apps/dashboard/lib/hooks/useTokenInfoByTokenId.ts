@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createViemPublicClient } from "@/lib/utils/multicall";
 import { getAlchemyApiKey, getContractAddress } from "@/lib/web3";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 
 export interface TokenInfoResult {
 	salePrice: bigint;
@@ -29,7 +29,7 @@ export function useTokenInfoByTokenId(tokenId: string | null) {
 			const publicClient = createViemPublicClient(rpcUrl);
 			const result = await publicClient.readContract({
 				address: contractAddress!,
-				abi: ArtSenseV2ABI,
+				abi: ArtSenseV3ABI,
 				functionName: "tokenInfo",
 				args: [validId!],
 			}) as [bigint, boolean];

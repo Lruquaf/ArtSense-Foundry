@@ -21,7 +21,7 @@ ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key_here
 3. **Webhook type** olarak **Custom** seçin (zaten seçili olmalı)
 4. **Chain** dropdown'ından **Ethereum** seçin
 5. **Network** dropdown'ından **Sepolia** seçin
-6. **Name** alanına bir isim verin (örn: "ArtSenseV2 Events")
+6. **Name** alanına bir isim verin (örn: "ArtSenseV3 Events")
 
 ### Adım 2: GraphQL Query Yazma
 
@@ -33,9 +33,9 @@ ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key_here
     hash
     number
     timestamp
-    transactions(filter: { to: "0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170" }) {
+    transactions(filter: { to: "0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0" }) {
       hash
-      logs(filter: { addresses: ["0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170"] }) {
+      logs(filter: { addresses: ["0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0"] }) {
         address
         topics
         data
@@ -49,8 +49,8 @@ ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key_here
 
 **Bu query ne yapıyor?**
 - `block`: Her yeni block'u izler
-- `transactions(filter: { to: "..." })`: Sadece ArtSenseV2 contract'ına giden transaction'ları filtreler
-- `logs(filter: { addresses: ["..."] })`: Sadece ArtSenseV2 contract'ından gelen event log'larını alır
+- `transactions(filter: { to: "..." })`: Sadece ArtSenseV3 contract'ına giden transaction'ları filtreler
+- `logs(filter: { addresses: ["..."] })`: Sadece ArtSenseV3 contract'ından gelen event log'larını alır
 - `topics`, `data`: Event'leri decode etmek için gerekli veriler
 
 **Alternatif Query (Daha basit, tüm transaction'ları alır):**
@@ -61,7 +61,7 @@ ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key_here
     hash
     number
     timestamp
-    logs(filter: { addresses: ["0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170"] }) {
+    logs(filter: { addresses: ["0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0"] }) {
       address
       topics
       data
@@ -187,7 +187,7 @@ curl "http://localhost:3000/api/events?type=Purchased&limit=10"
     {
       "id": "0x123...-0",
       "type": "Purchased",
-      "contractAddress": "0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170",
+      "contractAddress": "0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0",
       "transactionHash": "0x123...",
       "blockNumber": 12345678,
       "blockTimestamp": 1706438400,

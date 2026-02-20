@@ -7,7 +7,8 @@ export type OwnerFunction =
 	| "deposit"
 	| "setSaleEnabled"
 	| "setMaxPerWallet"
-	| "setWalletLimitExcludedWallet"
+	| "addWalletLimitExcludedWallet"
+	| "removeWalletLimitExcludedWallet"
 	| "setPaymentToken"
 	| "setSaleQuantities"
 	| "setSalePrices"
@@ -17,17 +18,21 @@ export type OwnerFunction =
 	| "setBaseContractURI"
 	| "setTokenURIs"
 	| "pause"
-	| "unpause";
+	| "unpause"
+	| "grantRole"
+	| "revokeRole"
+	| "renounceRole";
 
 export type FunctionCategory =
 	| "nft-operations"
 	| "treasury"
 	| "configuration"
-	| "emergency";
+	| "emergency"
+	| "access-control";
 
 export interface FunctionParam {
 	name: string;
-	type: "address" | "uint256" | "uint96" | "bool" | "string";
+	type: "address" | "uint256" | "uint96" | "bool" | "string" | "bytes32";
 	description?: string;
 	placeholder?: string;
 	validation?: (value: any) => ValidationResult;

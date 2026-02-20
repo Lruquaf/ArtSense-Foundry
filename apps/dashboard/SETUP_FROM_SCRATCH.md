@@ -98,7 +98,7 @@ touch .env.local
 # Mevcut değişkenler (zaten varsa eklemeyin)
 NEXT_PUBLIC_THIRDWEB_CLIENT_ID=your_thirdweb_client_id
 NEXT_PUBLIC_ALCHEMY_API_KEY=your_alchemy_api_key
-NEXT_PUBLIC_CONTRACT_ADDRESS=0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170
+NEXT_PUBLIC_CONTRACT_ADDRESS=0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0
 
 # Webhook signing key (şimdilik boş bırakın, sonra dolduracağız)
 ALCHEMY_WEBHOOK_SIGNING_KEY=
@@ -245,7 +245,7 @@ curl https://abc123-def456.ngrok.io/api/webhook
     hash
     number
     timestamp
-    logs(filter: { addresses: ["0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170"] }) {
+    logs(filter: { addresses: ["0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0"] }) {
       address
       topics
       data
@@ -261,7 +261,7 @@ curl https://abc123-def456.ngrok.io/api/webhook
 
 **Bu query ne yapıyor?**
 - Her yeni block'u izler
-- Sadece ArtSenseV2 contract'ından (`0xb3DBaCb826739e4b41CDAd5d6Db8c1B435c8a170`) gelen event log'larını filtreler
+- Sadece ArtSenseV3 contract'ından (`0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0`) gelen event log'larını filtreler
 - Event decode için gerekli tüm verileri (`topics`, `data`) alır
 
 ### 5.5 Webhook URL Testi

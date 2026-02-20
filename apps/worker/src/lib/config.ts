@@ -1,9 +1,9 @@
-import { ARTSENSE_V2_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
+import { ARTSENSE_V3_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
 
 export function getContractAddress(): `0x${string}` | undefined {
 	const addr = process.env.CONTRACT_ADDRESS as `0x${string}` | undefined;
 	if (addr) return addr;
-	return ARTSENSE_V2_SEPOLIA_ADDRESS as `0x${string}`;
+	return ARTSENSE_V3_SEPOLIA_ADDRESS as `0x${string}`;
 }
 
 export function getContractAddressString(): string | undefined {

@@ -1,4 +1,5 @@
 import { createThirdwebClient } from "thirdweb";
+import { ARTSENSE_V3_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
 
 /**
  * Get Thirdweb client ID from environment variables
@@ -36,12 +37,18 @@ function getAlchemyKey(): string {
 }
 
 /**
- * Get contract address from environment variables
+ * Get contract address from environment variables or LatestDeployment.json
+ * LatestDeployment.json is the single source of truth
  */
 function getContractAddressValue(): `0x${string}` | undefined {
-	return process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as
+	// Env variable varsa onu kullan (override için)
+	const envAddr = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as
 		| `0x${string}`
 		| undefined;
+	if (envAddr) return envAddr;
+	
+	// Yoksa LatestDeployment.json'dan al
+	return ARTSENSE_V3_SEPOLIA_ADDRESS;
 }
 
 // Lazy initialization - create client only when needed

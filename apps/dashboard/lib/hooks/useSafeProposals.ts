@@ -8,7 +8,7 @@
  * - Automatic polling (every 15 seconds)
  * - Rate limiting protection (5 second cache, 2 second throttle)
  * - Error handling with user-friendly messages
- * - Filters transactions to only show ArtSenseV2 contract calls
+ * - Filters transactions to only show ArtSenseV3 contract calls
  * - Handles batched transactions (extracts ArtSense transaction)
  * 
  * @returns {Object} Hook state and refresh function

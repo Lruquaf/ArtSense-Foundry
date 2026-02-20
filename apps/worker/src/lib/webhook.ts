@@ -1,7 +1,7 @@
 // Alchemy webhook signature verification ve event parsing
 import { createHash, createHmac } from "crypto";
 import { decodeEventLog, type Abi } from "viem";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import { getContractAddress } from "./config.js";
 import { addBatchFromBackfill, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { emitNewEvents } from "./sse-emitter.js";
@@ -355,7 +355,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 		}
 
 		// Decode each log using ABI
-		console.log(`[webhook] 🔓 Step 3.1: Attempting to decode ${logs.length} logs using ArtSenseV2 ABI`);
+		console.log(`[webhook] 🔓 Step 3.1: Attempting to decode ${logs.length} logs using ArtSenseV3 ABI`);
 		let decodedCount = 0;
 		let failedCount = 0;
 		
@@ -383,7 +383,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 				const topicsTuple = log.topics as [`0x${string}`, ...`0x${string}`[]];
 
 				const decoded = decodeEventLog({
-					abi: ArtSenseV2ABI as Abi,
+					abi: ArtSenseV3ABI as Abi,
 					data: log.data as `0x${string}`,
 					topics: topicsTuple,
 				});
@@ -461,7 +461,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 		} else if (logs.length > 0) {
 			console.warn(`[webhook] ⚠️  Found ${logs.length} logs but parsed 0 events`);
 			console.warn(`[webhook] Possible reasons:`);
-			console.warn(`  - Logs don't match ArtSenseV2 ABI`);
+			console.warn(`  - Logs don't match ArtSenseV3 ABI`);
 			console.warn(`  - ABI is missing or incorrect`);
 			console.warn(`  - Event signatures don't match`);
 		} else {

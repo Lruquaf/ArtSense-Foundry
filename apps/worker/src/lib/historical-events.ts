@@ -7,9 +7,9 @@ import { createPublicClient, http } from "viem";
 import { getLogs, getBlock, getBlockNumber } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
 import { sepolia } from "viem/chains";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import { getContractAddress, getRpcUrl } from "./config.js";
-import { ARTSENSE_V2_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
+import { ARTSENSE_V3_SEPOLIA_ADDRESS } from "@fragmented-art/contracts";
 import type { ParsedEvent, EventType } from "@fragmented-art/db";
 
 /** Alchemy Free: max 10 blok. PAYG için ALCHEMY_GETLOGS_BLOCK_RANGE artırılabilir. */
@@ -37,7 +37,7 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function getContractAddressOrDefault(): `0x${string}` {
 	const addr = getContractAddress();
 	if (addr) return addr;
-	return ARTSENSE_V2_SEPOLIA_ADDRESS as `0x${string}`;
+	return ARTSENSE_V3_SEPOLIA_ADDRESS as `0x${string}`;
 }
 
 /**
@@ -130,7 +130,7 @@ export async function fetchHistoricalEvents(opts?: {
 	for (const log of allLogs) {
 		try {
 			const decoded = decodeEventLog({
-				abi: ArtSenseV2ABI as Abi,
+				abi: ArtSenseV3ABI as Abi,
 				data: log.data,
 				topics: log.topics,
 			});
@@ -314,7 +314,7 @@ export async function fetchHistoricalEventsIncremental(opts: {
 	for (const log of allLogs) {
 		try {
 			const decoded = decodeEventLog({
-				abi: ArtSenseV2ABI as Abi,
+				abi: ArtSenseV3ABI as Abi,
 				data: log.data,
 				topics: log.topics,
 			});

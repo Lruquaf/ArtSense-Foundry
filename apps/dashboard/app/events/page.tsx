@@ -365,7 +365,7 @@ export default function EventsPage() {
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV2 • Event Feed • Sepolia
+							ArtSenseV3 • Event Feed • Sepolia
 						</div>
 						<h1 className="mt-2 text-3xl font-semibold">Events</h1>
 					</div>

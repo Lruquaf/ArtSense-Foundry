@@ -1,24 +1,48 @@
 // packages/contracts/src/contracts.ts
 import { getContract, type ThirdwebClient } from "thirdweb";
-import { ArtSenseV2ABI } from "./abi.js";
-import { ARTSENSE_V2_SEPOLIA_ADDRESS, SEPOLIA_CHAIN_ID } from "./addresses.js";
+import { getArtSenseV3ABIForNetwork, ArtSenseV3ABI } from "./abi.js";
+import {
+	ARTSENSE_V3_SEPOLIA_ADDRESS,
+	getArtSenseV3AddressForNetwork,
+} from "./addresses.js";
 import { getSepoliaAlchemyChain } from "./chains.js";
+import type { NetworkName } from "./deployment.js";
 
 export type HexAddress = `0x${string}`;
 
-export function getArtSenseV2Contract(opts: {
+/**
+ * ArtSenseV3 contract instance'ı oluşturur.
+ * LatestDeployment.json'dan ABI ve adres bilgilerini kullanır.
+ */
+export function getArtSenseV3Contract(opts: {
 	client: ThirdwebClient;
 	alchemyApiKey: string;
 	address?: HexAddress;
+	network?: NetworkName;
 }) {
+	const network = opts.network ?? "sepolia";
 	const chain = getSepoliaAlchemyChain(opts.alchemyApiKey);
+
+	const abi = getArtSenseV3ABIForNetwork(network);
+	const address =
+		(opts.address ?? getArtSenseV3AddressForNetwork(network)) as HexAddress;
 
 	return getContract({
 		client: opts.client,
 		chain,
-		address: (opts.address ?? ARTSENSE_V2_SEPOLIA_ADDRESS) as HexAddress,
-		abi: ArtSenseV2ABI,
+		address,
+		abi,
 	});
+}
+
+// Backward compatibility - V2 referanslarını V3'e yönlendir
+export function getArtSenseV2Contract(opts: {
+	client: ThirdwebClient;
+	alchemyApiKey: string;
+	address?: HexAddress;
+	network?: NetworkName;
+}) {
+	return getArtSenseV3Contract(opts);
 }
 
 /**

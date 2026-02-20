@@ -229,7 +229,7 @@ export default function AlertsPage() {
 		<main className="mx-auto max-w-6xl px-4 py-10">
 			<header className="mb-6">
 				<div className="text-sm text-neutral-500 dark:text-neutral-400">
-					ArtSenseV2 • Admin Dashboard • Alerts
+					ArtSenseV3 • Admin Dashboard • Alerts
 				</div>
 				<h1 className="mt-2 text-3xl font-semibold">Uyarılar</h1>
 			</header>

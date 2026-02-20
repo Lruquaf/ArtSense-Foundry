@@ -34,7 +34,7 @@ function shortenAddress(address: string): string {
 /**
  * TransactionCard Component
  * 
- * Displays a transaction card for executing owner functions on the ArtSenseV2 contract.
+ * Displays a transaction card for executing owner functions on the ArtSenseV3 contract.
  * Supports both EOA (Externally Owned Account) and Safe multisig transaction modes.
  * 
  * Features:

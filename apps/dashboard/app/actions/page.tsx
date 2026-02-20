@@ -31,11 +31,11 @@ export default function ActionsPage() {
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV2 • Actions • Sepolia
+							ArtSenseV3 • Actions • Sepolia
 						</div>
 						<h1 className="mt-2 text-3xl font-semibold">Actions</h1>
 						<p className="text-sm text-neutral-600 mt-1 dark:text-neutral-400">
-							Execute owner functions on the ArtSenseV2 contract
+							Execute owner functions on the ArtSenseV3 contract
 						</p>
 					</div>
 				<div className="flex items-center gap-2">

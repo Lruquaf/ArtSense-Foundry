@@ -15,8 +15,8 @@ const safeTxStatusCache = new Map<string, { status: "pending" | "executed"; exec
 let lastSafeApiCall = 0;
 let rateLimitBackoffUntil = 0; // Timestamp until which we should back off due to rate limit
 
-const STORAGE_KEY = "artsensev2_tx_history";
-const STORAGE_EVENT_NAME = "artsensev2_tx_history_updated";
+const STORAGE_KEY = "artsensev3_tx_history";
+const STORAGE_EVENT_NAME = "artsensev3_tx_history_updated";
 const MAX_HISTORY_ITEMS = 100; // Limit history size
 
 /**

@@ -55,6 +55,10 @@ const PRIMARY_EVENTS = new Set([
 	"DueDateUpdated",
 	"AuctionProceedsPerTokenUpdated",
 	"OwnershipTransferred",
+	"WalletLimitExclusionUpdated",
+	"RoleGranted",
+	"RoleRevoked",
+	"RoleAdminChanged",
 ]);
 
 // Internal eventler (her zaman alt kademede, asla primary olamazlar)
@@ -82,6 +86,10 @@ const EVENT_PRIORITY: Record<string, number> = {
 	DueDateUpdated: 14,
 	AuctionProceedsPerTokenUpdated: 15,
 	OwnershipTransferred: 16,
+	WalletLimitExclusionUpdated: 17,
+	RoleGranted: 18,
+	RoleRevoked: 19,
+	RoleAdminChanged: 20,
 	// Internal eventler (sadece primary event yoksa kullanılır)
 	Minted: 100,
 	BoughtRefunded: 101,

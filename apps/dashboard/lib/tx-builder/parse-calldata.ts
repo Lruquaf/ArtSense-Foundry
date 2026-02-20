@@ -6,12 +6,12 @@
  */
 
 import { decodeFunctionData } from "viem";
-import { ArtSenseV2ABI } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import type { OwnerFunction } from "./types";
 import { FUNCTION_DEFINITIONS } from "./functions";
 
 /**
- * Parse ArtSenseV2 calldata to get function name and decoded params
+ * Parse ArtSenseV3 calldata to get function name and decoded params
  */
 export function parseArtSenseCalldata(data: string): {
 	functionName: OwnerFunction | null;
@@ -23,7 +23,7 @@ export function parseArtSenseCalldata(data: string): {
 
 	try {
 		const decoded = decodeFunctionData({
-			abi: ArtSenseV2ABI,
+			abi: ArtSenseV3ABI,
 			data: data as `0x${string}`,
 		});
 
