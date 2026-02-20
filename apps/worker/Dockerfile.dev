@@ -11,7 +11,9 @@ COPY packages/db/package.json packages/db/tsconfig.json ./packages/db/
 COPY apps/worker/package.json apps/worker/tsconfig.json ./apps/worker/
 
 # Install ALL dependencies (including devDependencies for dev tools)
-RUN npm install --prefer-offline --no-audit
+# Use BuildKit cache mount for npm cache (reduces disk usage)
+RUN --mount=type=cache,target=/root/.npm \
+	npm install --prefer-offline --no-audit
 
 # Copy entrypoint script
 COPY infra/docker-entrypoint-worker.sh /usr/local/bin/docker-entrypoint.sh

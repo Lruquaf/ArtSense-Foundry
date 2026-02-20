@@ -31,12 +31,14 @@ show_help() {
     echo "  clean-all - Tüm servisleri durdur, temizle VE volume'ları sil (VERİTABANI SİLİNİR!)"
     echo "  logs      - Logları göster (tüm servisler)"
     echo "  restart   - Servisleri yeniden başlat"
+    echo "  rebuild   - Servisleri rebuild et (yeni paketler için)"
     echo "  status    - Container durumlarını göster"
     echo ""
     echo "Örnekler:"
     echo "  ./docker.sh dev          # Dev ortamını başlat"
     echo "  ./docker.sh prod        # Production build ve start"
     echo "  ./docker.sh logs worker  # Sadece worker logları"
+    echo "  ./docker.sh rebuild worker  # Worker'ı rebuild et (yeni paketler için)"
     echo "  ./docker.sh stop         # Tüm servisleri durdur"
 }
 
@@ -243,6 +245,41 @@ restart_services() {
     echo -e "${GREEN}✅ Yeniden başlatma tamamlandı.${NC}"
 }
 
+# Rebuild servis (dev ortamı için)
+rebuild_service() {
+    check_requirements
+    
+    SERVICE="${2:-}"
+    
+    if [ -z "$SERVICE" ]; then
+        echo -e "${YELLOW}🔄 Tüm servisleri rebuild ediyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            echo -e "${BLUE}📦 Dev servisleri rebuild ediyorum...${NC}"
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build --no-cache
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" up -d
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            echo -e "${BLUE}📦 Production servisleri rebuild ediyorum...${NC}"
+            $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache
+            $COMPOSE_CMD -f "$COMPOSE_FILE" up -d
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı. Dev ortamını başlatmak için: ./docker.sh dev${NC}"
+        fi
+    else
+        echo -e "${YELLOW}🔄 $SERVICE servisini rebuild ediyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build --no-cache "$SERVICE"
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" up -d "$SERVICE"
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache "$SERVICE"
+            $COMPOSE_CMD -f "$COMPOSE_FILE" up -d "$SERVICE"
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı. Dev ortamını başlatmak için: ./docker.sh dev${NC}"
+        fi
+    fi
+    
+    echo -e "${GREEN}✅ Rebuild tamamlandı.${NC}"
+}
+
 # Ana komut yönlendirme
 case "${1:-}" in
     dev)
@@ -268,6 +305,9 @@ case "${1:-}" in
         ;;
     restart)
         restart_services "$@"
+        ;;
+    rebuild)
+        rebuild_service "$@"
         ;;
     help|--help|-h|"")
         show_help

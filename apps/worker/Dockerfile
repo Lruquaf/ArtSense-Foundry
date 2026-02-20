@@ -40,7 +40,8 @@ RUN mkdir -p /repo/prod-deps/packages/contracts && \
 	cp packages/db/package.json /repo/prod-deps/packages/db/ && \
 	cp apps/worker/package.json /repo/prod-deps/apps/worker/ && \
 	cd /repo/prod-deps && \
-	npm ci --omit=dev --prefer-offline --no-audit
+	npm ci --omit=dev --prefer-offline --no-audit && \
+	npm cache clean --force
 
 FROM node:20-alpine
 WORKDIR /repo
