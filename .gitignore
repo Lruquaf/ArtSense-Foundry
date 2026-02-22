@@ -1,3 +1,19 @@
+# OS / editor
+.DS_Store
+**/.DS_Store
+*.swp
+*.swo
+*~
+
+# Foundry artifacts (foundry project lives in foundry/; ignore if generated at root by mistake)
+/cache/
+/out/
+/coverage-artsense
+/lcov-artsense.info
+/lcov.info
+/lib/
+foundry/broadcast/**/run-*.json
+!foundry/broadcast/**/run-latest.json
 # Foundry (artık foundry/ altında)
 foundry/cache/
 foundry/out/
@@ -20,6 +36,47 @@ packages/
 # Docs
 docs/
 
+# Environment files - ignore all env files except .env.example (template)
+.env
+.env.*
+*.env
+*.env.local
+*.env.*.local
+.envrc
+.env.backup
+.env.production
+.env.development
+.env.test
+.env.staging
+**/.env
+**/.env.local
+**/.env.*
+**/.env.*.local
+!.env.example
+!**/.env.example
+
+# Node Modules
+node_modules/
+
+# Next.js build output (do not commit)
+**/.next/
+.next/
+
+# TypeScript / Node build output
+**/dist/
+dist/
+
+# Old dashboard Prisma (moved to packages/db)
+apps/dashboard/prisma/
+
+# DB backups (do not commit)
+packages/db/backups/
+
+# Logs and misc
+*.log
+npm-debug.log*
+.turbo
+.vercel
 # Dotenv file
 .env
 

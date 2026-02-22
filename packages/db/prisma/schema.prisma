@@ -1,0 +1,94 @@
+// Prisma schema – veritabanı işleri (packages/db)
+generator client {
+	provider = "prisma-client-js"
+}
+
+datasource db {
+	provider = "postgresql"
+	url      = env("DATABASE_URL")
+}
+
+model Event {
+	id               String   @id // txHash-logIndex (lowercase)
+	type             String   @db.VarChar(50)
+	contractAddress  String   @db.VarChar(42)
+	transactionHash  String   @db.VarChar(66)
+	blockNumber      BigInt
+	blockTimestamp   BigInt
+	logIndex         Int
+	args             Json
+
+	createdAt        DateTime @default(now())
+
+	@@index([blockNumber(sort: Desc)])
+	@@index([type])
+	@@index([contractAddress])
+	@@index([contractAddress, blockTimestamp(sort: Desc)])
+	@@index([createdAt(sort: Desc)])
+	@@map("events")
+}
+
+/// Günlük/tip/kontrat bazlı event sayıları – Stats API için
+model EventStats {
+	date             DateTime @db.Date
+	type             String   @db.VarChar(50)
+	contractAddress  String   @db.VarChar(42)
+	count            Int      @default(0)
+
+	@@id([date, type, contractAddress])
+	@@index([contractAddress, date])
+	@@index([date, type])
+	@@map("event_stats")
+}
+
+model SystemStatus {
+	id                   String    @id @default("default") // Tek satır
+	webhookLastErrorAt   DateTime? // null = sorun yok
+	webhookLastError     String?   @db.Text // Hata mesajı
+	backfillLastErrorAt  DateTime? // null = sorun yok
+	backfillLastError    String?   @db.Text // Hata mesajı
+	updatedAt            DateTime  @updatedAt
+
+	@@map("system_status")
+}
+
+/// Alert sistemi – operasyonel ve event tabanlı uyarılar
+model Alert {
+	id        String    @id @default(uuid())
+	type      String    @db.VarChar(50) // operational | event_financial | event_sales | event_admin
+	severity  String    @db.VarChar(20) // critical | high | medium | low
+	code      String    @db.VarChar(80) // webhook_fail | withdraw | refund_spike | ...
+	message   String    @db.Text
+	metadata  Json?
+	readAt    DateTime?
+	createdAt DateTime @default(now())
+
+	@@index([createdAt(sort: Desc)])
+	@@index([severity])
+	@@index([type])
+	@@map("alerts")
+}
+
+/// Bilinen ArtSense kontratları (Factory'den oluşturulan)
+model KnownContract {
+	id            String   @id // contract address (lowercase)
+	address       String   @unique @db.VarChar(42)
+	createdAt     BigInt   // Block timestamp
+	createdAtBlock BigInt  // Block number
+	creator       String?  @db.VarChar(42) // Factory'den oluşturan adres
+	
+	createdAtDb   DateTime @default(now())
+	updatedAtDb   DateTime @updatedAt
+	
+	@@index([createdAtBlock])
+	@@map("known_contracts")
+}
+
+/// Sistem durumu (subgraph polling için)
+model SystemState {
+	id                  String   @id @default("singleton")
+	lastProcessedBlock  BigInt   @default(0) // Son işlenen block numarası
+	lastProcessedAt     DateTime @updatedAt
+	
+	@@map("system_state")
+}

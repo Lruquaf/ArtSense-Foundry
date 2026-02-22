@@ -1,0 +1,19 @@
+{
+	"name": "fragmented-art",
+	"private": true,
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"build": "npm -ws run build",
+		"dev": "npm -ws run dev",
+		"lint": "npm -ws run lint",
+		"pre-build-check": "bash scripts/pre-build-check.sh",
+		"prebuild": "npm run pre-build-check"
+	},
+	"dependencies": {
+		"@types/cors": "^2.8.19",
+		"cors": "^2.8.6"
+	}
+}

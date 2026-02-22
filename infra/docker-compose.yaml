@@ -1,0 +1,75 @@
+name: artsense-infra
+
+services:
+    postgres:
+        container_name: artsense-infra-postgres
+        image: postgres:16-alpine
+        environment:
+            POSTGRES_USER: artsense
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password}
+            POSTGRES_DB: artsense_dev
+        ports:
+            - "5432:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        restart: unless-stopped
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U artsense -d artsense_dev"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+
+    dashboard:
+        container_name: artsense-infra-dashboard
+        build:
+            context: ..
+            dockerfile: apps/dashboard/Dockerfile
+            args:
+                # Pass env vars as build args so they're embedded in the bundle at build time
+                # These are read from .env file in infra/ directory
+                # NEXT_PUBLIC_CONTRACT_ADDRESS is optional - if not set, LatestDeployment.json will be used
+                - NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
+                - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
+                - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS:-}
+        ports:
+            - "5173:5173"
+        environment:
+            - PORT=5173
+            # Webhook signing key (runtime environment variable, not build-time)
+            - ALCHEMY_WEBHOOK_SIGNING_KEY=${ALCHEMY_WEBHOOK_SIGNING_KEY:-}
+        env_file:
+            - ../apps/dashboard/.env.local
+        restart: unless-stopped
+        # Dashboard doesn't depend on ngrok - ngrok depends on dashboard
+
+    worker:
+        container_name: artsense-infra-worker
+        build:
+            context: ..
+            dockerfile: apps/worker/Dockerfile
+        ports:
+            - "3000:3000"
+        environment:
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
+        env_file:
+            - ../apps/worker/.env.local
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: unless-stopped
+
+    ngrok:
+        container_name: artsense-infra-ngrok
+        image: ngrok/ngrok:latest
+        command: http dashboard:5173 --log=stdout
+        environment:
+            - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+        ports:
+            - "4040:4040"  # ngrok web interface
+        restart: unless-stopped
+        depends_on:
+            dashboard:
+                condition: service_started
+
+volumes:
+    postgres_data:

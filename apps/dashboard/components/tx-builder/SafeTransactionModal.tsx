@@ -1,0 +1,581 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { SafeProposal } from "@/lib/hooks/useSafeProposals";
+import type { FunctionDefinition, OwnerFunction } from "@/lib/tx-builder/types";
+import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
+import { FUNCTION_DEFINITIONS } from "@/lib/tx-builder/functions";
+import { getContractAddress } from "@/lib/web3";
+
+const SAFE_APP_BASE = "https://app.safe.global";
+const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+
+function shortenAddress(address: string): string {
+	if (!address) return "";
+	if (address.length < 10) return address;
+	return `${address.slice(0, 6)}...${address.slice(-4)}`;
+}
+
+interface SafeTransactionModalProps {
+	isOpen: boolean;
+	onClose: () => void;
+	proposal?: SafeProposal | null; // Optional for propose mode
+	onConfirm: () => Promise<void> | void; // Can be async now
+	isLoading: boolean;
+	mode: "sign" | "execute" | "propose";
+	currentSigner: string | undefined;
+	error?: string | null; // Error message to display
+	// For propose mode
+	functionDef?: FunctionDefinition;
+	params?: Record<string, unknown>;
+	data?: string;
+}
+
+function formatValue(value: unknown, paramType?: string): string {
+	if (value === null || value === undefined) return "N/A";
+	
+	if (typeof value === "bigint") {
+		return value.toString();
+	}
+	
+	if (typeof value === "object" && Array.isArray(value)) {
+		return `[${value.map(v => formatValue(v)).join(", ")}]`;
+	}
+	
+	if (typeof value === "string" && value.startsWith("0x") && value.length === 42) {
+		return shortenAddress(value);
+	}
+	
+	return String(value);
+}
+
+export function SafeTransactionModal({
+	isOpen,
+	onClose,
+	proposal,
+	onConfirm,
+	isLoading,
+	mode,
+	currentSigner,
+	error: propError,
+	functionDef: propFunctionDef,
+	params: propParams,
+	data: propData,
+}: SafeTransactionModalProps) {
+	const [localError, setLocalError] = useState<string | null>(null);
+	const [isProcessing, setIsProcessing] = useState(false);
+
+	// Reset error when modal opens/closes
+	useEffect(() => {
+		if (!isOpen) {
+			setLocalError(null);
+			setIsProcessing(false);
+		}
+	}, [isOpen]);
+
+	const error = propError || localError;
+	const showLoading = isLoading || isProcessing;
+	// Close on Escape key (only when not loading)
+	useEffect(() => {
+		if (!isOpen) return;
+		
+		const handleEscape = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && !showLoading) {
+				onClose();
+			}
+		};
+		
+		window.addEventListener("keydown", handleEscape);
+		return () => window.removeEventListener("keydown", handleEscape);
+	}, [isOpen, showLoading, onClose]);
+
+	if (!isOpen) return null;
+
+	// Determine function definition and params based on mode
+	const functionDef = mode === "propose" && propFunctionDef
+		? propFunctionDef
+		: proposal?.functionName
+			? FUNCTION_DEFINITIONS[proposal.functionName]
+			: null;
+	
+	const params = mode === "propose" && propParams
+		? propParams
+		: proposal?.params || {};
+	
+	const transactionData = mode === "propose" && propData
+		? propData
+		: proposal?.data || "0x";
+	
+	const toAddress = mode === "propose"
+		? getContractAddress() || ""
+		: proposal?.to || "";
+	
+	const threshold = SAFE_CONFIG.THRESHOLD;
+	const currentSignatures = proposal?.signatures.length || 0;
+	const canExecute = proposal?.canExecute || false;
+	const isExecuted = !!proposal?.executedTxHash;
+	const nonce = proposal?.nonce || 0;
+	const value = proposal?.value || "0";
+
+	return (
+		<div
+			className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+			onClick={(e) => {
+				if (e.target === e.currentTarget && !showLoading) {
+					onClose();
+				}
+			}}
+		>
+			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-neutral-950 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xl m-4">
+				{/* Header */}
+					<div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between z-10">
+					<div>
+						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
+							{mode === "propose" 
+								? "Review & Propose Transaction"
+								: mode === "sign"
+									? "Review & Sign Transaction"
+									: "Review & Execute Transaction"}
+						</h2>
+						<p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+							Please review all details carefully before {mode === "propose" ? "proposing" : mode === "sign" ? "signing" : "executing"}
+						</p>
+					</div>
+					{!showLoading && (
+						<button
+							onClick={onClose}
+							className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+							aria-label="Close"
+						>
+							<svg
+								className="w-6 h-6"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+							>
+								<path
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									strokeWidth={2}
+									d="M6 18L18 6M6 6l12 12"
+								/>
+							</svg>
+						</button>
+					)}
+				</div>
+
+				{/* Content */}
+				<div className="px-6 py-4 space-y-6">
+					{/* Warning */}
+					<div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40 p-4">
+						<div className="flex items-start gap-3">
+							<span className="text-xl">⚠️</span>
+							<div className="flex-1">
+								<p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+									Critical Transaction
+								</p>
+								<p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+									This is a Safe multisig transaction. {mode === "propose"
+										? "You are about to propose this transaction. Once enough signatures are collected, it can be executed."
+										: mode === "sign"
+											? "You are about to sign this transaction. Once enough signatures are collected, it can be executed."
+											: "You are about to execute this transaction on-chain. This action is irreversible."}
+								</p>
+							</div>
+						</div>
+					</div>
+
+					{/* Function Information */}
+					<div>
+						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+							Function Details
+						</h3>
+						<div className="space-y-2">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<span className="text-sm text-neutral-500 dark:text-neutral-400">Function:</span>
+								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100 text-right">
+									{functionDef?.name || proposal?.functionName || "Unknown"}
+								</span>
+							</div>
+							{functionDef?.description && (
+								<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+									<span className="text-sm text-neutral-500 dark:text-neutral-400">Description:</span>
+									<span className="text-sm text-neutral-900 dark:text-neutral-100 text-right max-w-[70%]">
+										{functionDef.description}
+									</span>
+								</div>
+							)}
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<span className="text-sm text-neutral-500 dark:text-neutral-400">Category:</span>
+								<span className="text-sm text-neutral-900 dark:text-neutral-100 text-right capitalize">
+									{functionDef?.category?.replace("-", " ") || "N/A"}
+								</span>
+							</div>
+						</div>
+					</div>
+
+					{/* Parameters */}
+					{Object.keys(params).length > 0 && (
+						<div>
+							<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+								Parameters
+							</h3>
+							<div className="space-y-2">
+								{Object.entries(params).map(([key, value]) => {
+									const paramDef = functionDef?.params?.find(p => p.name === key);
+									return (
+										<div
+											key={key}
+											className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800"
+										>
+											<div className="flex-1 min-w-0 mr-4">
+												<div className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+													{key}
+												</div>
+												{paramDef?.description && (
+													<div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+														{paramDef.description}
+													</div>
+												)}
+											</div>
+											<span className="text-sm font-mono text-neutral-700 dark:text-neutral-300 text-right break-all">
+												{formatValue(value, paramDef?.type)}
+											</span>
+										</div>
+									);
+								})}
+							</div>
+						</div>
+					)}
+
+					{/* Transaction Details */}
+					<div>
+						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+							Transaction Details
+						</h3>
+						<div className="space-y-2">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Address:</span>
+								<a
+									href={`${ETHERSCAN_BASE}/address/${getSafeAddress()}`}
+									target="_blank"
+									rel="noreferrer"
+									className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
+								>
+									{shortenAddress(getSafeAddress() || "")}
+								</a>
+							</div>
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<span className="text-sm text-neutral-500 dark:text-neutral-400">To (Contract):</span>
+								{toAddress ? (
+									<a
+										href={`${ETHERSCAN_BASE}/address/${toAddress}`}
+										target="_blank"
+										rel="noreferrer"
+										className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
+									>
+										{shortenAddress(toAddress)}
+									</a>
+								) : (
+									<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
+										N/A
+									</span>
+								)}
+							</div>
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<span className="text-sm text-neutral-500 dark:text-neutral-400">Value:</span>
+								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
+									{value === "0" ? "0 ETH" : `${value} wei`}
+								</span>
+							</div>
+							{mode !== "propose" && (
+								<>
+									<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+										<span className="text-sm text-neutral-500 dark:text-neutral-400">Nonce:</span>
+										<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
+											{nonce}
+										</span>
+									</div>
+									{proposal?.safeTxHash && (
+										<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+											<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Tx Hash:</span>
+											<a
+												href={`${SAFE_APP_BASE}/home?safe=sep:${getSafeAddress()}`}
+												target="_blank"
+												rel="noreferrer"
+												className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline break-all"
+											>
+												{shortenAddress(proposal.safeTxHash)}
+											</a>
+										</div>
+									)}
+								</>
+							)}
+						</div>
+					</div>
+
+					{/* Transaction Data */}
+					<div>
+						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+							Transaction Data (Calldata)
+						</h3>
+						<div className="space-y-3">
+							<div>
+								<div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Raw Data (Hex):</div>
+								<div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded border border-neutral-200 dark:border-neutral-800">
+									<code className="text-xs font-mono text-neutral-700 dark:text-neutral-300 break-all">
+										{transactionData || "0x"}
+									</code>
+								</div>
+							</div>
+							{transactionData && transactionData !== "0x" && (
+								<div>
+									<div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Decoded Data:</div>
+									<div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded border border-neutral-200 dark:border-neutral-800">
+										<div className="space-y-1.5">
+											<div className="text-xs">
+												<span className="font-semibold text-neutral-700 dark:text-neutral-300">Function:</span>
+												<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">
+													{functionDef?.name || proposal?.functionName || "Unknown"}
+												</span>
+											</div>
+											{Object.keys(params).length > 0 && (
+													<div className="mt-2 space-y-1">
+														<div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">Parameters:</div>
+														{Object.entries(params).map(([key, value]) => {
+														const paramDef = functionDef?.params?.find(p => p.name === key);
+														return (
+															<div key={key} className="ml-2 text-xs">
+																<span className="font-mono text-neutral-600 dark:text-neutral-400">{key}:</span>
+																<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">
+																	{formatValue(value, paramDef?.type)}
+																</span>
+																{paramDef?.description && (
+																	<span className="ml-2 text-neutral-500 dark:text-neutral-500 text-[10px]">
+																		({paramDef.description})
+																	</span>
+																)}
+															</div>
+														);
+													})}
+												</div>
+											)}
+										</div>
+									</div>
+								</div>
+							)}
+						</div>
+					</div>
+
+					{/* Signatures Status - Only show for sign/execute modes */}
+					{mode !== "propose" && proposal && (
+						<div>
+							<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+								Signatures Status
+							</h3>
+							<div className="space-y-2">
+								<div className="flex items-center justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+									<span className="text-sm text-neutral-500 dark:text-neutral-400">Current Signatures:</span>
+									<span className={`text-sm font-semibold ${
+										currentSignatures >= threshold
+											? "text-green-600 dark:text-green-400"
+											: "text-amber-600 dark:text-amber-400"
+									}`}>
+										{currentSignatures} / {threshold}
+									</span>
+								</div>
+								<div className="space-y-1.5">
+									{SAFE_CONFIG.SIGNERS.map((signer) => {
+										const signature = proposal.signatures.find(
+											(s) => s.signer.toLowerCase() === signer.toLowerCase()
+										);
+										const signed = !!signature;
+										const isCurrentSigner = currentSigner?.toLowerCase() === signer.toLowerCase();
+										
+										return (
+											<div
+												key={signer}
+												className={`flex items-center justify-between py-2 px-3 rounded ${
+													signed
+														? "bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800"
+														: "bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800"
+												}`}
+											>
+												<span className="text-xs font-mono text-neutral-700 dark:text-neutral-300">
+													{shortenAddress(signer)}
+													{isCurrentSigner && (
+														<span className="ml-2 text-xs text-blue-600 dark:text-blue-400">
+															(You)
+														</span>
+													)}
+												</span>
+												<span className={`text-xs font-medium ${
+													signed
+														? "text-green-700 dark:text-green-300"
+														: "text-neutral-500 dark:text-neutral-400"
+												}`}>
+													{signed ? "✓ Signed" : "Pending"}
+												</span>
+											</div>
+										);
+									})}
+								</div>
+							</div>
+						</div>
+					)}
+
+					{/* Error Display */}
+					{error && (
+						<div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/40 p-4">
+							<div className="flex items-start gap-2">
+								<span className="text-red-600 dark:text-red-400">❌</span>
+								<div className="flex-1">
+									<p className="text-sm font-medium text-red-800 dark:text-red-200">
+										{error.includes("rejected") || error.includes("denied")
+											? "Transaction Rejected"
+											: "Transaction Failed"}
+									</p>
+									<p className="text-xs text-red-700 dark:text-red-300 mt-1">
+										{error.includes("rejected") || error.includes("denied")
+											? "You rejected the transaction in MetaMask. Please try again if you want to proceed."
+											: error}
+									</p>
+									{error.includes("rejected") || error.includes("denied") && (
+										<p className="text-xs text-red-600 dark:text-red-400 mt-2">
+											💡 Tip: Compare the transaction details shown above with MetaMask to ensure they match before confirming.
+										</p>
+									)}
+								</div>
+							</div>
+						</div>
+					)}
+
+					{/* Loading State - Waiting for MetaMask */}
+					{showLoading && !error && (
+						<div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40 p-4">
+							<div className="flex items-start gap-3">
+								<svg
+									className="animate-spin h-5 w-5 text-blue-600 dark:text-blue-400"
+									xmlns="http://www.w3.org/2000/svg"
+									fill="none"
+									viewBox="0 0 24 24"
+								>
+									<circle
+										className="opacity-25"
+										cx="12"
+										cy="12"
+										r="10"
+										stroke="currentColor"
+										strokeWidth="4"
+									></circle>
+									<path
+										className="opacity-75"
+										fill="currentColor"
+										d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+									></path>
+								</svg>
+								<div className="flex-1">
+									<p className="text-sm font-medium text-blue-800 dark:text-blue-200">
+										Waiting for MetaMask...
+									</p>
+									<p className="text-xs text-blue-700 dark:text-blue-300 mt-1">
+										Please check your MetaMask popup and confirm the transaction. Compare the details shown here with MetaMask to ensure they match.
+									</p>
+								</div>
+							</div>
+						</div>
+					)}
+
+					{/* Execution Status */}
+					{isExecuted && proposal?.executedTxHash && (
+						<div className="rounded-lg border border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950/40 p-4">
+							<div className="flex items-center gap-2">
+								<span className="text-green-600 dark:text-green-400">✓</span>
+								<div className="flex-1">
+									<p className="text-sm font-medium text-green-800 dark:text-green-200">
+										Transaction Executed
+									</p>
+									<a
+										href={`${ETHERSCAN_BASE}/tx/${proposal.executedTxHash}`}
+										target="_blank"
+										rel="noreferrer"
+										className="text-xs text-green-700 dark:text-green-300 underline mt-1 block"
+									>
+										View on Etherscan: {shortenAddress(proposal.executedTxHash)}
+									</a>
+								</div>
+							</div>
+						</div>
+					)}
+				</div>
+
+				{/* Footer Actions */}
+				<div className="sticky bottom-0 bg-white dark:bg-neutral-950 border-t border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-end gap-3">
+					<button
+						onClick={onClose}
+						disabled={showLoading}
+						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					>
+						{showLoading ? "Processing..." : "Cancel"}
+					</button>
+					<button
+						onClick={async () => {
+							if (showLoading) return;
+							setIsProcessing(true);
+							setLocalError(null);
+							try {
+								await onConfirm();
+								// Don't close modal here - let parent component handle it after success
+								// Reset processing state after successful confirmation
+								setIsProcessing(false);
+							} catch (err) {
+								const errorMessage = err instanceof Error ? err.message : "Transaction failed";
+								console.error("[SafeTransactionModal] Confirm error:", err);
+								setLocalError(errorMessage);
+								setIsProcessing(false);
+							}
+						}}
+						disabled={showLoading || (mode === "execute" && !canExecute)}
+						className={`px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+							mode === "propose"
+								? "bg-blue-600 hover:bg-blue-700"
+								: mode === "sign"
+									? "bg-blue-600 hover:bg-blue-700"
+									: "bg-green-600 hover:bg-green-700"
+						}`}
+					>
+						{showLoading ? (
+							<span className="flex items-center gap-2">
+								<svg
+									className="animate-spin h-4 w-4"
+									xmlns="http://www.w3.org/2000/svg"
+									fill="none"
+									viewBox="0 0 24 24"
+								>
+									<circle
+										className="opacity-25"
+										cx="12"
+										cy="12"
+										r="10"
+										stroke="currentColor"
+										strokeWidth="4"
+									></circle>
+									<path
+										className="opacity-75"
+										fill="currentColor"
+										d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+									></path>
+								</svg>
+								{mode === "propose" ? "Proposing..." : mode === "sign" ? "Signing..." : "Executing..."}
+							</span>
+						) : (
+							<>
+								{mode === "propose" ? "Propose Transaction" : mode === "sign" ? "Sign Transaction" : "Execute Transaction"}
+							</>
+						)}
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}

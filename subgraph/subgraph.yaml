@@ -1,0 +1,91 @@
+specVersion: 0.0.5
+schema:
+  file: ./schema.graphql
+dataSources:
+  # Factory kontratını dinle
+  - kind: ethereum
+    name: ArtSenseFactory
+    network: sepolia
+    source:
+      address: "0x3c3b6b53fc5adac96009bd02383ebb5c2480e144" # Factory contract address from LatestDeployment.json
+      abi: ArtSenseFactory
+      startBlock: 10299797 # Factory deployment block
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.7
+      language: wasm/assemblyscript
+      entities:
+        - FactoryEvent
+        - ArtSenseContract
+      abis:
+        - name: ArtSenseFactory
+          file: ./abis/ArtSenseFactory.json
+        - name: ArtSenseV3
+          file: ./abis/ArtSenseV3.json
+      eventHandlers:
+        - event: ArtSenseCreated(indexed address,string,string,indexed address)
+          handler: handleArtSenseCreated
+      file: ./src/factory.ts
+
+templates:
+  # Dinamik olarak yeni kontratlar için data source oluştur
+  - kind: ethereum
+    name: ArtSenseV3
+    network: sepolia
+    source:
+      abi: ArtSenseV3
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.7
+      language: wasm/assemblyscript
+      entities:
+        - Event
+      abis:
+        - name: ArtSenseV3
+          file: ./abis/ArtSenseV3.json
+      eventHandlers:
+        - event: Purchased(indexed address,uint256,uint256,bool)
+          handler: handlePurchased
+        - event: Minted(indexed address,uint256,uint256)
+          handler: handleMinted
+        - event: Refunded(indexed address,uint256,uint256,bool)
+          handler: handleRefunded
+        - event: BoughtRefunded(indexed address,uint256,uint256)
+          handler: handleBoughtRefunded
+        - event: ProceedsPaid(indexed address,indexed uint256,uint256,bool)
+          handler: handleProceedsPaid
+        - event: Withdraw(indexed address,uint256)
+          handler: handleWithdraw
+        - event: Deposit(indexed address,uint256)
+          handler: handleDeposit
+        - event: OwnerMinted(indexed address,uint256)
+          handler: handleOwnerMinted
+        - event: ContractURIUpdated(string)
+          handler: handleContractURIUpdated
+        - event: SaleEnabledUpdated(indexed bool)
+          handler: handleSaleEnabledUpdated
+        - event: MaxPerWalletUpdated(indexed uint256)
+          handler: handleMaxPerWalletUpdated
+        - event: PaymentTokenUpdated(indexed address,indexed address)
+          handler: handlePaymentTokenUpdated
+        - event: SaleQuantitiesUpdated(uint256,uint256)
+          handler: handleSaleQuantitiesUpdated
+        - event: SalePricesUpdated(uint256,uint256)
+          handler: handleSalePricesUpdated
+        - event: RefundParamsUpdated(indexed uint96)
+          handler: handleRefundParamsUpdated
+        - event: DueDateUpdated(indexed uint256,indexed uint256)
+          handler: handleDueDateUpdated
+        - event: AuctionProceedsPerTokenUpdated(indexed uint256,indexed uint256)
+          handler: handleAuctionProceedsPerTokenUpdated
+        - event: RoleGranted(indexed bytes32,indexed address,indexed address)
+          handler: handleRoleGranted
+        - event: RoleRevoked(indexed bytes32,indexed address,indexed address)
+          handler: handleRoleRevoked
+        - event: RoleAdminChanged(indexed bytes32,indexed bytes32,indexed bytes32)
+          handler: handleRoleAdminChanged
+        - event: WalletLimitExclusionUpdated(indexed address,indexed bool)
+          handler: handleWalletLimitExclusionUpdated
+        - event: Transfer(indexed address,indexed address,indexed uint256)
+          handler: handleTransfer
+      file: ./src/artsense.ts

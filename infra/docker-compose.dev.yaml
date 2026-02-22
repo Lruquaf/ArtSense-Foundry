@@ -1,0 +1,109 @@
+name: artsense-infra-dev
+
+services:
+    postgres:
+        container_name: artsense-infra-postgres-dev
+        image: postgres:16-alpine
+        environment:
+            POSTGRES_USER: artsense
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password}
+            POSTGRES_DB: artsense_dev
+        ports:
+            - "5432:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        restart: unless-stopped
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U artsense -d artsense_dev"]
+            interval: 5s
+            timeout: 5s
+            retries: 5
+
+    dashboard:
+        container_name: artsense-infra-dashboard-dev
+        build:
+            context: ..
+            dockerfile: apps/dashboard/Dockerfile.dev
+        ports:
+            - "5173:5173"
+        environment:
+            - PORT=5173
+            - NODE_ENV=development
+            - NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
+            - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
+            - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS}
+            # Worker API URL (browser reaches worker on host port)
+            - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+            # Safe Multisig Configuration
+            - NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS:-}
+            - NEXT_PUBLIC_SAFE_SIGNER_1=${NEXT_PUBLIC_SAFE_SIGNER_1:-}
+            - NEXT_PUBLIC_SAFE_SIGNER_2=${NEXT_PUBLIC_SAFE_SIGNER_2:-}
+            - NEXT_PUBLIC_SAFE_SIGNER_3=${NEXT_PUBLIC_SAFE_SIGNER_3:-}
+            # Safe API Key - required for Transaction Service (https://developer.safe.global/)
+            - NEXT_PUBLIC_SAFE_API_KEY=${NEXT_PUBLIC_SAFE_API_KEY:-}
+        env_file:
+            - ../apps/dashboard/.env.local
+        depends_on:
+            - worker
+        volumes:
+            # Mount source code for hot reload
+            - ../:/repo
+            # Exclude node_modules to use container's node_modules
+            - /repo/node_modules
+            - /repo/apps/dashboard/node_modules
+            - /repo/apps/dashboard/.next
+            - /repo/packages/contracts/node_modules
+            # packages/contracts/dist will be built in container and synced to host
+            # LatestDeployment.json is mounted from host (read-only)
+        restart: unless-stopped
+        # Dashboard doesn't depend on ngrok - ngrok depends on dashboard
+
+    worker:
+        container_name: artsense-infra-worker-dev
+        build:
+            context: ..
+            dockerfile: apps/worker/Dockerfile.dev
+        ports:
+            - "3000:3000"
+        environment:
+            - NODE_ENV=development
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
+            - ALCHEMY_WEBHOOK_SIGNING_KEY=${ALCHEMY_WEBHOOK_SIGNING_KEY:-}
+            - CONTRACT_ADDRESS=${CONTRACT_ADDRESS:-}
+            - SLACK_ALERT_WEBHOOK_URL=${SLACK_ALERT_WEBHOOK_URL:-}
+            - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
+            - ETHERSCAN_BASE=${ETHERSCAN_BASE:-https://sepolia.etherscan.io}
+        env_file:
+            - ../apps/worker/.env.local
+        depends_on:
+            postgres:
+                condition: service_healthy
+        volumes:
+            # Mount source code for hot reload
+            - ../:/repo
+            # Exclude node_modules to use container's node_modules
+            - /repo/node_modules
+            - /repo/apps/worker/node_modules
+            - /repo/apps/worker/dist
+            - /repo/packages/contracts/node_modules
+            # Exclude dist folders - they will be built fresh in container
+            - /repo/packages/contracts/dist
+            - /repo/packages/db/dist
+            # LatestDeployment.json is mounted from host (read-only)
+        restart: unless-stopped
+
+    ngrok:
+        container_name: artsense-infra-ngrok-dev
+        image: ngrok/ngrok:latest
+        command: http worker:3000 --log=stdout
+        environment:
+            - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+        ports:
+            - "4040:4040"  # ngrok web interface
+        restart: unless-stopped
+        depends_on:
+            worker:
+                condition: service_started
+
+volumes:
+    postgres_data:

@@ -1,0 +1,27 @@
+FROM node:20-alpine
+WORKDIR /repo
+
+# Build dependencies (for native modules)
+RUN apk add --no-cache python3 make g++
+
+# Copy only package files for dependency installation (cached layer)
+COPY package.json package-lock.json* ./
+COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
+COPY packages/db/package.json packages/db/tsconfig.json ./packages/db/
+COPY apps/worker/package.json apps/worker/tsconfig.json ./apps/worker/
+
+# Install ALL dependencies (including devDependencies for dev tools)
+# Use BuildKit cache mount for npm cache (reduces disk usage)
+RUN --mount=type=cache,target=/root/.npm \
+	npm install --prefer-offline --no-audit
+
+# Copy entrypoint script
+COPY infra/docker-entrypoint-worker.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+ENV NODE_ENV=development
+EXPOSE 3000
+
+# Source code will be mounted as volume in docker-compose
+# Entrypoint will build packages and start dev server
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

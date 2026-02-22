@@ -1,0 +1,233 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { getAddress, isAddress } from "viem";
+import type { FunctionParam } from "@/lib/tx-builder/types";
+import { validateParam } from "@/lib/tx-builder/validation";
+import { usePaymentToken } from "@/lib/hooks";
+import { formatNumber } from "@/lib/format";
+
+interface ParameterInputProps {
+	param: FunctionParam;
+	value: any;
+	onChange: (value: any) => void;
+	error?: string;
+}
+
+export function ParameterInput({
+	param,
+	value,
+	onChange,
+	error,
+}: ParameterInputProps) {
+	const [localError, setLocalError] = useState<string | undefined>();
+
+	const handleChange = (newValue: any) => {
+		onChange(newValue);
+
+		// Real-time validation
+		const result = validateParam(param, newValue);
+		if (!result.valid) {
+			setLocalError(result.error);
+		} else {
+			setLocalError(undefined);
+		}
+	};
+
+	const displayError = error || localError;
+
+	if (param.type === "address") {
+		const handleAddressChange = (inputValue: string) => {
+			// Auto-format to checksummed address if valid
+			if (inputValue && isAddress(inputValue)) {
+				try {
+					const checksummed = getAddress(inputValue);
+					handleChange(checksummed);
+				} catch {
+					handleChange(inputValue);
+				}
+			} else {
+				handleChange(inputValue);
+			}
+		};
+
+		return (
+			<div>
+				<input
+					type="text"
+					value={value || ""}
+					onChange={(e) => handleAddressChange(e.target.value)}
+					onBlur={(e) => {
+						// On blur, try to checksum if valid address
+						if (e.target.value && isAddress(e.target.value)) {
+							try {
+								const checksummed = getAddress(e.target.value);
+								handleChange(checksummed);
+							} catch {
+								// Invalid address, validation will catch it
+							}
+						}
+					}}
+					placeholder={param.placeholder || "0x..."}
+					className={`w-full rounded border px-2 py-1 font-mono text-xs ${
+						displayError
+							? "border-red-500 focus:border-red-500 focus:ring-red-500"
+							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+					}`}
+				/>
+				{displayError && (
+					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
+				)}
+			</div>
+		);
+	}
+
+	if (param.type === "uint256" || param.type === "uint96") {
+		const { info: paymentTokenInfo } = usePaymentToken();
+		const [humanReadable, setHumanReadable] = useState<string>("");
+
+		// Convert to human-readable format when value changes
+		useEffect(() => {
+			if (!value || !paymentTokenInfo) {
+				setHumanReadable("");
+				return;
+			}
+
+			try {
+				const bigintValue = BigInt(value);
+				const decimals = paymentTokenInfo.decimals || 6;
+				const divisor = BigInt(10 ** decimals);
+				const wholePart = bigintValue / divisor;
+				const fractionalPart = bigintValue % divisor;
+				
+				if (fractionalPart === 0n) {
+					setHumanReadable(wholePart.toString());
+				} else {
+					const fractionalStr = fractionalPart.toString().padStart(decimals, "0");
+					const trimmed = fractionalStr.replace(/0+$/, "");
+					setHumanReadable(`${wholePart}.${trimmed}`);
+				}
+			} catch {
+				setHumanReadable("");
+			}
+		}, [value, paymentTokenInfo]);
+
+		// Check if amount exceeds balance (for withdraw/deposit)
+		const exceedsBalance =
+			paymentTokenInfo &&
+			value &&
+			(param.name === "amount") &&
+			((param.name === "amount" && paymentTokenInfo.userBalance !== null) ||
+				paymentTokenInfo.contractBalance !== null);
+
+		const balanceToCheck =
+			param.name === "amount" && paymentTokenInfo
+				? paymentTokenInfo.userBalance !== null
+					? paymentTokenInfo.userBalance
+					: paymentTokenInfo.contractBalance
+				: null;
+
+		const exceedsBalanceError =
+			exceedsBalance &&
+			balanceToCheck !== null &&
+			value &&
+			BigInt(value) > balanceToCheck;
+
+		return (
+			<div>
+				<div className="flex gap-2">
+					<div className="flex-1">
+						<input
+							type="text"
+							value={value || ""}
+							onChange={(e) => handleChange(e.target.value)}
+							placeholder={param.placeholder || "0"}
+							className={`w-full rounded border px-2 py-1 text-xs ${
+								displayError || exceedsBalanceError
+									? "border-red-500 focus:border-red-500 focus:ring-red-500"
+									: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							}`}
+						/>
+					</div>
+					{paymentTokenInfo && humanReadable && (
+						<div className="flex items-center text-xs text-neutral-600 dark:text-neutral-400 px-2 py-1 border border-neutral-300 rounded dark:border-neutral-700">
+							≈ {humanReadable} {paymentTokenInfo.symbol}
+						</div>
+					)}
+				</div>
+				{paymentTokenInfo && balanceToCheck !== null && (
+					<p className="mt-0.5 text-xs text-neutral-500">
+						Balance: {formatNumber(balanceToCheck.toString())} {paymentTokenInfo.symbol}
+					</p>
+				)}
+				{exceedsBalanceError && (
+					<p className="mt-0.5 text-xs text-red-600">
+						⚠️ Amount exceeds available balance
+					</p>
+				)}
+				{displayError && (
+					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
+				)}
+			</div>
+		);
+	}
+
+	if (param.type === "bool") {
+		return (
+			<div>
+				<div className="flex gap-3">
+					<label className="flex items-center gap-1.5 cursor-pointer">
+						<input
+							type="radio"
+							name={param.name}
+							checked={value === true || value === "true"}
+							onChange={() => handleChange(true)}
+							className="h-3 w-3 border-neutral-300 text-blue-600 focus:ring-blue-500"
+						/>
+						<span className="text-xs text-neutral-700 dark:text-neutral-300">
+							True
+						</span>
+					</label>
+					<label className="flex items-center gap-1.5 cursor-pointer">
+						<input
+							type="radio"
+							name={param.name}
+							checked={value === false || value === "false"}
+							onChange={() => handleChange(false)}
+							className="h-3 w-3 border-neutral-300 text-blue-600 focus:ring-blue-500"
+						/>
+						<span className="text-xs text-neutral-700 dark:text-neutral-300">
+							False
+						</span>
+					</label>
+				</div>
+				{displayError && (
+					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
+				)}
+			</div>
+		);
+	}
+
+	if (param.type === "string") {
+		return (
+			<div>
+				<input
+					type="text"
+					value={value || ""}
+					onChange={(e) => handleChange(e.target.value)}
+					placeholder={param.placeholder || ""}
+					className={`w-full rounded border px-2 py-1 text-xs ${
+						displayError
+							? "border-red-500 focus:border-red-500 focus:ring-red-500"
+							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+					}`}
+				/>
+				{displayError && (
+					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
+				)}
+			</div>
+		);
+	}
+
+	return null;
+}

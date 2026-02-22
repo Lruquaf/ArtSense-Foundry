@@ -1,0 +1,321 @@
+#!/bin/bash
+# Tek Docker yönetim script'i - Tüm servisleri yönetir
+# Kullanım: ./docker.sh [dev|prod|stop|clean|logs|restart]
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+COMPOSE_FILE="docker-compose.yaml"
+COMPOSE_DEV_FILE="docker-compose.dev.yaml"
+
+# Renkler
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Yardım mesajı
+show_help() {
+    echo -e "${BLUE}Docker Yönetim Script'i${NC}"
+    echo ""
+    echo "Kullanım: ./docker.sh [komut]"
+    echo ""
+    echo "Komutlar:"
+    echo "  dev       - Dev ortamını başlat (hot reload, volume mount)"
+    echo "  prod      - Production ortamını build et ve başlat"
+    echo "  stop      - Tüm servisleri durdur"
+    echo "  clean     - Tüm servisleri durdur ve temizle (volume'lar hariç)"
+    echo "  clean-all - Tüm servisleri durdur, temizle VE volume'ları sil (VERİTABANI SİLİNİR!)"
+    echo "  logs      - Logları göster (tüm servisler)"
+    echo "  restart   - Servisleri yeniden başlat"
+    echo "  rebuild   - Servisleri rebuild et (yeni paketler için)"
+    echo "  status    - Container durumlarını göster"
+    echo ""
+    echo "Örnekler:"
+    echo "  ./docker.sh dev          # Dev ortamını başlat"
+    echo "  ./docker.sh prod        # Production build ve start"
+    echo "  ./docker.sh logs worker  # Sadece worker logları"
+    echo "  ./docker.sh rebuild worker  # Worker'ı rebuild et (yeni paketler için)"
+    echo "  ./docker.sh stop         # Tüm servisleri durdur"
+}
+
+# Hata kontrolü
+check_requirements() {
+    if ! command -v docker &> /dev/null; then
+        echo -e "${RED}❌ Docker bulunamadı. Lütfen Docker'ı yükleyin.${NC}"
+        exit 1
+    fi
+
+    if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
+        echo -e "${RED}❌ docker-compose bulunamadı. Lütfen docker-compose'u yükleyin.${NC}"
+        exit 1
+    fi
+
+    # docker compose (v2) veya docker-compose (v1) kontrolü
+    if docker compose version &> /dev/null; then
+        COMPOSE_CMD="docker compose"
+    else
+        COMPOSE_CMD="docker-compose"
+    fi
+}
+
+# Dev ortamını başlat
+start_dev() {
+    echo -e "${GREEN}🚀 Dev ortamını başlatıyorum...${NC}"
+    echo ""
+    
+    check_requirements
+    
+    echo -e "${BLUE}📦 Servisleri build ediyorum (cache ile)...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build
+    
+    echo -e "${BLUE}🚀 Servisleri başlatıyorum...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" up -d
+    
+    echo ""
+    echo -e "${GREEN}✅ Dev ortamı başlatıldı!${NC}"
+    echo ""
+    echo -e "${BLUE}📊 Servis URL'leri:${NC}"
+    echo "   - Dashboard: http://localhost:5173"
+    echo "   - Worker API: http://localhost:3000"
+    echo "   - Ngrok UI: http://localhost:4040"
+    echo "   - PostgreSQL: localhost:5432"
+    echo ""
+    echo -e "${YELLOW}💡 Logları görmek için: ./docker.sh logs${NC}"
+}
+
+# Production ortamını build et ve başlat
+start_prod() {
+    echo -e "${GREEN}🏗️  Production ortamını build ediyorum...${NC}"
+    echo ""
+    
+    check_requirements
+    
+    # Pre-build check çalıştır
+    if [ -f "../scripts/pre-build-check.sh" ]; then
+        echo -e "${BLUE}🔍 Pre-build check çalıştırıyorum...${NC}"
+        cd ..
+        bash scripts/pre-build-check.sh
+        cd "$SCRIPT_DIR"
+        echo ""
+    fi
+    
+    echo -e "${BLUE}📦 Servisleri build ediyorum (cache olmadan)...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache
+    
+    echo -e "${BLUE}🚀 Servisleri başlatıyorum...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_FILE" up -d
+    
+    echo ""
+    echo -e "${GREEN}✅ Production ortamı başlatıldı!${NC}"
+    echo ""
+    echo -e "${BLUE}📊 Servis URL'leri:${NC}"
+    echo "   - Dashboard: http://localhost:5173"
+    echo "   - Worker API: http://localhost:3000"
+    echo "   - Ngrok UI: http://localhost:4040"
+    echo ""
+    echo -e "${YELLOW}💡 Logları görmek için: ./docker.sh logs${NC}"
+}
+
+# Servisleri durdur
+stop_services() {
+    echo -e "${YELLOW}🛑 Servisleri durduruyorum...${NC}"
+    
+    check_requirements
+    
+    # Dev ve prod'u durdur
+    $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" down 2>/dev/null || true
+    $COMPOSE_CMD -f "$COMPOSE_FILE" down 2>/dev/null || true
+    
+    echo -e "${GREEN}✅ Tüm servisler durduruldu.${NC}"
+}
+
+# Temizle (volume'lar hariç)
+clean_services() {
+    echo -e "${YELLOW}🧹 Servisleri temizliyorum (volume'lar korunuyor)...${NC}"
+    
+    check_requirements
+    
+    stop_services
+    
+    # Container'ları ve image'ları temizle
+    echo -e "${BLUE}🗑️  Container'ları ve image'ları temizliyorum...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" down --rmi local 2>/dev/null || true
+    $COMPOSE_CMD -f "$COMPOSE_FILE" down --rmi local 2>/dev/null || true
+    
+    echo -e "${GREEN}✅ Temizlik tamamlandı.${NC}"
+}
+
+# Tam temizlik (volume'lar dahil - DİKKAT!)
+clean_all() {
+    echo -e "${RED}⚠️  DİKKAT: Bu işlem TÜM volume'ları silecek (veritabanı dahil)!${NC}"
+    read -p "Devam etmek istediğinizden emin misiniz? (yes/no): " confirm
+    
+    if [ "$confirm" != "yes" ]; then
+        echo -e "${YELLOW}İşlem iptal edildi.${NC}"
+        exit 0
+    fi
+    
+    echo -e "${YELLOW}🧹 Tüm servisleri ve volume'ları temizliyorum...${NC}"
+    
+    check_requirements
+    
+    stop_services
+    
+    # Volume'lar dahil temizle
+    echo -e "${BLUE}🗑️  Container'ları, image'ları ve volume'ları temizliyorum...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" down -v --rmi local 2>/dev/null || true
+    $COMPOSE_CMD -f "$COMPOSE_FILE" down -v --rmi local 2>/dev/null || true
+    
+    echo -e "${GREEN}✅ Tam temizlik tamamlandı.${NC}"
+}
+
+# Logları göster
+show_logs() {
+    check_requirements
+    
+    SERVICE="${2:-}"
+    
+    if [ -z "$SERVICE" ]; then
+        echo -e "${BLUE}📋 Tüm servislerin logları:${NC}"
+        echo -e "${YELLOW}(Ctrl+C ile çıkış)${NC}"
+        echo ""
+        # Dev veya prod hangisi çalışıyorsa onun loglarını göster
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" logs -f
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" logs -f
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı.${NC}"
+        fi
+    else
+        echo -e "${BLUE}📋 $SERVICE servisinin logları:${NC}"
+        echo -e "${YELLOW}(Ctrl+C ile çıkış)${NC}"
+        echo ""
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "$SERVICE.*Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" logs -f "$SERVICE"
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "$SERVICE.*Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" logs -f "$SERVICE"
+        else
+            echo -e "${YELLOW}⚠️  $SERVICE servisi çalışmıyor.${NC}"
+        fi
+    fi
+}
+
+# Durum göster
+show_status() {
+    check_requirements
+    
+    echo -e "${BLUE}📊 Dev ortamı durumu:${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps 2>/dev/null || echo "  Çalışmıyor"
+    echo ""
+    echo -e "${BLUE}📊 Production ortamı durumu:${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_FILE" ps 2>/dev/null || echo "  Çalışmıyor"
+}
+
+# Yeniden başlat
+restart_services() {
+    check_requirements
+    
+    SERVICE="${2:-}"
+    
+    if [ -z "$SERVICE" ]; then
+        echo -e "${YELLOW}🔄 Tüm servisleri yeniden başlatıyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" restart
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" restart
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı.${NC}"
+        fi
+    else
+        echo -e "${YELLOW}🔄 $SERVICE servisini yeniden başlatıyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "$SERVICE.*Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" restart "$SERVICE"
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "$SERVICE.*Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" restart "$SERVICE"
+        else
+            echo -e "${YELLOW}⚠️  $SERVICE servisi çalışmıyor.${NC}"
+        fi
+    fi
+    
+    echo -e "${GREEN}✅ Yeniden başlatma tamamlandı.${NC}"
+}
+
+# Rebuild servis (dev ortamı için)
+rebuild_service() {
+    check_requirements
+    
+    SERVICE="${2:-}"
+    
+    if [ -z "$SERVICE" ]; then
+        echo -e "${YELLOW}🔄 Tüm servisleri rebuild ediyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            echo -e "${BLUE}📦 Dev servisleri rebuild ediyorum...${NC}"
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build --no-cache
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" up -d
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            echo -e "${BLUE}📦 Production servisleri rebuild ediyorum...${NC}"
+            $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache
+            $COMPOSE_CMD -f "$COMPOSE_FILE" up -d
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı. Dev ortamını başlatmak için: ./docker.sh dev${NC}"
+        fi
+    else
+        echo -e "${YELLOW}🔄 $SERVICE servisini rebuild ediyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build --no-cache "$SERVICE"
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" up -d "$SERVICE"
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache "$SERVICE"
+            $COMPOSE_CMD -f "$COMPOSE_FILE" up -d "$SERVICE"
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı. Dev ortamını başlatmak için: ./docker.sh dev${NC}"
+        fi
+    fi
+    
+    echo -e "${GREEN}✅ Rebuild tamamlandı.${NC}"
+}
+
+# Ana komut yönlendirme
+case "${1:-}" in
+    dev)
+        start_dev
+        ;;
+    prod)
+        start_prod
+        ;;
+    stop)
+        stop_services
+        ;;
+    clean)
+        clean_services
+        ;;
+    clean-all)
+        clean_all
+        ;;
+    logs)
+        show_logs "$@"
+        ;;
+    status)
+        show_status
+        ;;
+    restart)
+        restart_services "$@"
+        ;;
+    rebuild)
+        rebuild_service "$@"
+        ;;
+    help|--help|-h|"")
+        show_help
+        ;;
+    *)
+        echo -e "${RED}❌ Bilinmeyen komut: $1${NC}"
+        echo ""
+        show_help
+        exit 1
+        ;;
+esac

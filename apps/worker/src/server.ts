@@ -1,0 +1,82 @@
+import express, { json, text } from "express";
+import cors from "cors";
+import webhookRoutes from "./routes/webhook.js";
+import eventsRoutes from "./routes/events.js";
+import alertsRoutes from "./routes/alerts.js";
+import healthRoutes from "./routes/health.js";
+
+const app = express();
+const PORT = Number(process.env.PORT ?? 3000);
+
+// Webhook endpoint'i için özel CORS ayarı (tüm origin'lere izin ver - webhook'lar server-to-server)
+// Bu middleware'i route'lardan ÖNCE tanımlamalıyız
+app.use("/api/webhook", cors({ origin: "*" }));
+
+// CORS middleware - allow requests from dashboard (localhost:5173)
+app.use(
+	cors({
+		origin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+		credentials: true,
+	}),
+);
+
+// Health / root
+app.get("/", (_req, res) => {
+	res.json({
+		service: "worker",
+		status: "ok",
+		timestamp: new Date().toISOString(),
+		endpoints: {
+			webhook: "POST /api/webhook",
+			events: "GET /api/events",
+			eventsStream: "GET /api/events/stream (SSE)",
+			eventsStats: "GET /api/events/stats",
+			backfillIncremental: "POST /api/events/backfill-incremental",
+			gapBackfill: "POST /api/events/gap-backfill",
+			alerts: "GET /api/alerts",
+			alertsStream: "GET /api/alerts/stream (SSE)",
+			health: "GET /api/health",
+		},
+	});
+});
+
+// Webhook: raw body as string for signature verification
+app.use("/api/webhook", text({ type: "*/*" }), webhookRoutes);
+
+// Events API
+app.use("/api/events", eventsRoutes);
+
+// Alerts API
+app.use("/api/alerts", alertsRoutes);
+
+// Health API
+app.use("/api/health", healthRoutes);
+
+// Error handler - tüm hataları yakala
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+	console.error("[server] ❌ Unhandled error:", err);
+	console.error("[server] Error stack:", err.stack);
+	res.status(500).json({
+		error: "Internal server error",
+		message: err.message,
+		timestamp: new Date().toISOString(),
+	});
+});
+
+// 404 handler
+app.use((_req: express.Request, res: express.Response) => {
+	res.status(404).json({
+		error: "Not found",
+		message: "The requested endpoint does not exist",
+		timestamp: new Date().toISOString(),
+	});
+});
+
+export function startServer(): Promise<void> {
+	return new Promise((resolve) => {
+		app.listen(PORT, () => {
+			console.log(`[worker] 🚀 API listening on port ${PORT}`);
+			resolve();
+		});
+	});
+}

@@ -1,0 +1,45 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/.cache
+**/.DS_Store
+
+.git
+.gitignore
+README.md
+*.md
+
+# Infra – sadece entrypoint script'leri build için gerekli
+infra/*
+!infra/docker-entrypoint-worker.sh
+!infra/docker-entrypoint-dashboard.sh
+
+# Foundry – sadece ABI ve LatestDeployment.json gerekli (COPY ile alınacak)
+foundry/cache
+foundry/broadcast
+foundry/script
+foundry/scripts
+foundry/src
+foundry/test
+foundry/*.md
+foundry/.env*
+foundry/foundry.lock
+foundry/Makefile
+# foundry/LatestDeployment.json - NOT ignored, needed for contract address resolution
+
+# Test files
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+test/
+
+# Development files
+**/.env.local
+**/.env.example
+.vscode
+.idea
+
+# Documentation
+**/*.md
