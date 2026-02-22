@@ -618,7 +618,7 @@ test:
 	forge test -vvv
 
 test-unit:
-	forge test --match-path "test/unit/ArtSenseV2Optimized/*.t.sol"
+	forge test --match-path "test/unit/ArtSenseV3/*.t.sol"
 
 test-invariant:
 	forge test --match-path "test/invariant/ArtSenseV3/Invariant.t.sol" -vvv
