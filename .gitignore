@@ -1,3 +1,8 @@
+# -----------------------------------------------------------------------------
+# Proje kökü — tüm klasörler (foundry, apps, packages, subgraph, infra, docs)
+# için tek .gitignore. Git işlemleri yalnızca kökten yürütülür.
+# -----------------------------------------------------------------------------
+
 # OS / editor
 .DS_Store
 **/.DS_Store
@@ -5,83 +10,62 @@
 *.swo
 *~
 
-# Foundry artifacts (foundry project lives in foundry/; ignore if generated at root by mistake)
-/cache/
-/out/
-/coverage-artsense
-/lcov-artsense.info
-/lcov.info
-/lib/
-foundry/broadcast/**/run-*.json
-!foundry/broadcast/**/run-latest.json
-# Foundry (artık foundry/ altında)
+# -----------------------------------------------------------------------------
+# Foundry (foundry/ altındaki proje)
+# -----------------------------------------------------------------------------
 foundry/cache/
 foundry/out/
-
-
-# Broadcast: development / dry-run logları ignore et, geri kalanı takip et
-!/foundry/broadcast
+foundry/lib/
+# Broadcast: local anvil (31337) ve dry-run logları commit etme
 foundry/broadcast/*/31337/
 foundry/broadcast/**/dry-run/
+# Opsiyonel: tüm run-*.json ignore, sadece run-latest.json takip et
+foundry/broadcast/**/run-*.json
+!foundry/broadcast/**/run-latest.json
 
-# Eski kök path'ler (artık kullanılmıyor; zararsız bırakıldı)
-/cache/
-/out/
 
 
-# Folders for Admin Dashboard
-apps/
-packages/
-
-# Docs
-docs/
-
-# Environment files - ignore all env files except .env.example (template)
+# -----------------------------------------------------------------------------
+# Environment — tüm dizinler
+# -----------------------------------------------------------------------------
 .env
 .env.*
-*.env
-*.env.local
-*.env.*.local
+!.env.example
+!**/.env.example
 .envrc
 .env.backup
 .env.production
 .env.development
 .env.test
 .env.staging
-**/.env
 **/.env.local
-**/.env.*
 **/.env.*.local
-!.env.example
-!**/.env.example
 
-# Node Modules
+# -----------------------------------------------------------------------------
+# Node / build
+# -----------------------------------------------------------------------------
 node_modules/
-
-# Next.js build output (do not commit)
 **/.next/
 .next/
-
-# TypeScript / Node build output
 **/dist/
 dist/
-
-# Old dashboard Prisma (moved to packages/db)
-apps/dashboard/prisma/
-
-# DB backups (do not commit)
-packages/db/backups/
-
-# Logs and misc
-*.log
-npm-debug.log*
 .turbo
 .vercel
-# Dotenv file
-.env
 
-# Coverage files
+# -----------------------------------------------------------------------------
+# Uygulama / paket özel
+# -----------------------------------------------------------------------------
+# Eski dashboard Prisma (artık packages/db kullanılıyor)
+apps/dashboard/prisma/
+# DB yedekleri
+packages/db/backups/
+
+# -----------------------------------------------------------------------------
+# Test / coverage / log
+# -----------------------------------------------------------------------------
 /coverage-artsense
+foundry/coverage-artsense
 lcov-artsense.info
 lcov.info
-node_modules
+*.log
+npm-debug.log*
