@@ -1,0 +1,2863 @@
+{
+	"networks": {
+		"sepolia": {
+			"chainId": 11155111,
+			"ArtSenseV3": {
+				"address": "0xf99c22f345f4ac786639bd5ef9ed3a4113a8b373",
+				"abi": [
+					{
+						"type": "constructor",
+						"inputs": [
+							{
+								"name": "p",
+								"type": "tuple",
+								"internalType": "struct ArtSenseV3.InitParams",
+								"components": [
+									{
+										"name": "name",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "symbol",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "multisigAdmin",
+										"type": "address",
+										"internalType": "address"
+									},
+									{
+										"name": "operators",
+										"type": "address[]",
+										"internalType": "address[]"
+									},
+									{
+										"name": "paymentToken",
+										"type": "address",
+										"internalType": "address"
+									},
+									{
+										"name": "maxSupply",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "reserveSupply",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "publicSupply",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "dueDate",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "refundFeeBps",
+										"type": "uint96",
+										"internalType": "uint96"
+									},
+									{
+										"name": "maxPerWallet",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "preSaleQty",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "openSaleQty",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "preSalePrice",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "openSalePrice",
+										"type": "uint256",
+										"internalType": "uint256"
+									}
+								]
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "BPS_DENOM",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint96",
+								"internalType": "uint96"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "DEFAULT_ADMIN_ROLE",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "MAX_SUPPLY",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "OPERATOR_ROLE",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "PUBLIC_SUPPLY",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "RESERVE_SUPPLY",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "TOKEN_DECIMALS",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint8",
+								"internalType": "uint8"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "addWalletLimitExcludedWallet",
+						"inputs": [
+							{
+								"name": "wallet",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "approve",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "payable"
+					},
+					{
+						"type": "function",
+						"name": "auctionProceedsPerToken",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "balanceOf",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "computeTotalPrice",
+						"inputs": [
+							{
+								"name": "currentPublicMinted",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "total",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "contractURI",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "currentPrice",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "deposit",
+						"inputs": [
+							{
+								"name": "amount",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "dueDate",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getAllOwners",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address[]",
+								"internalType": "address[]"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getApproved",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getRefundedTokens",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256[]",
+								"internalType": "uint256[]"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getRoleAdmin",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getWalletLimitExcludedAddresses",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "wallets",
+								"type": "address[]",
+								"internalType": "address[]"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "grantRole",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							},
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "hasRole",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							},
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "isApprovedForAll",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "operator",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "isWalletLimitExcluded",
+						"inputs": [
+							{
+								"name": "wallet",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "excluded",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "maxPerWallet",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "name",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "openSalePrice",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "openSaleQuantity",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "ownerMint",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "ownerOf",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "pause",
+						"inputs": [],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "paused",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "payProceeds",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "isOnchain",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "paymentToken",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "contract IERC20"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "preSalePrice",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "preSaleQuantity",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "publicMinted",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "purchase",
+						"inputs": [
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "purchaseForWeb2User",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "refund",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "refundFeeBps",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint96",
+								"internalType": "uint96"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "refundForWeb2User",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "refundedTokens",
+						"inputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "removeWalletLimitExcludedWallet",
+						"inputs": [
+							{
+								"name": "wallet",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "renounceRole",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							},
+							{
+								"name": "callerConfirmation",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "reservedMinted",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "revokeRole",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							},
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "safeTransferFrom",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "payable"
+					},
+					{
+						"type": "function",
+						"name": "safeTransferFrom",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "data",
+								"type": "bytes",
+								"internalType": "bytes"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "payable"
+					},
+					{
+						"type": "function",
+						"name": "saleEnabled",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "setApprovalForAll",
+						"inputs": [
+							{
+								"name": "operator",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "approved",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setAuctionProceeds",
+						"inputs": [
+							{
+								"name": "amount",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setBaseContractURI",
+						"inputs": [
+							{
+								"name": "newContractURI",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setDueDate",
+						"inputs": [
+							{
+								"name": "dueDate_",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setMaxPerWallet",
+						"inputs": [
+							{
+								"name": "newLimit",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setPaymentToken",
+						"inputs": [
+							{
+								"name": "newToken",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setRefundParams",
+						"inputs": [
+							{
+								"name": "refundFeeBps_",
+								"type": "uint96",
+								"internalType": "uint96"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setSaleEnabled",
+						"inputs": [
+							{
+								"name": "isEnabled",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setSalePrices",
+						"inputs": [
+							{
+								"name": "p1",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "p2",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setSaleQuantities",
+						"inputs": [
+							{
+								"name": "q1",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "q2",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "setTokenURIs",
+						"inputs": [
+							{
+								"name": "newBaseTokenURI",
+								"type": "string",
+								"internalType": "string"
+							},
+							{
+								"name": "newFinalTokenURI",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "supportsInterface",
+						"inputs": [
+							{
+								"name": "interfaceId",
+								"type": "bytes4",
+								"internalType": "bytes4"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "symbol",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "tokenInfo",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "salePrice",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "proceedStatus",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "tokenURI",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "tokensOfOwner",
+						"inputs": [
+							{
+								"name": "owner_",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256[]",
+								"internalType": "uint256[]"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "totalSupply",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "result",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "transferFrom",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "payable"
+					},
+					{
+						"type": "function",
+						"name": "unpause",
+						"inputs": [],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "walletLimitExcludedAddresses",
+						"inputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "withdraw",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "amount",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "event",
+						"name": "Approval",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "approved",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "ApprovalForAll",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "operator",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "approved",
+								"type": "bool",
+								"indexed": false,
+								"internalType": "bool"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "AuctionProceedsPerTokenUpdated",
+						"inputs": [
+							{
+								"name": "previousAmount",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							},
+							{
+								"name": "newAmount",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "BatchMetadataUpdate",
+						"inputs": [
+							{
+								"name": "_fromTokenId",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "_toTokenId",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "BoughtRefunded",
+						"inputs": [
+							{
+								"name": "buyer",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "pricePerToken",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "ConsecutiveTransfer",
+						"inputs": [
+							{
+								"name": "fromTokenId",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							},
+							{
+								"name": "toTokenId",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "from",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "ContractURIUpdated",
+						"inputs": [
+							{
+								"name": "newURI",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Deposit",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "amount",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "DueDateUpdated",
+						"inputs": [
+							{
+								"name": "previousDueDate",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							},
+							{
+								"name": "newDueDate",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "MaxPerWalletUpdated",
+						"inputs": [
+							{
+								"name": "newLimit",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "MetadataUpdate",
+						"inputs": [
+							{
+								"name": "_tokenId",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Minted",
+						"inputs": [
+							{
+								"name": "buyer",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "totalPaid",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "OwnerMinted",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Paused",
+						"inputs": [
+							{
+								"name": "account",
+								"type": "address",
+								"indexed": false,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "PaymentTokenUpdated",
+						"inputs": [
+							{
+								"name": "previousToken",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "newToken",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "ProceedsPaid",
+						"inputs": [
+							{
+								"name": "user",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							},
+							{
+								"name": "amount",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "isOnchainPayment",
+								"type": "bool",
+								"indexed": false,
+								"internalType": "bool"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Purchased",
+						"inputs": [
+							{
+								"name": "buyer",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "quantity",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "totalPaid",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "isOnchainPayment",
+								"type": "bool",
+								"indexed": false,
+								"internalType": "bool"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "RefundParamsUpdated",
+						"inputs": [
+							{
+								"name": "refundFeeBps",
+								"type": "uint96",
+								"indexed": true,
+								"internalType": "uint96"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Refunded",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "paidAmount",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "isOnchainPayment",
+								"type": "bool",
+								"indexed": false,
+								"internalType": "bool"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "RoleAdminChanged",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"indexed": true,
+								"internalType": "bytes32"
+							},
+							{
+								"name": "previousAdminRole",
+								"type": "bytes32",
+								"indexed": true,
+								"internalType": "bytes32"
+							},
+							{
+								"name": "newAdminRole",
+								"type": "bytes32",
+								"indexed": true,
+								"internalType": "bytes32"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "RoleGranted",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"indexed": true,
+								"internalType": "bytes32"
+							},
+							{
+								"name": "account",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "sender",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "RoleRevoked",
+						"inputs": [
+							{
+								"name": "role",
+								"type": "bytes32",
+								"indexed": true,
+								"internalType": "bytes32"
+							},
+							{
+								"name": "account",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "sender",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "SaleEnabledUpdated",
+						"inputs": [
+							{
+								"name": "isEnabled",
+								"type": "bool",
+								"indexed": true,
+								"internalType": "bool"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "SalePricesUpdated",
+						"inputs": [
+							{
+								"name": "p1",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "p2",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "SaleQuantitiesUpdated",
+						"inputs": [
+							{
+								"name": "q1",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							},
+							{
+								"name": "q2",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Transfer",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"indexed": true,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Unpaused",
+						"inputs": [
+							{
+								"name": "account",
+								"type": "address",
+								"indexed": false,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "WalletLimitExclusionUpdated",
+						"inputs": [
+							{
+								"name": "wallet",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "isExcluded",
+								"type": "bool",
+								"indexed": true,
+								"internalType": "bool"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Withdraw",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "amount",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "error",
+						"name": "AccessControlBadConfirmation",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "AccessControlUnauthorizedAccount",
+						"inputs": [
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "neededRole",
+								"type": "bytes32",
+								"internalType": "bytes32"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "ApprovalCallerNotOwnerNorApproved",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ApprovalQueryForNonexistentToken",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__AlreadyExcluded",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__DueDateInPast",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__InsufficientBalance",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__InvalidPaymentTokenDecimals",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__MaxSupplyZero",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__NotExcluded",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__NotRefundable",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__ProceedsAlreadyPaid",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__ProceedsNotAvailableYet",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__ProceedsNotSet",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__PublicSoldOut",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__RefundEnded",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__RefundFeeTooHigh",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__RefundOngoing",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__RefundTransferOnly",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__ReserveExceeded",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__SaleOff",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__SupplyMismatch",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__TierQuantityMismatch",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__UntransferrableToken",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__WalletLimitExceeded",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__ZeroAddress",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ArtSenseV3__ZeroQuantity",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "BalanceQueryForZeroAddress",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "EnforcedPause",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "ExpectedPause",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "MintERC2309QuantityExceedsLimit",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "MintToZeroAddress",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "MintZeroQuantity",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "NotCompatibleWithSpotMints",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "OwnerQueryForNonexistentToken",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "OwnershipNotInitializedForExtraData",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "SafeERC20FailedOperation",
+						"inputs": [
+							{
+								"name": "token",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "SequentialMintExceedsLimit",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "SequentialUpToTooSmall",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "SpotMintTokenIdTooSmall",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "TokenAlreadyExists",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "TransferCallerNotOwnerNorApproved",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "TransferFromIncorrectOwner",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "TransferToNonERC721ReceiverImplementer",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "TransferToZeroAddress",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "URIQueryForNonexistentToken",
+						"inputs": []
+					}
+				]
+			},
+			"ArtSenseFactory": {
+				"address": "0x3c3b6b53fc5adac96009bd02383ebb5c2480e144",
+				"abi": [
+					{
+						"type": "constructor",
+						"inputs": [
+							{
+								"name": "initialOwner",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "count",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "createArtSense",
+						"inputs": [
+							{
+								"name": "p",
+								"type": "tuple",
+								"internalType": "struct ArtSenseV3.InitParams",
+								"components": [
+									{
+										"name": "name",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "symbol",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "multisigAdmin",
+										"type": "address",
+										"internalType": "address"
+									},
+									{
+										"name": "operators",
+										"type": "address[]",
+										"internalType": "address[]"
+									},
+									{
+										"name": "paymentToken",
+										"type": "address",
+										"internalType": "address"
+									},
+									{
+										"name": "maxSupply",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "reserveSupply",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "publicSupply",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "dueDate",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "refundFeeBps",
+										"type": "uint96",
+										"internalType": "uint96"
+									},
+									{
+										"name": "maxPerWallet",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "preSaleQty",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "openSaleQty",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "preSalePrice",
+										"type": "uint256",
+										"internalType": "uint256"
+									},
+									{
+										"name": "openSalePrice",
+										"type": "uint256",
+										"internalType": "uint256"
+									}
+								]
+							}
+						],
+						"outputs": [
+							{
+								"name": "artsense",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "getAllArtSense",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "tuple[]",
+								"internalType": "struct ArtSenseFactory.ArtSenseInfo[]",
+								"components": [
+									{
+										"name": "artsense",
+										"type": "address",
+										"internalType": "address"
+									},
+									{
+										"name": "name",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "symbol",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "deployedAt",
+										"type": "uint64",
+										"internalType": "uint64"
+									}
+								]
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getByIndex",
+						"inputs": [
+							{
+								"name": "i",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "tuple",
+								"internalType": "struct ArtSenseFactory.ArtSenseInfo",
+								"components": [
+									{
+										"name": "artsense",
+										"type": "address",
+										"internalType": "address"
+									},
+									{
+										"name": "name",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "symbol",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "deployedAt",
+										"type": "uint64",
+										"internalType": "uint64"
+									}
+								]
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "indexOf",
+						"inputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "isDeployed",
+						"inputs": [
+							{
+								"name": "artsense",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "owner",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "renounceOwnership",
+						"inputs": [],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "transferOwnership",
+						"inputs": [
+							{
+								"name": "newOwner",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "event",
+						"name": "ArtSenseCreated",
+						"inputs": [
+							{
+								"name": "artsense",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "name",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
+							},
+							{
+								"name": "symbol",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
+							},
+							{
+								"name": "deployer",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "OwnershipTransferred",
+						"inputs": [
+							{
+								"name": "previousOwner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "newOwner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "error",
+						"name": "Factory__ZeroAddress",
+						"inputs": []
+					},
+					{
+						"type": "error",
+						"name": "OwnableInvalidOwner",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "OwnableUnauthorizedAccount",
+						"inputs": [
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					}
+				]
+			},
+			"USDCMock": {
+				"address": "0x7d9ba2b52fe55349becfcbe9ebd26b7c4c023f30",
+				"abi": [
+					{
+						"type": "constructor",
+						"inputs": [
+							{
+								"name": "name_",
+								"type": "string",
+								"internalType": "string"
+							},
+							{
+								"name": "symbol_",
+								"type": "string",
+								"internalType": "string"
+							},
+							{
+								"name": "initialSupply_",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "allowance",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "spender",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "approve",
+						"inputs": [
+							{
+								"name": "spender",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "value",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "balanceOf",
+						"inputs": [
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "decimals",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint8",
+								"internalType": "uint8"
+							}
+						],
+						"stateMutability": "pure"
+					},
+					{
+						"type": "function",
+						"name": "faucet",
+						"inputs": [
+							{
+								"name": "amount",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "mint",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "amount",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "name",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "owner",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "renounceOwnership",
+						"inputs": [],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "symbol",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "totalSupply",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "transfer",
+						"inputs": [
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "value",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "transferFrom",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "value",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "",
+								"type": "bool",
+								"internalType": "bool"
+							}
+						],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "function",
+						"name": "transferOwnership",
+						"inputs": [
+							{
+								"name": "newOwner",
+								"type": "address",
+								"internalType": "address"
+							}
+						],
+						"outputs": [],
+						"stateMutability": "nonpayable"
+					},
+					{
+						"type": "event",
+						"name": "Approval",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "spender",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "value",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "OwnershipTransferred",
+						"inputs": [
+							{
+								"name": "previousOwner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "newOwner",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "Transfer",
+						"inputs": [
+							{
+								"name": "from",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "to",
+								"type": "address",
+								"indexed": true,
+								"internalType": "address"
+							},
+							{
+								"name": "value",
+								"type": "uint256",
+								"indexed": false,
+								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "error",
+						"name": "ERC20InsufficientAllowance",
+						"inputs": [
+							{
+								"name": "spender",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "allowance",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "needed",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "ERC20InsufficientBalance",
+						"inputs": [
+							{
+								"name": "sender",
+								"type": "address",
+								"internalType": "address"
+							},
+							{
+								"name": "balance",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "needed",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "ERC20InvalidApprover",
+						"inputs": [
+							{
+								"name": "approver",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "ERC20InvalidReceiver",
+						"inputs": [
+							{
+								"name": "receiver",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "ERC20InvalidSender",
+						"inputs": [
+							{
+								"name": "sender",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "ERC20InvalidSpender",
+						"inputs": [
+							{
+								"name": "spender",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "OwnableInvalidOwner",
+						"inputs": [
+							{
+								"name": "owner",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					},
+					{
+						"type": "error",
+						"name": "OwnableUnauthorizedAccount",
+						"inputs": [
+							{
+								"name": "account",
+								"type": "address",
+								"internalType": "address"
+							}
+						]
+					}
+				]
+			}
+		}
+	}
+}

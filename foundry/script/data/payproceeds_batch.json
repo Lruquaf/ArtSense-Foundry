@@ -1,0 +1,8 @@
+{
+  "count": 3,
+  "items": [
+    { "holder": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "name": "Ahmet Yılmaz", "onchain": true, "tokenId": 1 },
+    { "holder": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "name": "Ayşe Kaya", "onchain": false, "tokenId": 2 },
+    { "holder": "0x90F79bf6EB2c4f870365E785982E1f101E93b906", "name": "Mehmet Demir", "onchain": true, "tokenId": 3 }
+  ]
+}
