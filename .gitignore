@@ -1,17 +1,21 @@
-# Compiler files
+# Foundry (artık foundry/ altında)
+foundry/cache/
+foundry/out/
+
+
+# Broadcast: development / dry-run logları ignore et, geri kalanı takip et
+!/foundry/broadcast
+foundry/broadcast/*/31337/
+foundry/broadcast/**/dry-run/
+
+# Eski kök path'ler (artık kullanılmıyor; zararsız bırakıldı)
 /cache/
 /out/
-/lib/
+
 
 # Folders for Admin Dashboard
-foundry/
 apps/
 packages/
-
-# Ignores development broadcast logs
-!/broadcast
-/broadcast/*/31337/
-/broadcast/**/dry-run/
 
 # Docs
 docs/
