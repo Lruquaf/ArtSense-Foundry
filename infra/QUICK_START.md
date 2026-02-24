@@ -40,7 +40,7 @@ ngrok http 5173
 
 1. [Alchemy Dashboard](https://dashboard.alchemy.com/webhooks) → Create Webhook
 2. **Custom** seçin, **Sepolia** network
-3. **Webhook URL:** `https://abc123.ngrok.io/api/webhook`
+3. **Webhook URL:** ArtSense eventleri için `https://abc123.ngrok.io/api/webhook/artsense`, Factory (ArtSenseCreated) için `https://abc123.ngrok.io/api/webhook/factory`
 4. **GraphQL Query:**
    ```graphql
    {
@@ -67,19 +67,21 @@ ngrok http 5173
 ## 5️⃣ Signing Key'i Ekle (1 dakika)
 
 ```bash
-# apps/dashboard/.env.local dosyasını aç
-# ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key_here ekle
+# apps/worker/.env.local (veya infra/.env) dosyasını aç
+# ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=... ve ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=... ekle
 
 # Docker container'ı restart et
 cd infra
-docker-compose restart dashboard
+docker-compose restart worker
 ```
 
 ## ✅ Test Et
 
 ```bash
-# Webhook endpoint
-curl http://localhost:5173/api/webhook
+# Webhook endpoints (health)
+curl http://localhost:3000/api/webhook
+curl http://localhost:3000/api/webhook/artsense
+curl http://localhost:3000/api/webhook/factory
 
 # Event'ler
 curl http://localhost:5173/api/events

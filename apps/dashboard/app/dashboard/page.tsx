@@ -12,7 +12,9 @@ import {
 	SEPOLIA_CHAIN_ID,
 } from "@fragmented-art/contracts";
 
-import { getClient, getAlchemyApiKey, getContractAddress } from "@/lib/web3";
+import { getClient, getAlchemyApiKey } from "@/lib/web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { ContractLabel } from "@/components/ContractLabel";
 import { StatCard } from "@/components/StatCard";
 import { Skeleton } from "@/components/Skeleton";
 import {
@@ -75,13 +77,15 @@ export default function Page() {
 
 	const client = getClient();
 	const alchemyKey = getAlchemyApiKey();
-	const contractAddress = getContractAddress();
+	const { selectedContract } = useSelectedContract();
 
-	const artsense = getArtSenseV3Contract({
-		client,
-		alchemyApiKey: alchemyKey,
-		address: contractAddress,
-	});
+	const artsense = selectedContract?.address
+		? getArtSenseV3Contract({
+				client,
+				alchemyApiKey: alchemyKey,
+				address: selectedContract.address,
+			})
+		: null;
 
 	// Multicall ile tüm state'leri tek seferde oku
 	const {
@@ -124,6 +128,27 @@ export default function Page() {
 			document.removeEventListener("mousedown", handleClickOutside);
 		};
 	}, [exportMenuOpen]);
+
+	if (!selectedContract) {
+		return (
+			<main className="mx-auto max-w-6xl px-4 py-10">
+				<header className="mb-6">
+					<div className="text-sm text-neutral-500 dark:text-neutral-400">
+						ArtSenseV3 • Admin Dashboard (MVP-1) • Sepolia
+					</div>
+					<h1 className="mt-2 text-3xl font-semibold">
+						Overview / Status
+					</h1>
+				</header>
+				<div className="rounded-2xl border border-amber-500 bg-amber-50 p-6 text-amber-800 dark:border-amber-600 dark:bg-amber-950/30 dark:text-amber-200">
+					<p className="font-medium">Lütfen navbar'dan kontrat seçin.</p>
+					<p className="mt-2 text-sm opacity-90">
+						Kontrat listesi yükleniyor veya henüz bir kontrat seçilmedi.
+					</p>
+				</div>
+			</main>
+		);
+	}
 
 	if (isLoading) {
 		return (
@@ -298,15 +323,13 @@ export default function Page() {
 						Network: <b>Sepolia</b>
 					</span>
 
-					<a
-						className="rounded-full border border-neutral-200 bg-white px-3 py-1 hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950 dark:hover:bg-neutral-900"
-						href={`${ETHERSCAN_BASE}/address/${artsense.address}`}
-						target="_blank"
-						rel="noreferrer"
-						title={artsense.address}
-					>
-						Contract: <b>{shortenAddress(artsense.address)}</b>
-					</a>
+					<div className="rounded-full border border-neutral-200 bg-white px-3 py-1 dark:border-neutral-800 dark:bg-neutral-950">
+						<ContractLabel
+							address={selectedContract.address}
+							name={selectedContract.name}
+							symbol={selectedContract.symbol}
+						/>
+					</div>
 
 					<span className="rounded-full border border-neutral-200 bg-white px-3 py-1 dark:border-neutral-800 dark:bg-neutral-950">
 						RPC: <b>Alchemy</b> • <b>Multicall</b>
@@ -379,7 +402,7 @@ export default function Page() {
 										{s.refundedTokens.map((tokenId, idx) => (
 											<a
 												key={idx}
-												href={`${ETHERSCAN_BASE}/token/${artsense.address}?a=${tokenId.toString()}`}
+												href={`${ETHERSCAN_BASE}/token/${selectedContract.address}?a=${tokenId.toString()}`}
 												target="_blank"
 												rel="noreferrer"
 												className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
@@ -634,7 +657,7 @@ export default function Page() {
 									Token ID: <b>{submittedTokenId}</b>
 									{tokenInfoData && (
 										<a
-											href={`${ETHERSCAN_BASE}/token/${artsense.address}?a=${submittedTokenId}`}
+											href={`${ETHERSCAN_BASE}/token/${selectedContract.address}?a=${submittedTokenId}`}
 											target="_blank"
 											rel="noreferrer"
 											className="ml-2 text-blue-600 hover:underline dark:text-blue-400"

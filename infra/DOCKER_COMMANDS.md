@@ -139,11 +139,59 @@ docker-compose restart dashboard
 docker-compose logs -f dashboard
 ```
 
-## ⚡ Hızlı Script
+## 🧼 Tüm Docker'ı temizleyip dev ortamını sıfırdan başlatma (docker.sh)
 
-Otomatik script kullanmak için:
+**infra** dizininden `docker.sh` kullan:
 
 ```bash
 cd "/Users/yavuzselim/Desktop/Dashone/Fragmented Art/infra"
-./CLEAN_AND_REBUILD.sh
 ```
+
+### Adım 1: Tam temizlik (container + image + volume; veritabanı silinir)
+
+```bash
+./docker.sh clean-all
+```
+
+Script `yes` yazmanı isteyecek; onayladıktan sonra tüm container, image ve volume’lar silinir.
+
+### Adım 2: Dev ortamını sıfırdan başlat
+
+```bash
+./docker.sh dev
+```
+
+Bu komut dev image’larını build eder ve `docker-compose.dev.yaml` ile servisleri ayağa kaldırır. Worker container ilk açılışta entrypoint içinde **db push** çalıştırır; Postgres yeni volume ile açıldığı için tablolar bu aşamada oluşur.
+
+### Tek satırda (onayı atlamak istemiyorsan)
+
+```bash
+cd "/Users/yavuzselim/Desktop/Dashone/Fragmented Art/infra"
+./docker.sh clean-all
+# "yes" yazıp Enter
+./docker.sh dev
+```
+
+### Sadece temizlik (volume’ları silmeden)
+
+Veritabanını koruyup sadece container/image temizlemek için:
+
+```bash
+./docker.sh clean
+./docker.sh dev
+```
+
+---
+
+## ⚡ Özet: docker.sh komutları
+
+| Komut | Açıklama |
+|-------|----------|
+| `./docker.sh dev` | Dev ortamını başlat (build + up -d) |
+| `./docker.sh stop` | Tüm servisleri durdur |
+| `./docker.sh clean` | Durdur + container/image sil (volume kalır) |
+| `./docker.sh clean-all` | Durdur + container/image/volume sil (DB silinir, `yes` gerekir) |
+| `./docker.sh rebuild` | Çalışan ortamı cache’siz rebuild + up -d |
+| `./docker.sh logs` | Tüm loglar (servis adı verirsen sadece o servis) |
+| `./docker.sh status` | Container durumları |
+| `./docker.sh restart [servis]` | Tümünü veya bir servisi yeniden başlat |

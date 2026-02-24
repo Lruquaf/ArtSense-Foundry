@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { estimateGasForTransaction } from "../tx-builder/gas";
 import type { FunctionDefinition } from "../tx-builder/types";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 /**
  * Hook to estimate gas for a transaction
@@ -14,6 +15,7 @@ export function useGasEstimate(
 ) {
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain();
+	const { selectedContract } = useSelectedContract();
 	const [gasEstimate, setGasEstimate] = useState<bigint | null>(null);
 	const [isEstimating, setIsEstimating] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -32,8 +34,8 @@ export function useGasEstimate(
 			return;
 		}
 
-		// Don't estimate if chain is not available
-		if (!chain) {
+		// Don't estimate if chain or contract is not available
+		if (!chain || !selectedContract?.address) {
 			setGasEstimate(null);
 			setIsEstimating(false);
 			return;
@@ -67,7 +69,8 @@ export function useGasEstimate(
 					functionDef,
 					paramValues,
 					account?.address as `0x${string}` | undefined,
-					chain || undefined
+					chain || undefined,
+					selectedContract?.address
 				);
 
 				setGasEstimate(estimate);
@@ -90,13 +93,14 @@ export function useGasEstimate(
 		functionDef,
 		paramValuesKey,
 		account?.address,
-		chain?.id, // Use chain.id instead of chain object
+		chain?.id,
 		enabled,
+		selectedContract?.address,
 	]);
 
 	// Refetch function for manual calls
 	const refetch = useCallback(async () => {
-		if (!enabled || !chain) {
+		if (!enabled || !chain || !selectedContract?.address) {
 			return;
 		}
 
@@ -108,7 +112,8 @@ export function useGasEstimate(
 				functionDef,
 				paramValues,
 				account?.address as `0x${string}` | undefined,
-				chain || undefined
+				chain || undefined,
+				selectedContract?.address
 			);
 
 			setGasEstimate(estimate);
@@ -124,7 +129,7 @@ export function useGasEstimate(
 		} finally {
 			setIsEstimating(false);
 		}
-	}, [functionDef, paramValuesKey, account?.address, chain?.id, enabled]);
+	}, [functionDef, paramValuesKey, account?.address, chain?.id, enabled, selectedContract?.address]);
 
 	return {
 		gasEstimate,

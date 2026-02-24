@@ -22,11 +22,11 @@ NGROK_AUTHTOKEN=senin_ngrok_auth_token_buraya
 # Dashboard için (Next.js build-time env vars)
 NEXT_PUBLIC_THIRDWEB_CLIENT_ID=senin_thirdweb_client_id
 NEXT_PUBLIC_ALCHEMY_API_KEY=senin_alchemy_api_key
-NEXT_PUBLIC_CONTRACT_ADDRESS=0x... (opsiyonel, varsayılan Sepolia address kullanılır)
+# Faz 5: Kontrat listesi Factory'den; belirtilmezse LatestDeployment.json kullanılır
+NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=0x...
 
 # Worker için (docker-compose.dev.yaml'da kullanılır)
-CONTRACT_ADDRESS=0x... (opsiyonel, varsayılan Sepolia address kullanılır)
-ALCHEMY_WEBHOOK_SIGNING_KEY=senin_alchemy_webhook_signing_key
+ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=senin_factory_webhook_signing_key
 
 # Worker API URL (dashboard frontend'in worker'a erişmesi için)
 # Tarayıcı host'tan worker'a erişeceği için localhost:3000
@@ -52,11 +52,8 @@ THIRDWEB_CLIENT_ID=senin_thirdweb_client_id
 # Alchemy API Key (RPC ve webhook için)
 ALCHEMY_API_KEY=senin_alchemy_api_key
 
-# Contract Address (opsiyonel - belirtilmezse varsayılan Sepolia address kullanılır)
-CONTRACT_ADDRESS=0x...
-
 # Alchemy Webhook Signing Key (webhook signature verification için)
-ALCHEMY_WEBHOOK_SIGNING_KEY=senin_alchemy_webhook_signing_key
+ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=senin_artsense_webhook_signing_key
 
 # Polling interval (ms) - opsiyonel, varsayılan 15000
 POLL_INTERVAL_MS=15000
@@ -69,11 +66,21 @@ SLACK_ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
 RESEND_API_KEY=re_...                    # Email için (Resend API)
 ALERT_EMAIL_RECIPIENTS=admin@example.com # Virgülle ayrılmış
 ALERT_EMAIL_FROM=alerts@yourdomain.com   # Resend'de doğrulanmış domain
+
+
+# Factory (Faz 4 - opsiyonel; belirtilmezse LatestDeployment.json'dan okunur)
+# ART_SENSE_FACTORY_ADDRESS=0x...  # KnownContract sync, worker tick log
+
+# Alchemy Notify API (Custom GraphQL webhook variable güncelleme - yeni kontrat eklendiğinde)
+ALCHEMY_NOTIFY_TOKEN=senin_alchemy_notify_token
+# Custom webhook variable adı (Alchemy Dashboard'da tanımlı; varsayılan: artsenseAddresses)
+# ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME=artsenseAddresses
 ```
 
 **Not:** 
 - `DATABASE_URL` Docker Compose tarafından otomatik olarak set edilir (container içinde).
-- `CONTRACT_ADDRESS` belirtilmezse `packages/contracts` içindeki varsayılan Sepolia address kullanılır.
+- `CONTRACT_ADDRESS` kullanımdan kalktı (Faz 5); event kaynağı artık Alchemy webhooks (Factory + Custom GraphQL).
+- `ALCHEMY_NOTIFY_TOKEN`: Alchemy Dashboard → Notify → API token; yeni ArtSense kontratı deploy edildiğinde Custom webhook variable'ına adres eklemek için kullanılır.
 
 ---
 
@@ -92,8 +99,8 @@ NEXT_PUBLIC_THIRDWEB_CLIENT_ID=senin_thirdweb_client_id
 # Alchemy API Key (frontend'de RPC için)
 NEXT_PUBLIC_ALCHEMY_API_KEY=senin_alchemy_api_key
 
-# Contract Address (opsiyonel - belirtilmezse varsayılan Sepolia address kullanılır)
-NEXT_PUBLIC_CONTRACT_ADDRESS=0x...
+# Factory (Faz 5 - kontrat listesi; belirtilmezse LatestDeployment.json)
+NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=0x...
 
 # Worker API URL (frontend'in worker API'ye erişmesi için)
 # Tarayıcı host'tan worker'a erişeceği için localhost:3000
@@ -113,25 +120,27 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 - `${NGROK_AUTHTOKEN}` → Ngrok container
 - `${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}` → Dashboard container
 - `${NEXT_PUBLIC_ALCHEMY_API_KEY}` → Dashboard container
-- `${NEXT_PUBLIC_CONTRACT_ADDRESS}` → Dashboard container
-- `${CONTRACT_ADDRESS}` → Worker container
-- `${ALCHEMY_WEBHOOK_SIGNING_KEY}` → Worker container
+- `${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS}` → Dashboard container (Faz 5)
+- `${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY}` → Worker container
+- `${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY}` → Worker container
 - `${DATABASE_URL}` → Worker container (otomatik oluşturulur: `postgresql://artsense:${POSTGRES_PASSWORD}@postgres:5432/artsense_dev`)
 
 ### Worker (`apps/worker/.env.local`)
 - `THIRDWEB_CLIENT_ID` → `src/index.ts` (thirdweb client oluşturma)
 - `ALCHEMY_API_KEY` → `src/index.ts` (contract bağlantısı), `src/lib/config.ts` (RPC URL)
-- `CONTRACT_ADDRESS` → `src/index.ts` (opsiyonel)
-- `ALCHEMY_WEBHOOK_SIGNING_KEY` → `src/routes/webhook.ts` (signature verification)
+- `ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY` → Factory webhook signature verification
+- `ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY` → ArtSense webhook signature verification
 - `PORT` → `src/server.ts` (Express server portu)
 - `POLL_INTERVAL_MS` → `src/index.ts` (contract state polling interval)
 - `SLACK_ALERT_WEBHOOK_URL` → `src/lib/alert.ts` (Slack bildirimi, opsiyonel)
 - `RESEND_API_KEY`, `ALERT_EMAIL_RECIPIENTS`, `ALERT_EMAIL_FROM` → `src/lib/alert.ts` (Email bildirimi, opsiyonel)
+- `ALCHEMY_NOTIFY_TOKEN` → `src/lib/alchemy-notify-api.ts` (Custom webhook variable güncelleme; opsiyonel)
+- `ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME` → `src/lib/alchemy-notify-api.ts` (variable adı; varsayılan: artsenseAddresses)
 
 ### Dashboard (`apps/dashboard/.env.local`)
 - `NEXT_PUBLIC_THIRDWEB_CLIENT_ID` → Frontend'de thirdweb SDK
 - `NEXT_PUBLIC_ALCHEMY_API_KEY` → Frontend'de RPC bağlantısı
-- `NEXT_PUBLIC_CONTRACT_ADDRESS` → Frontend'de contract address
+- `NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS` → Frontend'de Factory (kontrat listesi)
 - `NEXT_PUBLIC_API_URL` → `app/events/page.tsx` (worker API'ye fetch için)
 
 ---

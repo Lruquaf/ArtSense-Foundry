@@ -1,10 +1,8 @@
 import "dotenv/config";
-import { createThirdwebClient, readContract } from "thirdweb";
-import { getArtSenseV3Contract } from "@fragmented-art/contracts";
+import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { performGapBackfill } from "./lib/gap-backfill.js";
-import { getContractAddress } from "./lib/get-contract-address.js";
-import { SubgraphPoller } from "./lib/subgraph-poller.js";
+import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
 
 const clientId = process.env.THIRDWEB_CLIENT_ID;
 const alchemyKey = process.env.ALCHEMY_API_KEY;
@@ -12,47 +10,35 @@ const alchemyKey = process.env.ALCHEMY_API_KEY;
 if (!clientId) throw new Error("Missing THIRDWEB_CLIENT_ID");
 if (!alchemyKey) throw new Error("Missing ALCHEMY_API_KEY");
 
-const client = createThirdwebClient({ clientId });
-
-// Kontrat adresini al - GÜVENİLİR YÖNTEM (runtime'da LatestDeployment.json'dan direkt okur)
-const contractAddress = getContractAddress();
-
-const contract = getArtSenseV3Contract({
-	client,
-	alchemyApiKey: alchemyKey,
-	address: contractAddress,
-});
+// 4.4: Factory adresi (worker sağlık bildirimi için)
+function getFactoryAddressForLog(): string {
+	const envAddr = process.env.ART_SENSE_FACTORY_ADDRESS;
+	if (envAddr) return envAddr;
+	const fromDeployment = getArtSenseFactoryAddress("sepolia");
+	return fromDeployment ?? "(not configured)";
+}
 
 const interval = Number(process.env.POLL_INTERVAL_MS ?? "15000");
 
+/** 4.4: Worker düzgün çalışıyor bildirimi + Factory adresi */
 async function tick() {
-	const totalSupply = await readContract({
-		contract,
-		method: "function totalSupply() view returns (uint256)",
-		params: [],
-	});
-	const saleEnabled = await readContract({
-		contract,
-		method: "function saleEnabled() view returns (bool)",
-		params: [],
-	});
-	const dueDate = await readContract({
-		contract,
-		method: "function dueDate() view returns (uint256)",
-		params: [],
-	});
-	console.log(
-		`[worker] totalSupply=${totalSupply.toString()} saleEnabled=${saleEnabled} dueDate=${dueDate.toString()}`,
-	);
+	const factoryAddr = getFactoryAddressForLog();
+	console.log(`[worker] ✓ Running | Factory: ${factoryAddr}`);
 }
 
 async function main() {
-	console.log(`[worker] starting. interval=${interval}ms contract=${contract.address}`);
+	const factoryAddr = getFactoryAddressForLog();
+	console.log(`[worker] starting. interval=${interval}ms | Factory: ${factoryAddr}`);
 
 	// Start API server (webhook, events, backfill)
 	await startServer();
 
-	// Optional: background polling (contract state)
+	// 4.2C: Factory'dan KnownContract name/symbol senkronu (başlangıçta bir kez)
+	syncKnownContractsFromFactory().catch((e) =>
+		console.error("[worker] sync-known-contracts error", e),
+	);
+
+	// 4.4: Worker sağlık bildirimi (düzgün çalışıyor + Factory adresi)
 	await tick();
 	setInterval(() => {
 		tick().catch((e) => console.error("[worker] tick error", e));
@@ -90,35 +76,6 @@ async function main() {
 			})
 			.catch((e) => console.error("[worker] ❌ Scheduled gap backfill error", e));
 	}, GAP_BACKFILL_INTERVAL_MS);
-
-	// Subgraph poller (eğer SUBGRAPH_URL varsa)
-	const subgraphUrl = process.env.SUBGRAPH_URL;
-	if (subgraphUrl) {
-		console.log("[worker] 🚀 Starting subgraph-based event processor...");
-		
-		const poller = new SubgraphPoller({
-			subgraphUrl,
-			pollIntervalMs: Number(process.env.SUBGRAPH_POLL_INTERVAL_MS ?? "5000"), // 5 saniye
-			batchSize: Number(process.env.SUBGRAPH_BATCH_SIZE ?? "1000"),
-			apiKey: process.env.SUBGRAPH_API_KEY,
-		});
-
-		await poller.initialize();
-		poller.start();
-
-		// Graceful shutdown
-		process.on("SIGTERM", () => {
-			console.log("[worker] SIGTERM received, stopping subgraph poller...");
-			poller.stop();
-		});
-
-		process.on("SIGINT", () => {
-			console.log("[worker] SIGINT received, stopping subgraph poller...");
-			poller.stop();
-		});
-	} else {
-		console.log("[worker] ⚠️  SUBGRAPH_URL not set, subgraph poller disabled");
-	}
 }
 
 main().catch((e) => {

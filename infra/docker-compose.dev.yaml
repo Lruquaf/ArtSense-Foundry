@@ -31,7 +31,7 @@ services:
             - NODE_ENV=development
             - NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
             - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
-            - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS}
+            - NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS:-}
             # Worker API URL (browser reaches worker on host port)
             - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
             # Safe Multisig Configuration
@@ -68,11 +68,15 @@ services:
         environment:
             - NODE_ENV=development
             - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
-            - ALCHEMY_WEBHOOK_SIGNING_KEY=${ALCHEMY_WEBHOOK_SIGNING_KEY:-}
-            - CONTRACT_ADDRESS=${CONTRACT_ADDRESS:-}
+            - ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY:-}
+            - ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY:-}
             - SLACK_ALERT_WEBHOOK_URL=${SLACK_ALERT_WEBHOOK_URL:-}
             - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
             - ETHERSCAN_BASE=${ETHERSCAN_BASE:-https://sepolia.etherscan.io}
+            - ART_SENSE_FACTORY_ADDRESS=${ART_SENSE_FACTORY_ADDRESS:-}
+            # Alchemy Notify API (Custom webhook variable güncelleme)
+            - ALCHEMY_NOTIFY_TOKEN=${ALCHEMY_NOTIFY_TOKEN:-}
+            - ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME=${ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME:-artsenseAddresses}
         env_file:
             - ../apps/worker/.env.local
         depends_on:

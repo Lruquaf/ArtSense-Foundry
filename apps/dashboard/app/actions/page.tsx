@@ -4,6 +4,8 @@ import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { ConnectButton } from "thirdweb/react";
 import { createWallet } from "thirdweb/wallets";
 import { getClient } from "@/lib/web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { ContractLabel } from "@/components/ContractLabel";
 import { CategorySection } from "@/components/tx-builder/CategorySection";
 import { TransactionHistoryWidget } from "@/components/tx-builder/TransactionHistoryWidget";
 import {
@@ -23,6 +25,7 @@ const wallets = [
 export default function ActionsPage() {
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain();
+	const { selectedContract } = useSelectedContract();
 	const categories = getAllCategories();
 
 	return (
@@ -30,8 +33,16 @@ export default function ActionsPage() {
 			<header className="mb-6">
 				<div className="flex items-center justify-between">
 					<div>
-						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV3 • Actions • Sepolia
+						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
+							<span>ArtSenseV3 • Actions • Sepolia</span>
+							{selectedContract && (
+								<ContractLabel
+									address={selectedContract.address}
+									name={selectedContract.name}
+									symbol={selectedContract.symbol}
+									compact
+								/>
+							)}
 						</div>
 						<h1 className="mt-2 text-3xl font-semibold">Actions</h1>
 						<p className="text-sm text-neutral-600 mt-1 dark:text-neutral-400">
@@ -55,6 +66,14 @@ export default function ActionsPage() {
 				</div>
 				</div>
 			</header>
+
+			{!selectedContract && (
+				<div className="mb-6 rounded-xl border border-amber-500 bg-amber-50 p-4 dark:border-amber-600 dark:bg-amber-950/40">
+					<p className="text-sm text-amber-800 dark:text-amber-200">
+						⚠️ Lütfen navbar'dan kontrat seçin.
+					</p>
+				</div>
+			)}
 
 			{!account && (
 				<div className="mb-6 rounded-xl border border-amber-500 bg-amber-50 p-4 dark:border-amber-600 dark:bg-amber-950/40">

@@ -2,8 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { createViemPublicClient } from "@/lib/utils/multicall";
-import { getAlchemyApiKey, getContractAddress } from "@/lib/web3";
+import { getAlchemyApiKey } from "@/lib/web3";
 import { ArtSenseV3ABI } from "@fragmented-art/contracts";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 function isEthAddress(s: string): boolean {
 	return /^0x[a-fA-F0-9]{40}$/.test(s.trim());
@@ -14,7 +15,8 @@ function isEthAddress(s: string): boolean {
  * Adres geçerli değilse veya boşsa query çalışmaz.
  */
 export function useWalletLimitExcluded(address: string | null) {
-	const contractAddress = getContractAddress();
+	const { selectedContract } = useSelectedContract();
+	const contractAddress = selectedContract?.address;
 	const alchemyKey = getAlchemyApiKey();
 	const normalized = address?.trim() || null;
 	const enabled =
@@ -47,7 +49,8 @@ export function useWalletLimitExcluded(address: string | null) {
  * Adres listesi boşsa query çalışmaz.
  */
 export function useWalletLimitExcludedBatch(addresses: string[]) {
-	const contractAddress = getContractAddress();
+	const { selectedContract } = useSelectedContract();
+	const contractAddress = selectedContract?.address;
 	const alchemyKey = getAlchemyApiKey();
 	const normalized = addresses
 		.map((a) => a.trim())

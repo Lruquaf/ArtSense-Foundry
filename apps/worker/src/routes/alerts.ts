@@ -37,12 +37,13 @@ router.get("/stream", (req: Request, res: Response) => {
 
 /**
  * GET /api/alerts - List alerts with filters
- * Query: severity, type, from, to (ISO or YYYY-MM-DD), limit, offset
+ * Query: severity, type, from, to (ISO or YYYY-MM-DD), limit, offset, contractAddress (4.3)
  */
 router.get("/", async (req: Request, res: Response) => {
 	try {
 		const severity = (req.query.severity as string)?.trim() || undefined;
 		const type = (req.query.type as string)?.trim() || undefined;
+		const contractAddress = (req.query.contractAddress as string)?.trim() || (req.query.address as string)?.trim() || undefined;
 		const fromStr = (req.query.from as string)?.trim();
 		const toStr = (req.query.to as string)?.trim();
 		const limit = Math.min(
@@ -70,6 +71,7 @@ router.get("/", async (req: Request, res: Response) => {
 			to,
 			limit,
 			offset,
+			contractAddress,
 		});
 
 		return res.json({

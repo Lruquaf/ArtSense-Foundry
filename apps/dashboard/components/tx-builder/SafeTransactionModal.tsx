@@ -5,7 +5,7 @@ import type { SafeProposal } from "@/lib/hooks/useSafeProposals";
 import type { FunctionDefinition, OwnerFunction } from "@/lib/tx-builder/types";
 import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { FUNCTION_DEFINITIONS } from "@/lib/tx-builder/functions";
-import { getContractAddress } from "@/lib/web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 const SAFE_APP_BASE = "https://app.safe.global";
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -62,6 +62,7 @@ export function SafeTransactionModal({
 	params: propParams,
 	data: propData,
 }: SafeTransactionModalProps) {
+	const { selectedContract } = useSelectedContract();
 	const [localError, setLocalError] = useState<string | null>(null);
 	const [isProcessing, setIsProcessing] = useState(false);
 
@@ -107,7 +108,7 @@ export function SafeTransactionModal({
 		: proposal?.data || "0x";
 	
 	const toAddress = mode === "propose"
-		? getContractAddress() || ""
+		? selectedContract?.address || ""
 		: proposal?.to || "";
 	
 	const threshold = SAFE_CONFIG.THRESHOLD;

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { type AlertItem } from "@/lib/api";
 import { useAlertStream } from "@/lib/hooks";
 import { shortenAddress } from "@/lib/format";
+import { ContractLabel } from "@/components/ContractLabel";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
@@ -44,6 +46,7 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 	const txHash = meta?.txHash as string | undefined;
 	const contractAddress = meta?.contractAddress as string | undefined;
 	const contractName = meta?.contractName as string | undefined;
+	const contractSymbol = meta?.contractSymbol as string | undefined;
 	const severityConfig = SEVERITY_CONFIG[alert.severity] ?? {
 		label: alert.severity,
 		className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200",
@@ -107,21 +110,12 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 				<td className="px-4 py-3 text-sm">{alert.message}</td>
 				<td className="px-4 py-3 text-sm">
 					{contractAddress ? (
-						<div className="flex flex-col gap-1">
-							<a
-								href={`${ETHERSCAN_BASE}/address/${contractAddress}`}
-								target="_blank"
-								rel="noreferrer"
-								className="font-mono text-blue-600 hover:underline dark:text-blue-400 font-semibold"
-								onClick={(e) => e.stopPropagation()}
-							>
-								{shortenAddress(contractAddress as `0x${string}`)}
-							</a>
-							{contractName && (
-								<span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-									{contractName}
-								</span>
-							)}
+						<div onClick={(e) => e.stopPropagation()}>
+							<ContractLabel
+								address={contractAddress as `0x${string}`}
+								name={contractName}
+								symbol={contractSymbol}
+							/>
 						</div>
 					) : (
 						"-"
@@ -168,9 +162,11 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 }
 
 export default function AlertsPage() {
+	const { list: contractList } = useSelectedContract();
 	const [filterSeverity, setFilterSeverity] = useState<string>("all");
 	const [filterType, setFilterType] = useState<string>("all");
 	const [filterRange, setFilterRange] = useState<string>("24h");
+	const [filterContractAddress, setFilterContractAddress] = useState<string>("");
 	const previousAlertIdsRef = useRef<Set<string>>(new Set());
 
 	// from değerini stabil tut – her render'da değişmesin (sonsuz refetch önlenir)
@@ -188,6 +184,15 @@ export default function AlertsPage() {
 		from,
 		limit: 100,
 	});
+
+	// Opsiyonel kontrat filtresi (client-side)
+	const filteredItems = filterContractAddress
+		? items.filter((a) => {
+				const meta = a.metadata as Record<string, unknown> | null;
+				const addr = meta?.contractAddress as string | undefined;
+				return addr?.toLowerCase() === filterContractAddress;
+			})
+		: items;
 
 	// Yeni gelen alert'leri tespit et (son 1 dakika içinde gelenler)
 	const [newAlertIds, setNewAlertIds] = useState<Set<string>>(new Set());
@@ -276,6 +281,21 @@ export default function AlertsPage() {
 						<option value="30d">Son 30 gün</option>
 					</select>
 				</div>
+				<div className="flex items-center gap-2">
+					<label className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Kontrat:</label>
+					<select
+						value={filterContractAddress}
+						onChange={(e) => setFilterContractAddress(e.target.value)}
+						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 min-w-[180px]"
+					>
+						<option value="">Tümü</option>
+						{contractList.map((c) => (
+							<option key={c.artsense} value={c.artsense.toLowerCase()}>
+								{c.name} ({c.symbol})
+							</option>
+						))}
+					</select>
+				</div>
 				<button
 					onClick={() => refetch()}
 					className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
@@ -339,14 +359,14 @@ export default function AlertsPage() {
 								</tr>
 							</thead>
 							<tbody>
-								{items.length === 0 && !loading ? (
+								{filteredItems.length === 0 && !loading ? (
 									<tr>
 										<td colSpan={7} className="px-4 py-12 text-center text-neutral-500">
 											Alert bulunamadı
 										</td>
 									</tr>
 								) : (
-									items.map((alert) => (
+									filteredItems.map((alert) => (
 										<AlertRow
 											key={alert.id}
 											alert={alert}
@@ -357,9 +377,11 @@ export default function AlertsPage() {
 							</tbody>
 						</table>
 					</div>
-					{total > 0 && (
+					{(total > 0 || filteredItems.length > 0) && (
 						<div className="border-t border-neutral-200 dark:border-neutral-700 px-4 py-2 text-sm text-neutral-500">
-							Toplam {total} alert
+							{filterContractAddress
+								? `${filteredItems.length} alert (filtrelenmiş)`
+								: `Toplam ${total} alert`}
 						</div>
 					)}
 				</div>

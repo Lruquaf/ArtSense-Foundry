@@ -27,7 +27,8 @@ app.get("/", (_req, res) => {
 		status: "ok",
 		timestamp: new Date().toISOString(),
 		endpoints: {
-			webhook: "POST /api/webhook",
+			webhookArtsense: "POST /api/webhook/artsense",
+			webhookFactory: "POST /api/webhook/factory",
 			events: "GET /api/events",
 			eventsStream: "GET /api/events/stream (SSE)",
 			eventsStats: "GET /api/events/stats",

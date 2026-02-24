@@ -7,6 +7,11 @@
 
 export { useContractStates } from "./useContractStates";
 export type { ContractStates } from "./useContractStates";
+export {
+	useArtSenseContractList,
+	SELECTED_CONTRACT_STORAGE_KEY,
+} from "./useArtSenseContractList";
+export type { ArtSenseContractItem } from "./useArtSenseContractList";
 
 export { useRefundWindow } from "./useRefundWindow";
 export { useSupplyInfo } from "./useSupplyInfo";

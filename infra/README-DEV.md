@@ -30,7 +30,8 @@ POSTGRES_PASSWORD=dev_password
 NGROK_AUTHTOKEN=your_token_here
 NEXT_PUBLIC_THIRDWEB_CLIENT_ID=your_id
 NEXT_PUBLIC_ALCHEMY_API_KEY=your_key
-ALCHEMY_WEBHOOK_SIGNING_KEY=your_signing_key
+ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=your_factory_signing_key
+ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=your_artsense_signing_key
 ```
 
 ## Komutlar

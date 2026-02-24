@@ -82,3 +82,50 @@ export function getArtSenseV3ABI(network: NetworkName = "sepolia"): readonly unk
 	if (!deployment) return null;
 	return deployment.abi;
 }
+
+/**
+ * Belirtilen network için ArtSenseFactory deployment bilgilerini döner.
+ * Kontrat listesi (getAllArtSense) için Factory kullanılır.
+ */
+export function getArtSenseFactoryDeployment(
+	network: NetworkName = "sepolia",
+): ContractDeployment | null {
+	const networkData = deployment.networks[network];
+	if (!networkData?.ArtSenseFactory) return null;
+	return {
+		address: networkData.ArtSenseFactory.address,
+		abi: networkData.ArtSenseFactory.abi,
+	};
+}
+
+/**
+ * Belirtilen network için ArtSenseFactory adresini döner.
+ */
+export function getArtSenseFactoryAddress(
+	network: NetworkName = "sepolia",
+): `0x${string}` | null {
+	const d = getArtSenseFactoryDeployment(network);
+	if (!d) return null;
+	return d.address as `0x${string}`;
+}
+
+/**
+ * Belirtilen network için ArtSenseFactory ABI'sini döner.
+ * Factory webhook handler'da ArtSenseCreated event'ini decode etmek için kullanılır.
+ * Kaynak: LatestDeployment.json (getArtSenseV3ABI ile aynı yapı).
+ *
+ * @example
+ * import { getArtSenseFactoryABI } from "@fragmented-art/contracts";
+ * import { decodeEventLog } from "viem";
+ *
+ * const factoryABI = getArtSenseFactoryABI("sepolia");
+ * const decoded = decodeEventLog({ abi: factoryABI, data: log.data, topics: log.topics });
+ * if (decoded.eventName === "ArtSenseCreated") {
+ *   const newAddress = decoded.args.artsense;
+ * }
+ */
+export function getArtSenseFactoryABI(network: NetworkName = "sepolia"): readonly unknown[] | null {
+	const d = getArtSenseFactoryDeployment(network);
+	if (!d) return null;
+	return d.abi;
+}

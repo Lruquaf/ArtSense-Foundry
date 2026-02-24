@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useActiveWalletChain } from "thirdweb/react";
 import { readContract } from "thirdweb";
 import { getArtSenseV3Contract } from "@fragmented-art/contracts";
-import { getClient, getAlchemyApiKey, getContractAddress } from "../web3";
+import { getClient, getAlchemyApiKey } from "../web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 type ContractStateValue = bigint | boolean | string | null;
 
@@ -15,12 +16,13 @@ interface ContractState {
  */
 export function useContractState(readChecks?: string[]) {
 	const chain = useActiveWalletChain();
+	const { selectedContract } = useSelectedContract();
 	const [state, setState] = useState<ContractState>({});
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
-		if (!readChecks || readChecks.length === 0 || !chain) {
+		if (!readChecks || readChecks.length === 0 || !chain || !selectedContract?.address) {
 			setState({});
 			return;
 		}
@@ -32,10 +34,10 @@ export function useContractState(readChecks?: string[]) {
 			try {
 				const client = getClient();
 				const alchemyKey = getAlchemyApiKey();
-				const contractAddress = getContractAddress();
+				const contractAddress = selectedContract.address;
 
 				if (!contractAddress) {
-					setError("Contract address not configured");
+					setError("Lütfen navbar'dan kontrat seçin");
 					setIsLoading(false);
 					return;
 				}
@@ -159,7 +161,7 @@ export function useContractState(readChecks?: string[]) {
 		};
 
 		loadState();
-	}, [readChecks, chain?.id]);
+	}, [readChecks, chain?.id, selectedContract?.address]);
 
 	return { state, isLoading, error };
 }

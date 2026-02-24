@@ -6,7 +6,8 @@ import { type ParsedEvent } from "@/lib/events";
 import { triggerGapBackfill, triggerStatsBackfill, triggerIncrementalBackfill, type IncrementalBackfillResponse } from "@/lib/api";
 import { useEventStats, useEventStream } from "@/lib/hooks";
 import { EventGroups } from "./EventGroups";
-import { getContractAddress } from "@/lib/web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { ContractLabel } from "@/components/ContractLabel";
 
 const BACKFILL_STORAGE_KEY = "incremental_backfill_state";
 
@@ -30,10 +31,11 @@ function formatTimestamp(timestamp: number): string {
 
 
 export default function EventsPage() {
-	// Default to current contract address from LatestDeployment.json
-	const defaultContractAddress = getContractAddress()?.toLowerCase() || "";
+	const { selectedContract } = useSelectedContract();
+	// Ana kontrat filtresi: context'ten; "Tüm kontratlar" seçeneği için boş
+	const [filterAllContracts, setFilterAllContracts] = useState(false);
+	const filterAddress = filterAllContracts ? "" : (selectedContract?.address?.toLowerCase() ?? "");
 	const [filterType, setFilterType] = useState<string>("all");
-	const [filterAddress, setFilterAddress] = useState<string>(defaultContractAddress);
 	const [filterFromBlock, setFilterFromBlock] = useState<string>("");
 	const [filterToBlock, setFilterToBlock] = useState<string>("");
 	const [filterFromDate, setFilterFromDate] = useState<string>("");
@@ -323,8 +325,7 @@ export default function EventsPage() {
 
 	const handleClearFilters = () => {
 		setFilterType("all");
-		// Keep contract address filter - always filter by current contract
-		setFilterAddress(defaultContractAddress);
+		setFilterAllContracts(false);
 		setFilterFromBlock("");
 		setFilterToBlock("");
 		setFilterFromDate("");
@@ -368,8 +369,16 @@ export default function EventsPage() {
 			<header className="mb-6">
 				<div className="flex items-center justify-between">
 					<div>
-						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV3 • Event Feed • Sepolia
+						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
+							<span>ArtSenseV3 • Event Feed • Sepolia</span>
+							{selectedContract && !filterAllContracts && (
+								<ContractLabel
+									address={selectedContract.address}
+									name={selectedContract.name}
+									symbol={selectedContract.symbol}
+									compact
+								/>
+							)}
 						</div>
 						<h1 className="mt-2 text-3xl font-semibold">Events</h1>
 					</div>
@@ -508,14 +517,49 @@ export default function EventsPage() {
 			{/* Backfill + Filter */}
 			<div className="mb-6 space-y-4">
 				<div className="flex flex-wrap items-center gap-2">
-					<input
-						type="text"
-						placeholder="Kontrat adresi (varsayılan: mevcut kontrat)"
-						value={filterAddress}
-						onChange={(e) => setFilterAddress(e.target.value)}
-						className="rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 w-64"
-						title={`Filtreleme: ${filterAddress || "Tüm kontratlar"}`}
-					/>
+					<div className="flex items-center gap-2">
+						<span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
+							Kontrat:
+						</span>
+						<div className="flex rounded-full border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+							<button
+								type="button"
+								onClick={() => setFilterAllContracts(false)}
+								className={`px-4 py-2 text-sm transition-colors ${
+									!filterAllContracts
+										? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+										: "bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+								}`}
+							>
+								{selectedContract ? (
+									<>
+										{selectedContract.name} ({selectedContract.symbol})
+									</>
+								) : (
+									"Seçili kontrat"
+								)}
+							</button>
+							<button
+								type="button"
+								onClick={() => setFilterAllContracts(true)}
+								className={`px-4 py-2 text-sm transition-colors ${
+									filterAllContracts
+										? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+										: "bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+								}`}
+							>
+								Tüm kontratlar
+							</button>
+						</div>
+						{selectedContract && !filterAllContracts && (
+							<ContractLabel
+								address={selectedContract.address}
+								name={selectedContract.name}
+								symbol={selectedContract.symbol}
+								compact
+							/>
+						)}
+					</div>
 					<button
 						type="button"
 						onClick={() => setShowAdvanced(!showAdvanced)}
@@ -624,7 +668,7 @@ export default function EventsPage() {
 						/>
 						<input
 							type="text"
-							placeholder="User adresi (args: buyer, to, from, owner)"
+							placeholder="Event args'ta adres ara (buyer, to, from, owner)"
 							value={filterUser}
 							onChange={(e) => setFilterUser(e.target.value)}
 							className="w-72 rounded border border-neutral-200 bg-white px-2 py-1.5 text-sm font-mono dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"

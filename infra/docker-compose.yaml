@@ -26,17 +26,21 @@ services:
             dockerfile: apps/dashboard/Dockerfile
             args:
                 # Pass env vars as build args so they're embedded in the bundle at build time
-                # These are read from .env file in infra/ directory
-                # NEXT_PUBLIC_CONTRACT_ADDRESS is optional - if not set, LatestDeployment.json will be used
+                # Faz 5: Factory adresi; kontrat listesi getAllArtSense() ile alınır
                 - NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
                 - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
-                - NEXT_PUBLIC_CONTRACT_ADDRESS=${NEXT_PUBLIC_CONTRACT_ADDRESS:-}
+                - NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS:-}
+                - NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS:-}
+                - NEXT_PUBLIC_SAFE_SIGNER_1=${NEXT_PUBLIC_SAFE_SIGNER_1:-}
+                - NEXT_PUBLIC_SAFE_SIGNER_2=${NEXT_PUBLIC_SAFE_SIGNER_2:-}
+                - NEXT_PUBLIC_SAFE_SIGNER_3=${NEXT_PUBLIC_SAFE_SIGNER_3:-}
         ports:
             - "5173:5173"
         environment:
             - PORT=5173
             # Webhook signing key (runtime environment variable, not build-time)
-            - ALCHEMY_WEBHOOK_SIGNING_KEY=${ALCHEMY_WEBHOOK_SIGNING_KEY:-}
+            - ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY:-}
+            - ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY:-}
         env_file:
             - ../apps/dashboard/.env.local
         restart: unless-stopped

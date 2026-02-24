@@ -1,7 +1,9 @@
 import { prisma } from "./client.js";
 
 /**
- * Bilinen bir kontratı kaydet veya güncelle
+ * Bilinen bir kontratı kaydet veya güncelle.
+ * 4.2C: name/symbol alert metadata için kullanılır.
+ * @param onlyUpdateMetadata - true ise sadece name/symbol güncellenir (createdAt/createdAtBlock korunur)
  */
 export async function addKnownContract(
 	address: string,
@@ -9,19 +11,44 @@ export async function addKnownContract(
 		createdAt: number;
 		createdAtBlock: number;
 		creator?: string;
+		name?: string;
+		symbol?: string;
+		onlyUpdateMetadata?: boolean;
 	},
 ): Promise<void> {
 	const normalizedAddress = address.toLowerCase();
+	const createData = {
+		id: normalizedAddress,
+		address: normalizedAddress,
+		name: data.name ?? null,
+		symbol: data.symbol ?? null,
+		createdAt: BigInt(data.createdAt),
+		createdAtBlock: BigInt(data.createdAtBlock),
+		creator: data.creator?.toLowerCase(),
+	};
+
+	if (data.onlyUpdateMetadata) {
+		const existing = await prisma.knownContract.findUnique({
+			where: { address: normalizedAddress },
+		});
+		if (existing) {
+			await prisma.knownContract.update({
+				where: { address: normalizedAddress },
+				data: {
+					name: data.name ?? existing.name,
+					symbol: data.symbol ?? existing.symbol,
+				},
+			});
+			return;
+		}
+	}
+
 	await prisma.knownContract.upsert({
 		where: { address: normalizedAddress },
-		create: {
-			id: normalizedAddress,
-			address: normalizedAddress,
-			createdAt: BigInt(data.createdAt),
-			createdAtBlock: BigInt(data.createdAtBlock),
-			creator: data.creator?.toLowerCase(),
-		},
+		create: createData,
 		update: {
+			name: data.name ?? undefined,
+			symbol: data.symbol ?? undefined,
 			createdAt: BigInt(data.createdAt),
 			createdAtBlock: BigInt(data.createdAtBlock),
 			creator: data.creator?.toLowerCase(),
@@ -40,11 +67,14 @@ export async function getKnownContracts(): Promise<string[]> {
 }
 
 /**
- * Belirli bir kontratın bilgilerini getir
+ * Belirli bir kontratın bilgilerini getir.
+ * 4.2C: name/symbol alert metadata için kullanılır.
  */
 export async function getKnownContract(address: string): Promise<{
 	id: string;
 	address: string;
+	name: string | null;
+	symbol: string | null;
 	createdAt: number;
 	createdAtBlock: number;
 	creator: string | null;
@@ -56,6 +86,8 @@ export async function getKnownContract(address: string): Promise<{
 	return {
 		id: contract.id,
 		address: contract.address,
+		name: contract.name,
+		symbol: contract.symbol,
 		createdAt: Number(contract.createdAt),
 		createdAtBlock: Number(contract.createdAtBlock),
 		creator: contract.creator,

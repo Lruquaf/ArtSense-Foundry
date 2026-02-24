@@ -8,6 +8,7 @@ import { detectTransactionMode } from "../tx-builder/mode-detection";
 import { proposeSafeTransaction } from "../safe/proposal";
 import { useSafeWallet } from "./useSafeWallet";
 import { isSafeSigner, getSafeAddress } from "../safe/config";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 /**
  * useTransactionCard Hook
@@ -33,6 +34,7 @@ export function useTransactionCard(
 	const account = useActiveAccount();
 	const wallet = useActiveWallet();
 	const chain = useActiveWalletChain();
+	const { selectedContract } = useSelectedContract();
 	const { safeAddress, isSafeConnected } = useSafeWallet();
 	const { sendTransaction, isLoading, error } = useTxBuilder();
 	const { addTransaction, updateTransaction } = useTxHistory();
@@ -171,8 +173,12 @@ export function useTransactionCard(
 				if (!configuredSafeAddress) {
 					throw new Error("Safe address not configured");
 				}
+				if (!selectedContract?.address) {
+					throw new Error("Lütfen navbar'dan kontrat seçin");
+				}
 				
 				const safeTxHash = await proposeSafeTransaction(
+					selectedContract.address,
 					account.address,
 					functionDef.name,
 					params,

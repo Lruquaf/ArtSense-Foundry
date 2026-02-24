@@ -1,143 +1,144 @@
 import { Router, type Request, type Response } from "express";
-import { processWebhook } from "../lib/webhook.js";
+import { processArtsenseWebhook } from "../lib/webhook.js";
+import { processFactoryWebhook } from "../lib/factory-webhook-handler.js";
 import { performGapBackfill } from "../lib/gap-backfill.js";
 import { setWebhookError, clearWebhookError, getSystemStatus } from "@fragmented-art/db";
 import { createAlert } from "../lib/alert.js";
 
 const router = Router();
 
+/** Genel webhook health – iki endpoint bilgisi */
 router.get("/", (_req: Request, res: Response) => {
-	console.log("[webhook] ✅ GET request received - health check");
 	res.json({
 		status: "ok",
-		message: "Alchemy webhook endpoint is ready",
+		message: "Alchemy webhook endpoints are ready",
 		timestamp: new Date().toISOString(),
-		endpoint: "/api/webhook",
+		endpoints: {
+			artsense: {
+				description: "Custom GraphQL – ArtSense kontrat eventleri (Purchased, Minted, Withdraw, vb.)",
+				methods: ["GET", "POST"],
+				path: "/api/webhook/artsense",
+			},
+			factory: {
+				description: "Factory – sadece ArtSenseCreated (yeni kontrat deploy)",
+				methods: ["GET", "POST"],
+				path: "/api/webhook/factory",
+			},
+		},
+	});
+});
+
+router.get("/artsense", (_req: Request, res: Response) => {
+	res.json({
+		status: "ok",
+		message: "ArtSense (Custom GraphQL) webhook endpoint is ready",
+		timestamp: new Date().toISOString(),
+		endpoint: "/api/webhook/artsense",
 		methods: ["GET", "POST"],
 	});
 });
 
-router.post("/", async (req: Request, res: Response) => {
+router.get("/factory", (_req: Request, res: Response) => {
+	res.json({
+		status: "ok",
+		message: "Factory webhook endpoint is ready (ArtSenseCreated only)",
+		timestamp: new Date().toISOString(),
+		endpoint: "/api/webhook/factory",
+		methods: ["GET", "POST"],
+	});
+});
+
+/** Custom GraphQL Webhook Handler (Adım 5) – tüm ArtSense kontrat eventleri (Purchased, Minted, Withdraw, vb.) */
+router.post("/artsense", async (req: Request, res: Response) => {
 	const startTime = Date.now();
 	const requestId = Math.random().toString(36).substring(7);
 
 	try {
-		console.log("[webhook] ========================================");
-		console.log(`[webhook] 📨 POST request received [${requestId}]`);
-		console.log(`[webhook] Headers:`, JSON.stringify(req.headers, null, 2));
-		console.log(`[webhook] Body length: ${typeof req.body === "string" ? req.body.length : "N/A"}`);
+		console.log("[webhook/artsense] ========================================");
+		console.log(`[webhook/artsense] 📨 POST [${requestId}]`);
 
-		const signingKey = process.env.ALCHEMY_WEBHOOK_SIGNING_KEY;
+		const signingKey = process.env.ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY;
 		if (!signingKey?.length) {
-			console.error("[webhook] ❌ ALCHEMY_WEBHOOK_SIGNING_KEY not configured");
-			return res.status(500).json({ error: "Webhook signing key not configured" });
+			console.error("[webhook/artsense] ❌ ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY not configured");
+			return res.status(500).json({ error: "ArtSense webhook signing key not configured" });
 		}
 
-	const signature = req.headers["x-alchemy-signature"] as string | undefined;
-	if (!signature) {
-		console.warn("[webhook] ⚠️  Missing x-alchemy-signature header");
-		return res.status(401).json({ error: "Missing signature header" });
-	}
+		const signature = req.headers["x-alchemy-signature"] as string | undefined;
+		if (!signature) {
+			console.warn("[webhook/artsense] ⚠️  Missing x-alchemy-signature header");
+			return res.status(401).json({ error: "Missing signature header" });
+		}
 
-	// Body must be raw string (set by express.text() in server)
-	const body = typeof req.body === "string" ? req.body : "";
-	if (body.length === 0) {
-		console.log("[webhook] ℹ️  Empty body - health check acknowledged");
-		return res.json({
-			success: true,
-			eventsProcessed: 0,
-			message: "Empty body - health check acknowledged",
-			timestamp: new Date().toISOString(),
-			requestId,
-		});
-	}
+		const body = typeof req.body === "string" ? req.body : "";
+		if (body.length === 0) {
+			return res.json({
+				success: true,
+				eventsProcessed: 0,
+				message: "Empty body - health check acknowledged",
+				timestamp: new Date().toISOString(),
+				requestId,
+			});
+		}
 
-	// Retry mantığı: 2 kez deneme (toplam 3 deneme: ilk + 2 retry) - karmaşıklık oluşturmadan
-	const MAX_RETRIES = 2;
-	let lastError: string | undefined;
-	let result: { success: boolean; eventsProcessed: number; error?: string } | null = null;
+		const MAX_RETRIES = 2;
+		let lastError: string | undefined;
+		let result: { success: boolean; eventsProcessed: number; error?: string } | null = null;
 
-	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-		try {
-			if (attempt > 0) {
-				console.log(`[webhook] 🔄 Retry attempt ${attempt}/${MAX_RETRIES}...`);
-				// Kısa bekleme (geçici hatalar için)
-				await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
-			}
-
-			result = await processWebhook(body, signature, signingKey);
-			
-			if (result.success) {
-				// Önceki hata varsa iyileşme alert'i (önce status kontrol, sonra clear)
-				const status = await getSystemStatus();
-				await clearWebhookError();
-				if (status.webhookLastErrorAt) {
-					createAlert({
-						type: "operational",
-						severity: "low",
-						code: "webhook_recovered",
-						message: "Webhook başarılı, önceki hata temizlendi",
-					}).catch((err) => console.error("[webhook] Alert create error:", err));
+		for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+			try {
+				if (attempt > 0) {
+					console.log(`[webhook/artsense] 🔄 Retry ${attempt}/${MAX_RETRIES}...`);
+					await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
 				}
-				const duration = Date.now() - startTime;
-				console.log(`[webhook] ✅ Successfully processed ${result.eventsProcessed} events in ${duration}ms (attempt ${attempt + 1})`);
-				return res.json({
-					success: true,
-					eventsProcessed: result.eventsProcessed,
-					timestamp: new Date().toISOString(),
-					requestId,
-				});
-			}
+				result = await processArtsenseWebhook(body, signature, signingKey);
 
-			// Başarısız ama retry yapılabilir
-			lastError = result.error;
-			console.warn(`[webhook] ⚠️  Processing failed (attempt ${attempt + 1}/${MAX_RETRIES + 1}): ${lastError}`);
-			
-			// Son deneme değilse devam et
-			if (attempt < MAX_RETRIES) {
-				continue;
+				if (result.success) {
+					const status = await getSystemStatus();
+					await clearWebhookError();
+					if (status.webhookLastErrorAt) {
+						createAlert({
+							type: "operational",
+							severity: "low",
+							code: "webhook_recovered",
+							message: "ArtSense webhook başarılı, önceki hata temizlendi",
+						}).catch((err) => console.error("[webhook/artsense] Alert error:", err));
+					}
+					console.log(`[webhook/artsense] ✅ ${result.eventsProcessed} events in ${Date.now() - startTime}ms`);
+					return res.json({
+						success: true,
+						eventsProcessed: result.eventsProcessed,
+						timestamp: new Date().toISOString(),
+						requestId,
+					});
+				}
+				lastError = result.error;
+				if (attempt < MAX_RETRIES) continue;
+			} catch (error) {
+				lastError = error instanceof Error ? error.message : "Unknown error";
+				console.error(`[webhook/artsense] ❌ Attempt ${attempt + 1}:`, error);
+				if (attempt < MAX_RETRIES) continue;
 			}
-		} catch (error) {
-			lastError = error instanceof Error ? error.message : "Unknown error";
-			console.error(`[webhook] ❌ Unexpected error (attempt ${attempt + 1}/${MAX_RETRIES + 1}):`, error);
-			
-			// Son deneme değilse devam et
-			if (attempt < MAX_RETRIES) {
-				continue;
-			}
+			break;
 		}
 
-		// Tüm denemeler başarısız oldu
-		break;
-	}
+		const errorMessage = `All ${MAX_RETRIES + 1} attempts failed. Last: ${lastError ?? "Unknown"}`;
+		console.error(`[webhook/artsense] ❌ ${errorMessage}`);
+		await setWebhookError(errorMessage);
+		createAlert({
+			type: "operational",
+			severity: "high",
+			code: "webhook_fail",
+			message: "ArtSense webhook tüm retry'lardan sonra başarısız, Gap Backfill tetiklendi",
+			metadata: { attempts: MAX_RETRIES + 1, lastError: lastError ?? "Unknown" },
+		}).catch(() => {});
 
-	// Tüm retry'lar başarısız oldu - hatayı kaydet ve gap backfill tetikle
-	const errorMessage = `All ${MAX_RETRIES + 1} attempts failed. Last error: ${lastError ?? "Unknown error"}`;
-	console.error(`[webhook] ❌ ${errorMessage}`);
-	await setWebhookError(errorMessage);
+		performGapBackfill()
+			.then((added) => {
+				if (added !== null) console.log(`[webhook/artsense] 🔄 Gap backfill: ${added} events`);
+				else console.error("[webhook/artsense] ❌ Gap backfill failed");
+			})
+			.catch((err) => console.error("[webhook/artsense] Gap backfill error:", err));
 
-	createAlert({
-		type: "operational",
-		severity: "high",
-		code: "webhook_fail",
-		message: "Webhook tüm retry'lardan sonra başarısız, Gap Backfill tetiklendi",
-		metadata: { attempts: MAX_RETRIES + 1, lastError: lastError ?? "Unknown error" },
-	}).catch((err) => console.error("[webhook] Alert create error:", err));
-
-	// Gap backfill'i arka planda tetikle (non-blocking)
-	performGapBackfill()
-		.then((added) => {
-			if (added !== null) {
-				console.log(`[webhook] 🔄 Gap backfill completed: ${added} events added`);
-			} else {
-				console.error(`[webhook] ❌ Gap backfill also failed`);
-			}
-		})
-		.catch((err) => {
-			console.error(`[webhook] ❌ Gap backfill error:`, err);
-		});
-
-		// Hata response döndür
 		return res.status(500).json({
 			error: "Webhook processing failed after retries",
 			message: lastError ?? "Unknown error",
@@ -147,13 +148,68 @@ router.post("/", async (req: Request, res: Response) => {
 			timestamp: new Date().toISOString(),
 		});
 	} catch (error) {
-		// Beklenmeyen hata - route handler seviyesinde
-		console.error(`[webhook] ❌ Fatal error in route handler:`, error);
-		if (error instanceof Error) {
-			console.error(`[webhook] Error name:`, error.name);
-			console.error(`[webhook] Error message:`, error.message);
-			console.error(`[webhook] Error stack:`, error.stack);
+		console.error("[webhook/artsense] ❌ Fatal error:", error);
+		return res.status(500).json({
+			error: "Internal server error",
+			message: error instanceof Error ? error.message : "Unknown error",
+			requestId,
+			timestamp: new Date().toISOString(),
+		});
+	}
+});
+
+/** Factory webhook – sadece ArtSenseCreated */
+router.post("/factory", async (req: Request, res: Response) => {
+	const requestId = Math.random().toString(36).substring(7);
+
+	try {
+		console.log("[webhook/factory] ========================================");
+		console.log(`[webhook/factory] 📨 POST [${requestId}]`);
+
+		const body = typeof req.body === "string" ? req.body : "";
+		if (body.length === 0) {
+			// Alchemy Dashboard "Test URL" gibi boş-body health check istekleri için
+			return res.json({
+				success: true,
+				message: "Empty body - health check acknowledged",
+				timestamp: new Date().toISOString(),
+				requestId,
+			});
 		}
+
+		const signingKey = process.env.ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY;
+		if (!signingKey?.length) {
+			console.error("[webhook/factory] ❌ ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY not configured");
+			return res.status(500).json({ error: "Factory webhook signing key not configured" });
+		}
+
+		const signature = req.headers["x-alchemy-signature"] as string | undefined;
+		if (!signature) {
+			console.warn("[webhook/factory] ⚠️  Missing x-alchemy-signature header");
+			return res.status(401).json({ error: "Missing signature header" });
+		}
+
+		const result = await processFactoryWebhook(body, signature, signingKey);
+
+		if (result.success) {
+			return res.json({
+				success: true,
+				newContractAddress: result.newContractAddress,
+				timestamp: new Date().toISOString(),
+				requestId,
+			});
+		}
+
+		console.error("[webhook/factory] ❌ Processing failed:", result.error);
+		return res.status(500).json({
+			error: "Factory webhook processing failed",
+			message: result.error ?? "Unknown error",
+			newContractAddress: result.newContractAddress,
+			requestId,
+			timestamp: new Date().toISOString(),
+		});
+	} catch (error) {
+		console.error("[webhook/factory] ❌ Fatal error:", error);
 		return res.status(500).json({
 			error: "Internal server error",
 			message: error instanceof Error ? error.message : "Unknown error",

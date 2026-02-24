@@ -30,9 +30,17 @@ if [ ! -f "packages/contracts/dist/deployment.js" ]; then
     exit 1
 fi
 
-# Debug: Build edilen adresi kontrol et
-echo "🔍 Build edilen adresi kontrol ediyorum..."
-node -e "const { ARTSENSE_V3_SEPOLIA_ADDRESS } = require('./packages/contracts/dist/addresses.js'); console.log('Built ARTSENSE_V3_SEPOLIA_ADDRESS:', ARTSENSE_V3_SEPOLIA_ADDRESS || 'EMPTY!');" || echo "⚠️  Adres kontrolü başarısız"
+# Debug: LatestDeployment'dan Factory kontrolü (Faz 5)
+echo "🔍 LatestDeployment.json Factory bilgisi kontrol ediliyor..."
+node -e "
+try {
+  const j = require('./foundry/LatestDeployment.json');
+  const f = j?.networks?.sepolia?.ArtSenseFactory?.address;
+  console.log('Factory (sepolia):', f || '(yok)');
+} catch (e) {
+  console.log('⚠️  LatestDeployment kontrolü başarısız');
+}
+"
 
 echo "✅ Contracts package build edildi"
 

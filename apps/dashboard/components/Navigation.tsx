@@ -1,8 +1,98 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSystemStatus } from "@/lib/hooks";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { ContractLabel } from "@/components/ContractLabel";
+import type { ArtSenseContractItem } from "@/lib/hooks/useArtSenseContractList";
+
+function ContractDropdown() {
+	const {
+		selectedContract,
+		setSelectedContract,
+		list,
+		isLoading,
+	} = useSelectedContract();
+	const [open, setOpen] = useState(false);
+	const ref = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		function handleClickOutside(e: MouseEvent) {
+			if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+		}
+		document.addEventListener("mousedown", handleClickOutside);
+		return () => document.removeEventListener("mousedown", handleClickOutside);
+	}, []);
+
+	if (isLoading) {
+		return (
+			<div className="rounded border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-400">
+				Kontratlar yükleniyor…
+			</div>
+		);
+	}
+
+	if (list.length === 0) {
+		return (
+			<div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+				Kontrat bulunamadı
+			</div>
+		);
+	}
+
+	const handleSelect = (item: ArtSenseContractItem) => {
+		setSelectedContract(item);
+		setOpen(false);
+	};
+
+	return (
+		<div className="relative" ref={ref}>
+			<button
+				type="button"
+				onClick={() => setOpen((v) => !v)}
+				className="flex flex-col items-start rounded border border-neutral-200 bg-white px-3 py-2 text-left text-sm transition-colors hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-750"
+			>
+				{selectedContract ? (
+					<>
+						<span className="font-medium text-neutral-900 dark:text-neutral-100">
+							{selectedContract.name} ({selectedContract.symbol})
+						</span>
+						<ContractLabel
+							address={selectedContract.address}
+							compact
+							className="mt-0.5"
+						/>
+					</>
+				) : (
+					<span className="text-neutral-500 dark:text-neutral-400">
+						Kontrat seçin
+					</span>
+				)}
+			</button>
+			{open && (
+				<div className="absolute left-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+					{list.map((item) => (
+						<button
+							key={item.artsense}
+							type="button"
+							onClick={() => handleSelect(item)}
+							className="flex w-full flex-col items-start gap-0.5 border-b border-neutral-100 px-3 py-2 text-left last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+						>
+							<span className="font-medium text-neutral-900 dark:text-neutral-100">
+								{item.name} ({item.symbol})
+							</span>
+							<span className="text-xs text-neutral-500 dark:text-neutral-400">
+								{item.artsense.slice(0, 10)}…{item.artsense.slice(-8)}
+							</span>
+						</button>
+					))}
+				</div>
+			)}
+		</div>
+	);
+}
 
 function SystemStatusBanner() {
 	const { data: status, isLoading, error } = useSystemStatus();
@@ -94,7 +184,14 @@ export function Navigation() {
 	return (
 		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
 			<SystemStatusBanner />
-			<div className="flex gap-4">
+			<div className="flex flex-wrap items-center gap-4">
+				<div className="flex items-center gap-2">
+					<span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
+						Kontrat:
+					</span>
+					<ContractDropdown />
+				</div>
+				<div className="flex gap-4">
 				{navItems.map((item) => {
 					const isActive = pathname === item.href;
 					return (
@@ -111,6 +208,7 @@ export function Navigation() {
 						</Link>
 					);
 				})}
+				</div>
 			</div>
 		</nav>
 	);

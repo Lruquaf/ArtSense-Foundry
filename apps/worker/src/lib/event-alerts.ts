@@ -1,8 +1,10 @@
 /**
  * Event tabanlı alert'ler – spike cache ve event hook.
  * ARTSENSE_ALERT_SISTEMI_TASARIMI.md Bölüm 10.4.
+ * 4.2C: contractName/contractSymbol KnownContract DB'den okunur.
  */
 import type { ParsedEvent } from "@fragmented-art/db";
+import { getKnownContract } from "@fragmented-art/db";
 import { createAlert } from "./alert.js";
 
 const REFUND_SPIKE_THRESHOLD = 5;
@@ -42,16 +44,22 @@ function formatAmountUSDC(raw: string | number | undefined): string {
 
 /**
  * Her yeni event (webhook veya gap backfill'den) için alert koşullarını kontrol eder.
+ * 4.2C: contractName/contractSymbol DB'den (KnownContract) okunur.
  */
 export async function checkEventAlert(event: ParsedEvent): Promise<void> {
 	const { type, args, transactionHash, contractAddress } = event;
 	const txHash = typeof transactionHash === "string" ? transactionHash : String(transactionHash);
 
+	const known = await getKnownContract(contractAddress);
+	const contractName = known?.name ?? "ArtSenseV3";
+	const contractSymbol = known?.symbol ?? null;
+
 	const baseMeta: Record<string, unknown> = {
 		eventType: type,
 		txHash,
-		contractAddress,
-		contractName: "ArtSenseV3",
+		contractAddress: contractAddress.toLowerCase(),
+		contractName,
+		...(contractSymbol ? { contractSymbol } : {}),
 	};
 
 	switch (type) {

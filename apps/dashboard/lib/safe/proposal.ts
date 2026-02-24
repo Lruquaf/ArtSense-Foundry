@@ -5,7 +5,6 @@
  */
 
 import { encodeTransaction, prepareTransactionParams } from "../tx-builder/encoding";
-import { getContractAddress } from "../web3";
 import { getSafeAddress, SAFE_CONFIG } from "./config";
 import { getSafeSDK } from "./client";
 import { getBrowserEthereumProvider } from "./browser-signer";
@@ -122,6 +121,7 @@ async function proposeTransactionDirect(
  * 2. Signs with current signer (proposer)
  * 3. Submits to Safe Transaction Service
  *
+ * @param contractAddress - ArtSenseV3 contract address (from SelectedContractContext)
  * @param signerAddress - Address of the proposer (must be a Safe owner)
  * @param functionName - Owner function name
  * @param paramValues - Parameter values
@@ -130,15 +130,15 @@ async function proposeTransactionDirect(
  * @returns Safe transaction hash (safeTxHash)
  */
 export async function proposeSafeTransaction(
+	contractAddress: `0x${string}`,
 	signerAddress: string,
 	functionName: OwnerFunction,
 	paramValues: Record<string, unknown>,
 	wallet?: Wallet,
 	chainId?: number
 ): Promise<string> {
-	const contractAddress = getContractAddress();
 	if (!contractAddress) {
-		throw new Error("Contract address not configured");
+		throw new Error("Lütfen navbar'dan kontrat seçin");
 	}
 
 	const safeAddress = getSafeAddress();

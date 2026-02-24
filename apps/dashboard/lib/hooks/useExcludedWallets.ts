@@ -2,15 +2,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { createViemPublicClient } from "@/lib/utils/multicall";
-import { getAlchemyApiKey, getContractAddress } from "@/lib/web3";
+import { getAlchemyApiKey } from "@/lib/web3";
 import { ArtSenseV3ABI } from "@fragmented-art/contracts";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 /**
  * Contract'tan tüm excluded wallet adreslerini okur.
  * getWalletLimitExcludedAddresses() fonksiyonunu çağırır.
  */
 export function useExcludedWallets() {
-	const contractAddress = getContractAddress();
+	const { selectedContract } = useSelectedContract();
+	const contractAddress = selectedContract?.address;
 	const alchemyKey = getAlchemyApiKey();
 	const enabled = !!contractAddress && !!alchemyKey;
 

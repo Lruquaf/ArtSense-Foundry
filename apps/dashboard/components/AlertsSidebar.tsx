@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { type AlertItem } from "@/lib/api";
 import { useAlertStream } from "@/lib/hooks";
 import { shortenAddress } from "@/lib/format";
+import { ContractLabel } from "@/components/ContractLabel";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
@@ -44,12 +45,13 @@ function formatDate(iso: string): string {
 	});
 }
 
-function getContractInfo(alert: AlertItem): { address?: string; name?: string } {
+function getContractInfo(alert: AlertItem): { address?: string; name?: string; symbol?: string } {
 	const meta = alert.metadata as Record<string, unknown> | null;
 	if (!meta) return {};
 	return {
 		address: meta.contractAddress as string | undefined,
 		name: meta.contractName as string | undefined,
+		symbol: meta.contractSymbol as string | undefined,
 	};
 }
 
@@ -208,21 +210,12 @@ function AlertsSidebarContent() {
 														<span className="font-semibold text-neutral-600 dark:text-neutral-400 shrink-0">
 															Kontrat:
 														</span>
-														<div className="flex-1 min-w-0">
-															<a
-																href={`${ETHERSCAN_BASE}/address/${contractInfo.address}`}
-																target="_blank"
-																rel="noreferrer"
-																className="font-mono text-blue-600 hover:underline dark:text-blue-400 break-all"
-																onClick={(e) => e.stopPropagation()}
-															>
-																{shortenAddress(contractInfo.address as `0x${string}`)}
-															</a>
-															{contractInfo.name && (
-																<span className="ml-1.5 text-neutral-500 dark:text-neutral-400 font-medium">
-																	({contractInfo.name})
-																</span>
-															)}
+														<div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
+															<ContractLabel
+																address={contractInfo.address as `0x${string}`}
+																name={contractInfo.name}
+																symbol={contractInfo.symbol}
+															/>
 														</div>
 													</div>
 												)}

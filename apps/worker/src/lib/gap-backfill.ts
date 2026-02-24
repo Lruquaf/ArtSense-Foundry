@@ -1,12 +1,14 @@
 /**
- * Gap Backfill - DB'deki son block ile güncel block arasındaki eksik event'leri doldurur
- * Webhook başarısız olduğunda veya periyodik kontrol sırasında kullanılır
+ * Gap Backfill - DB'deki son block ile güncel block arasındaki eksik event'leri doldurur (Adım 7).
+ * fetchHistoricalEvents() multi-address kullandığı için tüm bilinen ArtSense kontratları otomatik kapsanır.
+ * Webhook fail veya periyodik kontrolte tetiklenir.
+ * performBackfillForNewContract: yeni kontrat için creation → current block backfill.
  */
 import { createPublicClient, http } from "viem";
 import { getBlockNumber } from "viem/actions";
 import { sepolia } from "viem/chains";
-import { getRpcUrl, getContractAddress } from "./config.js";
-import { fetchHistoricalEvents } from "./historical-events.js";
+import { getRpcUrl } from "./config.js";
+import { fetchHistoricalEvents, fetchHistoricalEventsForAddress } from "./historical-events.js";
 import { addBatchFromBackfill, prisma, setBackfillError, clearBackfillError, getSystemStatus, type ParsedEvent } from "@fragmented-art/db";
 import { emitNewEvents } from "./sse-emitter.js";
 import { createAlert } from "./alert.js";
@@ -69,13 +71,14 @@ export async function performGapBackfill(): Promise<number | null> {
 		const fromBlock = lastBlock + 1; // Son block'tan sonraki block'tan başla
 		console.log(`[gap-backfill] 🔄 Filling gap: blocks ${fromBlock} to ${currentBlock}`);
 
-		// Historical events fonksiyonunu kullanarak gap'i doldur
-		const events = await fetchHistoricalEvents({
+		// Historical events fonksiyonunu kullanarak gap'i doldur (Factory'dan kaçırılmış ArtSenseCreated da recover edilir)
+		const result = await fetchHistoricalEvents({
 			fromBlock,
 			toBlock: currentBlock,
 		});
+		const events = result.events;
 
-		if (events.length === 0) {
+		if (events.length === 0 && result.recoveredFromFactory.length === 0) {
 			console.log("[gap-backfill] ℹ️  No events found in gap range");
 			const status = await getSystemStatus();
 			await clearBackfillError();
@@ -90,14 +93,23 @@ export async function performGapBackfill(): Promise<number | null> {
 			return 0;
 		}
 
-		// Event'leri DB'ye ekle
-		const added = await addBatchFromBackfill(events, {
-			onInserted: (e: ParsedEvent) => {
-				emitNewEvents([e]);
-				checkEventAlert(e).catch((err) => console.error("[gap-backfill] Event alert error:", err));
-			},
-		});
-		console.log(`[gap-backfill] ✅ Gap backfill complete: ${added} new events added (${events.length} total)`);
+		let added = 0;
+		if (events.length > 0) {
+			added = await addBatchFromBackfill(events, {
+				onInserted: (e: ParsedEvent) => {
+					emitNewEvents([e]);
+					checkEventAlert(e).catch((err) => console.error("[gap-backfill] Event alert error:", err));
+				},
+			});
+		}
+
+		// Gap sırasında recover edilen (kaçırılmış ArtSenseCreated) kontratlar için creation → current backfill
+		for (const r of result.recoveredFromFactory) {
+			const backfillAdded = await performBackfillForNewContract(r.address, r.blockNumber);
+			if (backfillAdded !== null) added += backfillAdded;
+		}
+
+		console.log(`[gap-backfill] ✅ Gap backfill complete: ${added} new events added (${events.length} in range${result.recoveredFromFactory.length > 0 ? `, ${result.recoveredFromFactory.length} recovered contracts` : ""})`);
 
 		// Başarılı olduğunda hatayı temizle
 		const status = await getSystemStatus();
@@ -108,7 +120,7 @@ export async function performGapBackfill(): Promise<number | null> {
 				severity: "low",
 				code: "gap_backfill_recovered",
 				message: `Gap Backfill iyileşti: ${added} event eklendi`,
-				metadata: { added, totalInRange: events.length },
+				metadata: { added, totalInRange: events.length, recoveredFromFactory: result.recoveredFromFactory.length },
 			}).catch((err) => console.error("[gap-backfill] Alert create error:", err));
 		}
 		return added;
@@ -132,6 +144,50 @@ export async function performGapBackfill(): Promise<number | null> {
 			message: "Gap Backfill başarısız",
 			metadata: { error: errorMessage },
 		}).catch((err) => console.error("[gap-backfill] Alert create error:", err));
+		return null;
+	}
+}
+
+/**
+ * Yeni eklenen bir ArtSense kontratı için creation block'tan current block'a backfill yapar.
+ * Factory webhook'tan ArtSenseCreated işlendikten sonra çağrılır.
+ * @param contractAddress - Yeni kontrat adresi (0x...)
+ * @param fromBlock - Creation block numarası (ArtSenseCreated'ın blockNumber'ı)
+ * @returns Eklenen event sayısı veya hata durumunda null
+ */
+export async function performBackfillForNewContract(
+	contractAddress: string,
+	fromBlock: number,
+): Promise<number | null> {
+	try {
+		const client = createPublicClient({
+			chain: sepolia,
+			transport: http(getRpcUrl()),
+		});
+		const toBlock = Number(await getBlockNumber(client));
+		if (fromBlock > toBlock) {
+			console.log("[gap-backfill] New contract backfill: fromBlock > current, skip");
+			return 0;
+		}
+		const addr = contractAddress.toLowerCase().startsWith("0x")
+			? (contractAddress as `0x${string}`)
+			: (`0x${contractAddress}` as `0x${string}`);
+		console.log(`[gap-backfill] New contract backfill: ${addr} blocks ${fromBlock} → ${toBlock}`);
+		const events = await fetchHistoricalEventsForAddress(addr, { fromBlock, toBlock });
+		if (events.length === 0) {
+			console.log("[gap-backfill] New contract backfill: no events in range");
+			return 0;
+		}
+		const added = await addBatchFromBackfill(events, {
+			onInserted: (e: ParsedEvent) => {
+				emitNewEvents([e]);
+				checkEventAlert(e).catch((err) => console.error("[gap-backfill] Event alert error:", err));
+			},
+		});
+		console.log(`[gap-backfill] New contract backfill complete: ${added} events added for ${addr}`);
+		return added;
+	} catch (error) {
+		console.error("[gap-backfill] New contract backfill failed:", error);
 		return null;
 	}
 }

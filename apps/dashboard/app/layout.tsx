@@ -1,8 +1,8 @@
 import "./globals.css";
+import { Suspense } from "react";
 import { ThirdwebProvider } from "thirdweb/react";
-import { Navigation } from "@/components/Navigation";
-import { AlertsSidebar } from "@/components/AlertsSidebar";
 import { QueryProvider } from "@/lib/providers/QueryProvider";
+import { SelectedContractProvider } from "@/lib/context/SelectedContractContext";
 import { LayoutContent } from "./LayoutContent";
 
 export default function RootLayout({
@@ -15,7 +15,11 @@ export default function RootLayout({
 			<body suppressHydrationWarning>
 				<QueryProvider>
 					<ThirdwebProvider>
-						<LayoutContent>{children}</LayoutContent>
+						<Suspense fallback={null}>
+							<SelectedContractProvider>
+								<LayoutContent>{children}</LayoutContent>
+							</SelectedContractProvider>
+						</Suspense>
 					</ThirdwebProvider>
 				</QueryProvider>
 			</body>

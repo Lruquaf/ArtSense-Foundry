@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./client.js";
 
 export type AlertType =
@@ -23,6 +24,8 @@ export interface GetAlertsFilters {
 	to?: Date;
 	limit?: number;
 	offset?: number;
+	/** 4.3: Opsiyonel kontrat adresi filtresi (metadata.contractAddress) */
+	contractAddress?: string;
 }
 
 export interface GetAlertsResult {
@@ -63,13 +66,9 @@ export async function createAlert(input: CreateAlertInput): Promise<string> {
 export async function getAlerts(
 	filters: GetAlertsFilters = {},
 ): Promise<GetAlertsResult> {
-	const { severity, type, from, to, limit = 50, offset = 0 } = filters;
+	const { severity, type, from, to, limit = 50, offset = 0, contractAddress } = filters;
 
-	const where: {
-		severity?: string;
-		type?: string;
-		createdAt?: { gte?: Date; lte?: Date };
-	} = {};
+	const where: Prisma.AlertWhereInput = {};
 
 	if (severity) where.severity = severity;
 	if (type) where.type = type;
@@ -78,6 +77,15 @@ export async function getAlerts(
 		where.createdAt = {};
 		if (from) where.createdAt.gte = from;
 		if (to) where.createdAt.lte = to;
+	}
+
+	// 4.3: metadata.contractAddress filtresi (JSON path)
+	if (contractAddress?.trim()) {
+		const addr = contractAddress.trim().toLowerCase();
+		where.metadata = {
+			path: ["contractAddress"],
+			equals: addr,
+		};
 	}
 
 	const [items, total] = await Promise.all([

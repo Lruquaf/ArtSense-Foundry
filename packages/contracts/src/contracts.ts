@@ -6,7 +6,11 @@ import {
 	getArtSenseV3AddressForNetwork,
 } from "./addresses.js";
 import { getSepoliaAlchemyChain } from "./chains.js";
-import type { NetworkName } from "./deployment.js";
+import {
+	getArtSenseFactoryAddress,
+	getArtSenseFactoryABI,
+	type NetworkName,
+} from "./deployment.js";
 
 export type HexAddress = `0x${string}`;
 
@@ -84,5 +88,30 @@ export function getErc20Contract(opts: {
 		chain,
 		address: opts.token,
 		abi: ERC20_MIN_ABI,
+	});
+}
+
+/**
+ * ArtSenseFactory contract instance'ı oluşturur.
+ * getAllArtSense() ile kontrat listesi alınır.
+ */
+export function getArtSenseFactoryContract(opts: {
+	client: ThirdwebClient;
+	alchemyApiKey: string;
+	address?: HexAddress;
+	network?: NetworkName;
+}) {
+	const network = opts.network ?? "sepolia";
+	const chain = getSepoliaAlchemyChain(opts.alchemyApiKey);
+	const abi = getArtSenseFactoryABI(network);
+	const address = (opts.address ?? getArtSenseFactoryAddress(network)) as HexAddress;
+	if (!abi || !address) {
+		throw new Error(`ArtSenseFactory not found for network: ${network}`);
+	}
+	return getContract({
+		client: opts.client,
+		chain,
+		address,
+		abi: abi as any,
 	});
 }

@@ -2,7 +2,8 @@ import { estimateGas as thirdwebEstimateGas, prepareTransaction } from "thirdweb
 import type { Chain } from "thirdweb/chains";
 import { encodeTransaction, prepareTransactionParams } from "./encoding";
 import type { FunctionDefinition } from "./types";
-import { getContractAddress, getClient } from "../web3";
+import { getClient } from "../web3";
+import type { HexAddress } from "@fragmented-art/contracts";
 
 /**
  * Conservative gas estimates for each function (used as fallback)
@@ -50,13 +51,15 @@ function isContractRevertError(errorMessage: string): boolean {
  * @param paramValues Parameter values
  * @param account Account address (optional, for more accurate estimation)
  * @param chain Chain object
+ * @param contractAddress Contract address (from SelectedContractContext)
  * @returns Gas estimate in wei, or null if estimation fails
  */
 export async function estimateGasForTransaction(
 	functionDef: FunctionDefinition,
 	paramValues: Record<string, any>,
 	account: `0x${string}` | undefined,
-	chain: Chain | undefined
+	chain: Chain | undefined,
+	contractAddress: HexAddress | undefined
 ): Promise<bigint | null> {
 	try {
 		if (!chain) {
@@ -65,7 +68,6 @@ export async function estimateGasForTransaction(
 		}
 
 		const client = getClient();
-		const contractAddress = getContractAddress();
 
 		if (!contractAddress) {
 			return CONSERVATIVE_GAS_ESTIMATES[functionDef.name] || null;

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { readContract } from "thirdweb";
 import { getArtSenseV3Contract, getErc20Contract } from "@fragmented-art/contracts";
-import { getClient, getAlchemyApiKey, getContractAddress } from "../web3";
+import { getClient, getAlchemyApiKey } from "../web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 interface PaymentTokenInfo {
 	address: string;
@@ -17,12 +18,13 @@ const TOKEN_DECIMALS = 6; // ArtSenseV3 uses 6 decimals
 export function usePaymentToken() {
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain();
+	const { selectedContract } = useSelectedContract();
 	const [info, setInfo] = useState<PaymentTokenInfo | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
-		if (!chain) {
+		if (!chain || !selectedContract?.address) {
 			setInfo(null);
 			return;
 		}
@@ -34,10 +36,10 @@ export function usePaymentToken() {
 			try {
 				const client = getClient();
 				const alchemyKey = getAlchemyApiKey();
-				const contractAddress = getContractAddress();
+				const contractAddress = selectedContract.address;
 
 				if (!contractAddress) {
-					setError("Contract address not configured");
+					setError("Lütfen navbar'dan kontrat seçin");
 					setIsLoading(false);
 					return;
 				}
@@ -109,7 +111,7 @@ export function usePaymentToken() {
 		};
 
 		loadTokenInfo();
-	}, [chain?.id, account?.address]);
+	}, [chain?.id, account?.address, selectedContract?.address]);
 
 	return { info, isLoading, error };
 }

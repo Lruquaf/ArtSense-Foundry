@@ -4,12 +4,14 @@ import { sendTransaction as thirdwebSendTransaction, prepareTransaction } from "
 import { encodeTransaction, prepareTransactionParams } from "../tx-builder/encoding";
 import { validateParams } from "../tx-builder/validation";
 import type { FunctionDefinition } from "../tx-builder/types";
-import { getContractAddress, getClient } from "../web3";
+import { getClient } from "../web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 export function useTxBuilder() {
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain(); // Use wallet chain directly
 	const client = getClient();
+	const { selectedContract } = useSelectedContract();
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -54,10 +56,10 @@ export function useTxBuilder() {
 				// Step 4: Encode transaction data
 				const data = encodeTransaction(functionDef.name, params);
 
-				// Step 5: Get contract address
-				const contractAddress = getContractAddress();
+				// Step 5: Get contract address from context
+				const contractAddress = selectedContract?.address;
 				if (!contractAddress) {
-					throw new Error("Contract address not configured");
+					throw new Error("Lütfen navbar'dan kontrat seçin");
 				}
 
 				// Step 6: Prepare transaction using thirdweb's prepareTransaction
@@ -100,7 +102,7 @@ export function useTxBuilder() {
 				setIsLoading(false);
 			}
 		},
-		[account, chain, client]
+		[account, chain, client, selectedContract]
 	);
 
 	return {

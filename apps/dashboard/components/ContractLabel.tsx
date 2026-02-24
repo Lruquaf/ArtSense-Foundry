@@ -1,0 +1,64 @@
+"use client";
+
+import type { HexAddress } from "@fragmented-art/contracts";
+
+const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+
+export interface ContractLabelProps {
+	address: HexAddress;
+	name?: string | null;
+	symbol?: string | null;
+	/** Küçük font (adres linki) için */
+	compact?: boolean;
+	className?: string;
+}
+
+/**
+ * Tüm sitede kontrat gösterimi: isim + sembol; altında küçük Etherscan linkli adres.
+ */
+export function ContractLabel({
+	address,
+	name,
+	symbol,
+	compact = false,
+	className = "",
+}: ContractLabelProps) {
+	const primary =
+		name != null && symbol != null
+			? `${name} (${symbol})`
+			: name != null
+				? name
+				: address;
+	const short =
+		address.slice(0, 6) + "…" + address.slice(-4);
+	const href = `${ETHERSCAN_BASE}/address/${address}`;
+
+	if (compact) {
+		return (
+			<a
+				href={href}
+				target="_blank"
+				rel="noopener noreferrer"
+				className={`text-xs text-neutral-500 hover:text-blue-600 dark:text-neutral-400 dark:hover:text-blue-400 ${className}`}
+			>
+				{short}
+			</a>
+		);
+	}
+
+	return (
+		<div className={`flex flex-col gap-0.5 ${className}`}>
+			<span className="font-medium text-neutral-900 dark:text-neutral-100">
+				{primary}
+			</span>
+			<a
+				href={href}
+				target="_blank"
+				rel="noopener noreferrer"
+				className="text-xs text-neutral-500 hover:text-blue-600 dark:text-neutral-400 dark:hover:text-blue-400"
+			>
+				{short}
+			</a>
+		</div>
+	);
+}

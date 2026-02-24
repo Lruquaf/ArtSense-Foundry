@@ -1,14 +1,15 @@
 "use client";
 
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { getArtSenseV3Contract, getErc20Contract, ERC20_MIN_ABI } from "@fragmented-art/contracts";
-import { getClient, getAlchemyApiKey, getContractAddress } from "@/lib/web3";
+import { useQuery } from "@tanstack/react-query";
+import { getErc20Contract, ERC20_MIN_ABI } from "@fragmented-art/contracts";
+import { getClient, getAlchemyApiKey } from "@/lib/web3";
 import {
 	createViemPublicClient,
 	batchReadContractStates,
 	batchReadErc20States,
 } from "@/lib/utils/multicall";
 import type { HexAddress } from "@fragmented-art/contracts";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 /**
  * Tüm contract state'lerini içeren interface
@@ -49,22 +50,23 @@ export interface ContractStates {
 /**
  * Tüm ArtSenseV3 contract state'lerini multicall ile okur
  * Tek bir RPC çağrısı ile tüm state'leri döndürür
+ * @param address - Opsiyonel; verilmezse context'teki seçili kontrat kullanılır
  */
-export function useContractStates() {
+export function useContractStates(address?: HexAddress) {
+	const { selectedContract } = useSelectedContract();
+	const contractAddress = address ?? selectedContract?.address;
+
 	const client = getClient();
 	const alchemyKey = getAlchemyApiKey();
-	const contractAddress = getContractAddress();
-
-	if (!contractAddress) {
-		throw new Error("Contract address is required");
-	}
 
 	// RPC URL oluştur (Alchemy)
 	const rpcUrl = `https://eth-sepolia.g.alchemy.com/v2/${alchemyKey}`;
 
 	return useQuery<ContractStates, Error>({
-		queryKey: ["contract", "states", contractAddress],
+		queryKey: ["contract", "states", contractAddress ?? "none"],
+		enabled: !!contractAddress,
 		queryFn: async (): Promise<ContractStates> => {
+			if (!contractAddress) throw new Error("Contract address is required");
 			const publicClient = createViemPublicClient(rpcUrl);
 
 			// Tüm ArtSenseV3 state'lerini okumak için çağrı listesi

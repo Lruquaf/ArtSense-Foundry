@@ -1,11 +1,21 @@
 // Alchemy webhook signature verification ve event parsing
 import { createHash, createHmac } from "crypto";
 import { decodeEventLog, type Abi } from "viem";
-import { ArtSenseV3ABI } from "@fragmented-art/contracts";
-import { getContractAddress } from "./config.js";
-import { addBatchFromBackfill, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import { ArtSenseV3ABI, getArtSenseFactoryABI, getArtSenseFactoryAddress } from "@fragmented-art/contracts";
+import { addBatchFromBackfill, getKnownContracts, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
+
+/** Factory webhook'tan parse edilen ArtSenseCreated sonucu (Adım 3.1) */
+export interface FactoryWebhookResult {
+	newContractAddress: string;
+	blockNumber: number;
+	transactionHash: string;
+	logIndex: number;
+	deployer?: string;
+	name?: string;
+	symbol?: string;
+}
 
 /**
  * Alchemy webhook signature verification
@@ -62,18 +72,25 @@ export function verifyAlchemySignature(
 }
 
 /**
- * Parse Alchemy webhook payload and extract contract events
- * Supports multiple Alchemy webhook formats:
- * 1. Custom GraphQL webhook: { block: { transactions: [...] } }
- * 2. Address Activity webhook: { event: { activity: [...] } }
- * 3. NFT Activity webhook: { event: { activity: [...] } }
+ * Parse Alchemy Custom GraphQL webhook payload – multi-address (Adım 3.2, 3.3; Adım 5 akışında kullanılır).
+ * Desteklenen formatlar: block.logs, event.data.block.logs, direct logs.
+ * Allowed adresler: getKnownContracts() + Factory (Factory log’ları decode edilmez, factory route’da işlenir).
  */
-export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
+export async function parseAlchemyWebhook(payload: unknown): Promise<ParsedEvent[]> {
 	const parsed: ParsedEvent[] = [];
 
 	try {
-		const contractAddress = getContractAddress().toLowerCase();
-		console.log(`[webhook] ✅ Contract address from LatestDeployment.json: ${contractAddress}`);
+		const [knownAddresses, factoryAddr] = await Promise.all([
+			getKnownContracts(),
+			Promise.resolve(getArtSenseFactoryAddress("sepolia")),
+		]);
+		const allowedSet = new Set(knownAddresses.map((a) => a.toLowerCase()));
+		if (factoryAddr) allowedSet.add(factoryAddr.toLowerCase());
+		const factoryAddressLower = factoryAddr?.toLowerCase() ?? null;
+
+		console.log(
+			`[webhook] ✅ Allowed addresses: ${allowedSet.size} (known contracts + factory). Factory in set: ${!!factoryAddressLower}`,
+		);
 
 		// Log raw payload for debugging
 		console.log("[webhook] 🔍 Analyzing payload structure...");
@@ -172,7 +189,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 						continue;
 					}
 					
-					if (logAddress === contractAddress) {
+					if (allowedSet.has(logAddress)) {
 						matchingLogs++;
 						const txHash = log.transaction?.hash || "";
 						if (!txHash) {
@@ -200,7 +217,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 						});
 						console.log(`[webhook] ✅ Added matching log: ${txHash}-${log.index || 0} (address: ${logAddress})`);
 					} else {
-						console.log(`[webhook] ⏭️  Skipped log (address mismatch): ${logAddress} !== ${contractAddress}`);
+						console.log(`[webhook] ⏭️  Skipped log (address not in allowed set): ${logAddress}`);
 					}
 				}
 				console.log(`[webhook] 📊 Format 1a summary: ${matchingLogs}/${block.logs.length} logs matched contract address`);
@@ -214,7 +231,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 						for (const log of tx.logs) {
 							// GraphQL'de address direkt field olarak gelir
 							const logAddress = (log.address || log.account?.address)?.toLowerCase();
-							if (logAddress === contractAddress) {
+							if (logAddress && allowedSet.has(logAddress)) {
 								logs.push({
 									address: log.address || log.account?.address || "",
 									topics: log.topics || [],
@@ -279,7 +296,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 								continue;
 							}
 							
-							if (logAddress === contractAddress) {
+							if (logAddress && allowedSet.has(logAddress)) {
 								const txHash = log.transaction?.hash || "";
 								if (!txHash) {
 									console.warn(`[webhook] Log missing transaction hash:`, log);
@@ -306,7 +323,7 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 								});
 								console.log(`[webhook] ✅ Added log from event.data.block.logs: ${txHash}-${log.index || 0} (block ${blockNum})`);
 							} else {
-								console.debug(`[webhook] Log address mismatch: ${logAddress} !== ${contractAddress} (skipping)`);
+								console.debug(`[webhook] Log address not in allowed set: ${logAddress} (skipping)`);
 							}
 						}
 					} else {
@@ -331,7 +348,8 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 		// Format 3: Direct logs array (if Alchemy sends logs directly)
 		if (Array.isArray(data.logs)) {
 			for (const log of data.logs) {
-				if (log.address?.toLowerCase() === contractAddress) {
+				const addr = log.address?.toLowerCase();
+				if (addr && allowedSet.has(addr)) {
 					logs.push({
 						address: log.address,
 						topics: log.topics || [],
@@ -356,6 +374,12 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 		
 		for (const log of logs) {
 			try {
+				// Factory eventleri ayrı handler'da işlenir (parseFactoryWebhook); burada atla (Adım 3.3)
+				if (factoryAddressLower && log.address.toLowerCase() === factoryAddressLower) {
+					console.log(`[webhook] ⏭️  Skipping Factory log (handled by factory webhook): ${log.transactionHash}-${log.logIndex}`);
+					continue;
+				}
+
 				// Ensure topics array has at least event signature (first topic)
 				if (!log.topics || log.topics.length === 0) {
 					console.warn(`[webhook] ⚠️  Log missing topics: ${log.transactionHash}-${log.logIndex}`);
@@ -460,11 +484,11 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 			console.warn(`  - ABI is missing or incorrect`);
 			console.warn(`  - Event signatures don't match`);
 		} else {
-			console.log(`[webhook] ℹ️  No logs found in payload for contract ${contractAddress}`);
+			console.log(`[webhook] ℹ️  No logs found in payload for allowed addresses (${allowedSet.size} total)`);
 			console.log(`[webhook] This could mean:`);
 			console.log(`  - No events were emitted in this block`);
 			console.log(`  - Webhook is not configured correctly`);
-			console.log(`  - Contract address mismatch`);
+			console.log(`  - No log address matched known contracts or factory`);
 		}
 	} catch (error) {
 		console.error("[webhook] ❌ Parse error:", error);
@@ -477,9 +501,148 @@ export function parseAlchemyWebhook(payload: unknown): ParsedEvent[] {
 }
 
 /**
- * Process webhook payload: verify signature, parse events, store them
+ * Factory webhook payload'ından ArtSenseCreated event'ini parse eder (Adım 3.1).
+ * Sadece Factory adresinden gelen log'ları alır, Factory ABI ile decode eder.
+ *
+ * @returns İlk ArtSenseCreated için { newContractAddress, blockNumber, ... } veya null
  */
-export async function processWebhook(
+export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | null {
+	const factoryAddress = getArtSenseFactoryAddress("sepolia")?.toLowerCase();
+	const factoryABI = getArtSenseFactoryABI("sepolia");
+	if (!factoryAddress || !factoryABI) {
+		console.warn("[webhook] Factory address or ABI not configured; parseFactoryWebhook returns null");
+		return null;
+	}
+
+	const logs: Array<{
+		address: string;
+		topics: string[];
+		data: string;
+		logIndex: number;
+		blockNumber: number;
+		transactionHash: string;
+	}> = [];
+
+	const data = payload as Record<string, unknown>;
+
+	// Format 1: block.logs
+	if (data.block && typeof data.block === "object") {
+		const block = data.block as {
+			number?: number | string;
+			logs?: Array<{
+				address?: string;
+				account?: { address?: string };
+				topics?: string[];
+				data?: string;
+				index?: number | string;
+				blockNumber?: number | string;
+				transaction?: { hash?: string };
+			}>;
+		};
+		if (block.logs) {
+			for (const log of block.logs) {
+				const logAddress = (log.address || log.account?.address)?.toLowerCase();
+				if (logAddress !== factoryAddress) continue;
+				const txHash = log.transaction?.hash || "";
+				if (!txHash) continue;
+				logs.push({
+					address: log.address || log.account?.address || "",
+					topics: log.topics || [],
+					data: log.data || "0x",
+					logIndex: typeof log.index === "string" ? parseInt(log.index, 10) : log.index || 0,
+					blockNumber:
+						typeof log.blockNumber === "string"
+							? parseInt(log.blockNumber, 10)
+							: log.blockNumber ||
+							  (typeof block.number === "string" ? parseInt(block.number, 10) : block.number || 0),
+					transactionHash: txHash,
+				});
+			}
+		}
+	}
+
+	// Format 2: event.data.block.logs
+	if (data.event && typeof data.event === "object") {
+		const event = data.event as Record<string, unknown>;
+		if (event.data && typeof event.data === "object") {
+			const eventData = event.data as Record<string, unknown>;
+			if (eventData.block && typeof eventData.block === "object") {
+				const block = eventData.block as {
+					number?: number | string;
+					logs?: Array<{
+						address?: string;
+						account?: { address?: string };
+						topics?: string[];
+						data?: string;
+						index?: number | string;
+						blockNumber?: number | string;
+						transaction?: { hash?: string };
+					}>;
+				};
+				if (block.logs) {
+					for (const log of block.logs) {
+						const logAddress = (log.address || log.account?.address)?.toLowerCase();
+						if (logAddress !== factoryAddress) continue;
+						const txHash = log.transaction?.hash || "";
+						if (!txHash) continue;
+						logs.push({
+							address: log.address || log.account?.address || "",
+							topics: log.topics || [],
+							data: log.data || "0x",
+							logIndex: typeof log.index === "string" ? parseInt(log.index, 10) : log.index || 0,
+							blockNumber:
+								typeof log.blockNumber === "string"
+									? parseInt(log.blockNumber, 10)
+									: log.blockNumber ||
+									  (typeof block.number === "string" ? parseInt(block.number, 10) : block.number || 0),
+							transactionHash: txHash,
+						});
+					}
+				}
+			}
+		}
+	}
+
+	for (const log of logs) {
+		if (!log.topics?.length) continue;
+		try {
+			const decoded = decodeEventLog({
+				abi: factoryABI as Abi,
+				data: log.data as `0x${string}`,
+				topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
+			});
+			if (decoded.eventName !== "ArtSenseCreated") continue;
+			const args = decoded.args as { artsense?: string; newContractAddress?: string; deployer?: string; name?: string; symbol?: string };
+			const newAddress = (args.artsense ?? args.newContractAddress)?.toString?.() ?? String(args.artsense ?? args.newContractAddress ?? "");
+			if (!newAddress) continue;
+			return {
+				newContractAddress: newAddress.toLowerCase(),
+				blockNumber: log.blockNumber,
+				transactionHash: String(log.transactionHash).toLowerCase(),
+				logIndex: log.logIndex,
+				deployer: args.deployer?.toString?.() ?? undefined,
+				name: args.name?.toString?.() ?? undefined,
+				symbol: args.symbol?.toString?.() ?? undefined,
+			};
+		} catch {
+			// skip decode errors
+		}
+	}
+	return null;
+}
+
+/**
+ * Custom GraphQL Webhook Handler (Adım 5).
+ * ArtSense kontratlarının tüm eventlerini işler: verify → parseAlchemyWebhook (multi-address) → DB → SSE → alert.
+ *
+ * Mantık:
+ * 1. Signature verification (verifyAlchemySignature)
+ * 2. Payload parse (parseAlchemyWebhook – getKnownContracts + factory allowed set)
+ * 3. Her log: ArtSenseV3ABI decode, addBatchFromBackfill, emitNewEvents, checkEventAlert
+ *
+ * Endpoint: POST /api/webhook/artsense
+ */
+export async function processArtsenseWebhook(
 	body: string,
 	signature: string | null,
 	signingKey: string,
@@ -502,7 +665,7 @@ export async function processWebhook(
 		const isValid = verifyAlchemySignature(body, signature, signingKey);
 		if (!isValid) {
 			console.error("[webhook] ❌ Signature verification failed");
-			console.error("[webhook] Check ALCHEMY_WEBHOOK_SIGNING_KEY matches Alchemy Dashboard");
+			console.error("[webhook] Check ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY matches Alchemy Dashboard");
 			return { success: false, eventsProcessed: 0, error: "Invalid signature" };
 		}
 		console.log("[webhook] ✅ Signature verified successfully");
@@ -523,16 +686,16 @@ export async function processWebhook(
 			};
 		}
 
-		// Parse events from payload
+		// Parse events from payload (multi-address; Factory logs skipped here, handled by factory route)
 		console.log("[webhook] 🔍 Step 3: Parsing events from payload...");
-		const events = parseAlchemyWebhook(payload);
+		const events = await parseAlchemyWebhook(payload);
 		console.log(`[webhook] ✅ Parsed ${events.length} event(s) from payload`);
 
 		if (events.length === 0) {
 			console.warn("[webhook] ⚠️  No events parsed from payload");
 			console.warn("[webhook] This could mean:");
 			console.warn("  - Payload format is not recognized");
-			console.warn("  - No logs match the contract address");
+			console.warn("  - No logs match known contract addresses (getKnownContracts + factory)");
 			console.warn("  - Events are in a different format than expected");
 		}
 
@@ -555,7 +718,7 @@ export async function processWebhook(
 			}
 		} catch (batchError) {
 			console.error("[webhook] ❌ Batch insert failed:", batchError);
-			throw batchError; // processWebhook catch bloğuna düşsün, retry/gap backfill devreye girsin
+			throw batchError; // processArtsenseWebhook catch bloğuna düşsün, retry/gap backfill devreye girsin
 		}
 		
 		return { success: true, eventsProcessed: storedCount };

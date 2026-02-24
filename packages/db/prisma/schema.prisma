@@ -70,9 +70,12 @@ model Alert {
 }
 
 /// Bilinen ArtSense kontratları (Factory'den oluşturulan)
+/// 4.2C: name/symbol alert metadata için; subgraph veya Factory ile senkron edilir
 model KnownContract {
 	id            String   @id // contract address (lowercase)
 	address       String   @unique @db.VarChar(42)
+	name          String?  @db.VarChar(128) // Kontrat adı (örn. "ArtSense #1")
+	symbol        String?  @db.VarChar(20)  // Token sembolü (örn. "ARS")
 	createdAt     BigInt   // Block timestamp
 	createdAtBlock BigInt  // Block number
 	creator       String?  @db.VarChar(42) // Factory'den oluşturan adres

@@ -22,7 +22,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { getSafeServiceReadOnly } from "../safe/service";
 import { getSafeAddress, SAFE_CONFIG, isSafeConfigured } from "../safe/config";
 import { parseArtSenseCalldata } from "../tx-builder/parse-calldata";
-import { getContractAddress } from "../web3";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import type { OwnerFunction } from "../tx-builder/types";
 
 export interface SafeProposalSignature {
@@ -62,6 +62,7 @@ let pendingRequest: Promise<SafeProposal[]> | null = null;
 let rateLimitBackoffUntil = 0; // Timestamp until which we should back off due to rate limit
 
 export function useSafeProposals() {
+	const { selectedContract } = useSelectedContract();
 	const [proposals, setProposals] = useState<SafeProposal[]>([]);
 	const [isLoading, setIsLoading] = useState(true); // Start with true for initial load
 	const [error, setError] = useState<string | null>(null);
@@ -79,7 +80,7 @@ export function useSafeProposals() {
 		}
 
 		const safeAddress = getSafeAddress();
-		const contractAddress = getContractAddress();
+		const contractAddress = selectedContract?.address;
 
 		if (!safeAddress || !contractAddress) {
 			if (isMountedRef.current) {
@@ -301,7 +302,7 @@ export function useSafeProposals() {
 		} catch {
 			// Error already handled in promise
 		}
-	}, []);
+	}, [selectedContract?.address]);
 
 	useEffect(() => {
 		isMountedRef.current = true;

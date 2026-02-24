@@ -30,8 +30,8 @@ contract CreateArtSense is Script {
         operators[3] = config.operators[3];
 
         ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
-            name: "Istanbul Manzarasi",
-            symbol: "MU PILE",
+            name: "The Two Fridas",
+            symbol: "F KAHL",
             multisigAdmin: config.multisigAdmin,
             operators: operators,
             paymentToken: config.paymentToken,
