@@ -704,12 +704,17 @@ export async function processArtsenseWebhook(
 
 		let storedCount: number;
 		try {
+			let onInsertedCount = 0;
 			storedCount = await addBatchFromBackfill(events, {
 				onInserted: (e: ParsedEvent) => {
+					onInsertedCount++;
 					emitNewEvents([e]);
 					checkEventAlert(e).catch((err) => console.error("[webhook] Event alert error:", err));
 				},
 			});
+			if (onInsertedCount > 0) {
+				console.log(`[webhook] 📢 Step 4.1: Triggered onInserted (SSE + alert) for ${onInsertedCount} event(s)`);
+			}
 			const duplicates = events.length - storedCount;
 			if (duplicates > 0) {
 				console.log(`[webhook] ✅ Step 4 complete: ${storedCount} new events stored, ${duplicates} duplicates skipped`);

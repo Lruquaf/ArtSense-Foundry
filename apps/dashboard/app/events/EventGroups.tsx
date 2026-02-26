@@ -39,6 +39,7 @@ function formatArgs(args: Record<string, unknown>): string {
 
 // Ana aksiyon eventleri (primary olabilirler)
 const PRIMARY_EVENTS = new Set([
+	"ArtSenseCreated",
 	"Purchased",
 	"Refunded",
 	"ProceedsPaid",
@@ -70,6 +71,7 @@ const INTERNAL_EVENTS = new Set([
 
 // Event type öncelik sırası (primary event seçimi için)
 const EVENT_PRIORITY: Record<string, number> = {
+	ArtSenseCreated: 0,
 	Purchased: 1,
 	Refunded: 2,
 	ProceedsPaid: 3,

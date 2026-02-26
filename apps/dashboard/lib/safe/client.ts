@@ -19,6 +19,25 @@ export function getRpcUrl(): string {
 	return `https://eth-sepolia.g.alchemy.com/v2/${alchemyKey}`;
 }
 
+/** Minimal Safe ABI for reading nonce (execution order). */
+const SAFE_NONCE_ABI = ["function nonce() view returns (uint256)"] as const;
+
+/**
+ * Get the Safe's current on-chain nonce.
+ * Safe only allows executing the transaction whose nonce matches this value (strict order).
+ */
+export async function getSafeCurrentNonce(): Promise<number> {
+	const safeAddress = getSafeAddress();
+	if (!safeAddress) {
+		throw new Error("Safe address not configured");
+	}
+	const { ethers } = await import("ethers");
+	const provider = new ethers.JsonRpcProvider(getRpcUrl());
+	const safe = new ethers.Contract(safeAddress, SAFE_NONCE_ABI, provider);
+	const nonce = await safe.nonce();
+	return Number(nonce);
+}
+
 /**
  * Get Safe SDK instance
  *

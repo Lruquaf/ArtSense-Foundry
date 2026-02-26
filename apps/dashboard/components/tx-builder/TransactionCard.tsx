@@ -21,6 +21,8 @@ interface TransactionCardProps {
 	functionDef: FunctionDefinition;
 	/** Whether the card should be collapsed by default */
 	defaultCollapsed?: boolean;
+	/** Whether there is already a pending Safe proposal for this contract */
+	hasPendingSafeProposal?: boolean;
 }
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -47,7 +49,11 @@ function shortenAddress(address: string): string {
  * @param functionDef - Function definition containing name, params, and metadata
  * @param defaultCollapsed - Whether the card should start collapsed
  */
-export function TransactionCard({ functionDef, defaultCollapsed = false }: TransactionCardProps) {
+export function TransactionCard({
+	functionDef,
+	defaultCollapsed = false,
+	hasPendingSafeProposal = false,
+}: TransactionCardProps) {
 	const [collapsed, setCollapsed] = useState(defaultCollapsed);
 	const [showProposeModal, setShowProposeModal] = useState(false);
 	const account = useActiveAccount();
@@ -70,12 +76,14 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 	// Check if transaction can be executed
 	const canExecute = useMemo(() => {
 		if (requiresSafe) {
-			// Safe-required functions: can execute if Safe signer or Safe wallet connected
+			// Safe-required functions: can execute if Safe signer/Safe wallet connected
+			// and there is no other pending Safe proposal for this contract.
+			if (hasPendingSafeProposal) return false;
 			return isSafeSignerConnected || isSafeConnected;
 		}
 		// Other functions: always executable
 		return true;
-	}, [requiresSafe, isSafeSignerConnected, isSafeConnected]);
+	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal]);
 
 	// Use custom hook for all state and logic
 	const {
@@ -201,10 +209,12 @@ export function TransactionCard({ functionDef, defaultCollapsed = false }: Trans
 					</div>
 				)}
 
-				{/* Safe Wallet Requirement Warning */}
+				{/* Safe Wallet Requirement / Pending Proposal Warning */}
 				{requiresSafe && !canExecute && (
 					<div className="mb-2 rounded-lg p-2 bg-amber-50 border border-amber-200 text-xs text-amber-800 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200">
-						⚠️ Safe wallet connection required. Please connect a Safe signer wallet or the Safe wallet itself to execute this transaction.
+						{hasPendingSafeProposal
+							? "⚠️ There is already a pending Safe proposal for this contract. Please execute or cancel the existing proposal before creating a new one."
+							: "⚠️ Safe wallet connection required. Please connect a Safe signer wallet or the Safe wallet itself to execute this transaction."}
 					</div>
 				)}
 

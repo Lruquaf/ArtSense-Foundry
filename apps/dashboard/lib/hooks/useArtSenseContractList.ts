@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
 import {
@@ -72,23 +73,59 @@ async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
 		symbol: row.symbol,
 		deployedAt: Number(row.deployedAt),
 	}));
-	// Son deploy en sonda (index); deployedAt'a göre de sıralayabiliriz — son = en yeni
-	list.sort((a, b) => a.deployedAt - b.deployedAt);
+	// En yeni kontrat en başta (dropdown’da zamansal sıra: en son deploy üstte)
+	list.sort((a, b) => b.deployedAt - a.deployedAt);
 	return list;
+}
+
+function getApiBase(): string {
+	if (typeof window === "undefined") return "";
+	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 }
 
 /**
  * Factory'den tüm ArtSense kontrat listesini döner.
  * Varsayılan seçim için "son" (en yeni) kullanılır.
+ * ArtSenseCreated (factory webhook) veya artsense_created alert'i geldiğinde tek seferlik refetch yapılır.
  */
 export function useArtSenseContractList() {
+	const queryClient = useQueryClient();
 	const query = useQuery({
 		queryKey: ["artsense-contract-list"],
 		queryFn: fetchArtSenseList,
 		staleTime: 60_000,
 	});
 	const list = query.data ?? [];
-	const lastContract = list.length > 0 ? list[list.length - 1] : null;
+	// Sıralama zaten en yeni en başta (b.deployedAt - a.deployedAt)
+	const lastContract = list.length > 0 ? list[0] : null;
+
+	// ArtSenseCreated eventi veya artsense_created alert'i geldiğinde kontrat listesini yenile
+	const sseRef = useRef<EventSource | null>(null);
+	useEffect(() => {
+		const apiBase = getApiBase();
+		if (!apiBase || typeof window === "undefined") return;
+
+		const url = `${apiBase.replace(/\/$/, "")}/api/alerts/stream`;
+		const eventSource = new EventSource(url);
+		sseRef.current = eventSource;
+
+		eventSource.onmessage = (e) => {
+			try {
+				const data = JSON.parse(e.data);
+				if (data.type === "newAlert" && data.alert?.code === "artsense_created") {
+					queryClient.invalidateQueries({ queryKey: ["artsense-contract-list"] });
+				}
+			} catch {
+				// ignore
+			}
+		};
+
+		return () => {
+			eventSource.close();
+			sseRef.current = null;
+		};
+	}, [queryClient]);
+
 	return {
 		list,
 		lastContract,

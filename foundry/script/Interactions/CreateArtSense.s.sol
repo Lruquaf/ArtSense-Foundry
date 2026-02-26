@@ -30,8 +30,8 @@ contract CreateArtSense is Script {
         operators[3] = config.operators[3];
 
         ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
-            name: "The Two Fridas",
-            symbol: "F KAHL",
+            name: "Girl with a Pearl Earring",
+            symbol: "Johannes Vermeer",
             multisigAdmin: config.multisigAdmin,
             operators: operators,
             paymentToken: config.paymentToken,

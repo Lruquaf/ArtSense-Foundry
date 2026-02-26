@@ -14,6 +14,18 @@ import { emitNewEvents } from "./sse-emitter.js";
 import { createAlert } from "./alert.js";
 import { checkEventAlert } from "./event-alerts.js";
 
+/** Recovered kontrat backfill'leri arası bekleme (ms). Provider rate limit için. */
+function getNewContractBackfillDelayMs(): number {
+	const raw = process.env.BACKFILL_NEW_CONTRACT_DELAY_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 300;
+}
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /**
  * DB'deki en yüksek block numarasını bulur
  * @returns Son block numarası veya null (hiç event yoksa)
@@ -104,7 +116,11 @@ export async function performGapBackfill(): Promise<number | null> {
 		}
 
 		// Gap sırasında recover edilen (kaçırılmış ArtSenseCreated) kontratlar için creation → current backfill
-		for (const r of result.recoveredFromFactory) {
+		// Her kontrat arasında delay ile provider rate limit'e takılmamaya çalışıyoruz
+		const newContractDelayMs = getNewContractBackfillDelayMs();
+		for (let i = 0; i < result.recoveredFromFactory.length; i++) {
+			if (i > 0 && newContractDelayMs > 0) await delay(newContractDelayMs);
+			const r = result.recoveredFromFactory[i];
 			const backfillAdded = await performBackfillForNewContract(r.address, r.blockNumber);
 			if (backfillAdded !== null) added += backfillAdded;
 		}
@@ -149,10 +165,11 @@ export async function performGapBackfill(): Promise<number | null> {
 }
 
 /**
- * Yeni eklenen bir ArtSense kontratı için creation block'tan current block'a backfill yapar.
+ * Yeni eklenen bir ArtSense kontratı için creation block (dahil) → current block backfill yapar.
+ * Creation block dahildir: constructorda da event yayımlanabileceği için fromBlock inclusive kullanılır.
  * Factory webhook'tan ArtSenseCreated işlendikten sonra çağrılır.
  * @param contractAddress - Yeni kontrat adresi (0x...)
- * @param fromBlock - Creation block numarası (ArtSenseCreated'ın blockNumber'ı)
+ * @param fromBlock - Creation block numarası (ArtSenseCreated'ın blockNumber'ı; bu block dahil edilir)
  * @returns Eklenen event sayısı veya hata durumunda null
  */
 export async function performBackfillForNewContract(
@@ -172,7 +189,8 @@ export async function performBackfillForNewContract(
 		const addr = contractAddress.toLowerCase().startsWith("0x")
 			? (contractAddress as `0x${string}`)
 			: (`0x${contractAddress}` as `0x${string}`);
-		console.log(`[gap-backfill] New contract backfill: ${addr} blocks ${fromBlock} → ${toBlock}`);
+		// Creation block dahil: constructor event'leri de alınır (fromBlock inclusive)
+		console.log(`[gap-backfill] New contract backfill: ${addr} blocks ${fromBlock} → ${toBlock} (creation block ${fromBlock} included)`);
 		const events = await fetchHistoricalEventsForAddress(addr, { fromBlock, toBlock });
 		if (events.length === 0) {
 			console.log("[gap-backfill] New contract backfill: no events in range");

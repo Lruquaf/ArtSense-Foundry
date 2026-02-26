@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import {
 	getEvents,
+	getEventsByTxHashes,
 	getEventStats,
 	backfillEventStats,
 	addBatchFromBackfill,
@@ -19,45 +20,9 @@ import { sepolia } from "viem/chains";
 import { getRpcUrl } from "../lib/config.js";
 import { performGapBackfill } from "../lib/gap-backfill.js";
 import { eventEmitter } from "../lib/sse-emitter.js";
+import { acquireBackfillLock, releaseBackfillLock } from "../lib/backfill-lock.js";
 
 const router = Router();
-
-// Backfill lock mekanizması - aynı anda birden fazla backfill çalışmasını engeller
-let backfillLock: {
-	isLocked: boolean;
-	lockedAt: number | null;
-} = {
-	isLocked: false,
-	lockedAt: null,
-};
-
-const BACKFILL_LOCK_TIMEOUT_MS = 5 * 60 * 1000; // 5 dakika timeout
-
-function acquireBackfillLock(): boolean {
-	const now = Date.now();
-	
-	// Eğer lock varsa ve timeout olmamışsa, lock alınamaz
-	if (backfillLock.isLocked && backfillLock.lockedAt !== null) {
-		const lockAge = now - backfillLock.lockedAt;
-		if (lockAge < BACKFILL_LOCK_TIMEOUT_MS) {
-			return false; // Lock hala geçerli
-		}
-		// Timeout olmuş, lock'u temizle
-		console.warn("[events/backfill-incremental] Lock timeout, clearing stale lock");
-		backfillLock.isLocked = false;
-		backfillLock.lockedAt = null;
-	}
-	
-	// Lock'u al
-	backfillLock.isLocked = true;
-	backfillLock.lockedAt = now;
-	return true;
-}
-
-function releaseBackfillLock(): void {
-	backfillLock.isLocked = false;
-	backfillLock.lockedAt = null;
-}
 
 /**
  * GET /api/events/stream - SSE endpoint for real-time event updates
@@ -129,7 +94,8 @@ router.get("/stats", async (req: Request, res: Response) => {
 router.get("/", async (req: Request, res: Response) => {
 	try {
 		const type = (req.query.type as EventType) ?? undefined;
-		const address = (req.query.address as string) ?? undefined;
+		// Boş/eksik address = tüm kontratlar (Factory ArtSenseCreated dahil)
+		const address = (req.query.address as string)?.trim() || undefined;
 		const fromBlock = req.query.fromBlock ? parseInt(String(req.query.fromBlock), 10) : undefined;
 		const toBlock = req.query.toBlock ? parseInt(String(req.query.toBlock), 10) : undefined;
 		const fromDate = (req.query.fromDate as string) ?? undefined;
@@ -149,7 +115,7 @@ router.get("/", async (req: Request, res: Response) => {
 		);
 		const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
 
-		const result = await getEvents({
+		let result = await getEvents({
 			type,
 			address,
 			fromBlock: fromBlock !== undefined && !isNaN(fromBlock) ? fromBlock : undefined,
@@ -162,6 +128,23 @@ router.get("/", async (req: Request, res: Response) => {
 			limit,
 			page,
 		});
+
+		// Tip filtresi varken aynı tx'teki tüm eventleri ekle (dropdown'da "ilgili eventler" görünsün)
+		if (type && result.events.length > 0) {
+			const txHashes = [...new Set(result.events.map((e) => e.transactionHash))];
+			const siblings = await getEventsByTxHashes(txHashes);
+			const byId = new Map<string, ParsedEvent>();
+			for (const e of [...result.events, ...siblings]) byId.set(e.id, e);
+			const merged = [...byId.values()].sort(
+				(a, b) => (b.blockNumber - a.blockNumber) || (b.logIndex - a.logIndex),
+			);
+			result = {
+				...result,
+				events: merged,
+				returned: merged.length,
+			};
+		}
+
 		const serializedEvents = result.events.map((event: ParsedEvent) => ({
 			...event,
 			args: serializeEventArgs(event.args),
@@ -321,6 +304,13 @@ router.post("/stats/backfill", async (_req: Request, res: Response) => {
  * (Gap backfill: DB'deki son block'tan güncel block'a kadar eksik event'leri doldurur)
  */
 router.post("/gap-backfill", async (_req: Request, res: Response) => {
+	if (!acquireBackfillLock()) {
+		return res.status(429).json({
+			error: "Backfill already in progress",
+			message: "Another backfill (gap or incremental) is running. Please wait.",
+			timestamp: new Date().toISOString(),
+		});
+	}
 	try {
 		const added = await performGapBackfill();
 		if (added === null) {
@@ -341,6 +331,8 @@ router.post("/gap-backfill", async (_req: Request, res: Response) => {
 			error: "Gap backfill failed",
 			message: error instanceof Error ? error.message : "Unknown error",
 		});
+	} finally {
+		releaseBackfillLock();
 	}
 });
 

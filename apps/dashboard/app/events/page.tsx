@@ -353,6 +353,7 @@ export default function EventsPage() {
 
 	const eventTypes = [
 		"all",
+		"ArtSenseCreated",
 		"Purchased",
 		"Minted",
 		"Refunded",

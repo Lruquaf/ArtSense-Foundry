@@ -6,7 +6,7 @@
 
 import { ethers } from "ethers";
 import { getSafeAddress } from "./config";
-import { getSafeSDK } from "./client";
+import { getSafeSDK, getSafeCurrentNonce } from "./client";
 import { getSafeService } from "./service";
 import { getBrowserEthereumProvider, getChainIdFromWallet } from "./browser-signer";
 import { SAFE_CONFIG } from "./config";
@@ -48,11 +48,14 @@ export async function executeSafeTransaction(
 		);
 	}
 
+	// Normalize to EIP-55 checksum so Safe contract owner comparison matches (avoids GS013)
+	const signerAddressChecksummed = ethers.getAddress(signerAddress);
+
 	// Get chain ID from wallet or use provided chainId
 	const actualChainId = await getChainIdFromWallet(wallet, chainId);
 
 	const provider = getBrowserEthereumProvider(wallet);
-	const safeSdk = await getSafeSDK(provider, signerAddress, actualChainId);
+	const safeSdk = await getSafeSDK(provider, signerAddressChecksummed, actualChainId);
 	const safeService = getSafeService();
 
 	// Fetch transaction from Safe Transaction Service
@@ -67,6 +70,16 @@ export async function executeSafeTransaction(
 		throw new Error("Transaction already executed");
 	}
 
+	// Safe executes in strict nonce order: only the proposal with nonce === Safe's current nonce can be executed.
+	// Otherwise the contract verifies signatures against the wrong hash and fails with GS013.
+	const txNonce = typeof (tx as any).nonce === "string" ? parseInt((tx as any).nonce, 10) : Number((tx as any).nonce ?? 0);
+	const currentNonce = await getSafeCurrentNonce();
+	if (txNonce !== currentNonce) {
+		throw new Error(
+			`This proposal (nonce ${txNonce}) cannot be executed yet. The Safe must execute in order: the next proposal in line has nonce ${currentNonce}. Execute that one first, or remove/delete out-of-order proposals.`
+		);
+	}
+
 	// Validate threshold
 	const confirmations = tx.confirmations ?? [];
 	if (confirmations.length < SAFE_CONFIG.THRESHOLD) {
@@ -75,142 +88,206 @@ export async function executeSafeTransaction(
 		);
 	}
 
-	// According to Safe SDK v6 documentation, we can pass the transaction object
-	// directly from Safe Transaction Service to executeTransaction
-	// However, we need to ensure it's in the correct format
-	
-	// Try to execute directly first (as per documentation example)
-	// If that doesn't work, we'll create a new transaction and add signatures
+	// Safe contract expects signatures in ascending order by owner address (GS013/GS026 otherwise).
+	// Always build combined signatures from confirmations in owner order; do not trust API's pre-encoded
+	// order (it may be submission order).
+	const combinedSignatures = buildCombinedSignaturesFromConfirmations(confirmations);
+	if (combinedSignatures) {
+		try {
+			const hash = await executeViaSafeContract(
+				provider,
+				safeAddress,
+				tx,
+				combinedSignatures,
+			);
+			return hash;
+		} catch (directError) {
+			const reason = parseRevertReason(directError);
+			// If Safe reports invalid owner / signature ordering issues (GS013 / GS025),
+			// fall back to Protocol Kit path below, which reconstructs the transaction
+			// and signatures in a more robust way. This still preserves the revert
+			// reason for other error types.
+			if (
+				reason &&
+				(reason.includes("Invalid owner provided") ||
+					reason.includes("Invalid signature provided"))
+			) {
+				console.warn(
+					"[executeSafeTransaction] execTransaction revert with owner/signature error, falling back to Protocol Kit path:",
+					reason,
+				);
+			} else if (reason) {
+				throw new Error(`Transaction execution failed: ${reason}`);
+			} else {
+				throw directError;
+			}
+		}
+	}
+
+	// Path 2: Build transaction via Protocol Kit and add signatures from confirmations.
+	const transactions = (tx as any).transactions ?? [
+		{
+			to: tx.to ?? "",
+			value: tx.value ?? "0",
+			data: tx.data ?? "0x",
+			operation: tx.operation ?? 0,
+		},
+	];
+
+	const safeTransaction = await safeSdk.createTransaction({
+		transactions,
+		options: {
+			safeTxGas: typeof tx.safeTxGas === "string" ? tx.safeTxGas : String(tx.safeTxGas ?? 0),
+			baseGas: typeof tx.baseGas === "string" ? tx.baseGas : String(tx.baseGas ?? 0),
+			gasPrice: typeof tx.gasPrice === "string" ? tx.gasPrice : String(tx.gasPrice ?? 0),
+			gasToken: tx.gasToken ?? "0x0000000000000000000000000000000000000000",
+			refundReceiver: tx.refundReceiver ?? "0x0000000000000000000000000000000000000000",
+			nonce: typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0),
+		},
+	});
+
+	const calculatedTxHash = await safeSdk.getTransactionHash(safeTransaction);
+	if (calculatedTxHash !== safeTxHash) {
+		throw new Error(
+			`Transaction hash mismatch. Expected ${safeTxHash}, got ${calculatedTxHash}. This usually means transaction parameters don't match.`
+		);
+	}
+
+	// Add signatures: Safe expects owners in ascending order and EOA sig = 65 bytes (r,s,v).
+	if (confirmations.length > 0) {
+		const { EthSafeSignature } = await import("@safe-global/protocol-kit");
+		const sortedConfirmations = [...confirmations].sort((a, b) => {
+			const addrA = a.owner.toLowerCase();
+			const addrB = b.owner.toLowerCase();
+			return addrA < addrB ? -1 : addrA > addrB ? 1 : 0;
+		});
+
+		for (const confirmation of sortedConfirmations) {
+			if (confirmation.signature) {
+				const ownerChecksummed = ethers.getAddress(confirmation.owner);
+				const sigHex = confirmation.signature.startsWith("0x") ? confirmation.signature.slice(2) : confirmation.signature;
+				const sigBytes = sigHex.length / 2;
+				const eoaSig = sigBytes === 65 ? confirmation.signature : sigBytes === 66 ? "0x" + sigHex.slice(2) : confirmation.signature;
+				safeTransaction.addSignature(new EthSafeSignature(ownerChecksummed, eoaSig));
+			}
+		}
+	}
+
 	try {
-		// Safe SDK v6 should accept Safe Transaction Service transaction object directly
-		const txResponse = await safeSdk.executeTransaction(tx as any);
+		const txResponse = await safeSdk.executeTransaction(safeTransaction);
 		return txResponse.hash;
-	} catch (error) {
-		// Parse revert reason from error if available
-		const revertReason = parseRevertReason(error);
+	} catch (execError: unknown) {
+		const err = execError as { message?: string; code?: number; reason?: string; data?: unknown };
+		const errorMessage = err?.message || err?.reason || String(execError);
+		const errorCode = err?.code;
+
+		const isUserRejection =
+			errorCode === 4001 ||
+			errorCode === "4001" ||
+			errorMessage?.toLowerCase().includes("user rejected") ||
+			errorMessage?.toLowerCase().includes("user denied") ||
+			errorMessage?.toLowerCase().includes("rejected") ||
+			errorMessage?.toLowerCase().includes("denied");
+
+		if (isUserRejection) {
+			throw new Error("Transaction rejected by user in MetaMask");
+		}
+
+		const revertReason = parseRevertReason(execError);
 		if (revertReason) {
 			throw new Error(`Transaction execution failed: ${revertReason}`);
 		}
-		
-		// If direct execution fails, create transaction manually and add signatures
-		console.log("[executeSafeTransaction] Direct execution failed, creating transaction manually:", error);
-		
-		// Create Safe transaction object from transaction data
-		// SafeMultisigTransactionResponse may not have transactions array, use single transaction
-		const transactions = (tx as any).transactions ?? [
-			{
-				to: tx.to ?? "",
-				value: tx.value ?? "0",
-				data: tx.data ?? "0x",
-				operation: tx.operation ?? 0,
-			},
-		];
+		throw execError;
+	}
+}
 
-		const safeTransaction = await safeSdk.createTransaction({
-			transactions,
-			options: {
-				safeTxGas: typeof tx.safeTxGas === "string" ? tx.safeTxGas : String(tx.safeTxGas ?? 0),
-				baseGas: typeof tx.baseGas === "string" ? tx.baseGas : String(tx.baseGas ?? 0),
-				gasPrice: typeof tx.gasPrice === "string" ? tx.gasPrice : String(tx.gasPrice ?? 0),
-				gasToken: tx.gasToken ?? "0x0000000000000000000000000000000000000000",
-				refundReceiver: tx.refundReceiver ?? "0x0000000000000000000000000000000000000000",
-				nonce: typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0),
-			},
-		});
+/**
+ * Call Safe contract's execTransaction directly with pre-encoded signatures from the API.
+ * Bypasses Protocol Kit's conversion of confirmations → signatures.
+ */
+async function executeViaSafeContract(
+	provider: import("ethers").Eip1193Provider,
+	safeAddress: string,
+	tx: Record<string, unknown>,
+	signaturesHex: string,
+): Promise<string> {
+	const ethersProvider = new ethers.BrowserProvider(provider);
+	const signer = await ethersProvider.getSigner();
 
-		// Verify transaction hash matches the one from Safe Transaction Service
-		const calculatedTxHash = await safeSdk.getTransactionHash(safeTransaction);
-		console.log("[executeSafeTransaction] Hash verification:", {
-			expected: safeTxHash,
-			calculated: calculatedTxHash,
-			match: calculatedTxHash === safeTxHash,
-		});
+	const to = (tx.to as string) ?? "";
+	const value = BigInt((tx.value as string) ?? "0");
+	const data = (tx.data as string) ?? "0x";
+	const operation = Number((tx.operation as number) ?? 0);
+	const safeTxGas = BigInt((tx.safeTxGas as string) ?? "0");
+	const baseGas = BigInt((tx.baseGas as string) ?? "0");
+	const gasPrice = BigInt((tx.gasPrice as string) ?? "0");
+	const gasToken = (tx.gasToken as string) ?? "0x0000000000000000000000000000000000000000";
+	const refundReceiver = (tx.refundReceiver as string) ?? "0x0000000000000000000000000000000000000000";
 
-		if (calculatedTxHash !== safeTxHash) {
-			throw new Error(
-				`Transaction hash mismatch. Expected ${safeTxHash}, got ${calculatedTxHash}. This usually means transaction parameters don't match.`
-			);
-		}
+	const iface = new ethers.Interface([
+		"function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) payable returns (bool success)",
+	]);
+	const calldata = iface.encodeFunctionData("execTransaction", [
+		to,
+		value,
+		data,
+		operation,
+		safeTxGas,
+		baseGas,
+		gasPrice,
+		gasToken,
+		refundReceiver,
+		signaturesHex as `0x${string}`,
+	]);
 
-		// Add signatures from Safe Transaction Service confirmations
-		if (confirmations.length > 0) {
-			const { EthSafeSignature } = await import("@safe-global/protocol-kit");
-			
-			console.log("[executeSafeTransaction] Adding signatures:", {
-				count: confirmations.length,
-				confirmations: confirmations.map((c) => ({
-					owner: c.owner,
-					signatureLength: c.signature?.length || 0,
-					signaturePreview: c.signature?.substring(0, 20) + "...",
-				})),
-			});
-			
-			// Sort confirmations by owner address (Safe contract requirement)
-			const sortedConfirmations = [...confirmations].sort((a, b) => {
-				const addrA = a.owner.toLowerCase();
-				const addrB = b.owner.toLowerCase();
-				return addrA < addrB ? -1 : addrA > addrB ? 1 : 0;
-			});
-			
-			for (const confirmation of sortedConfirmations) {
-				if (confirmation.signature) {
-					const safeSignature = new EthSafeSignature(
-						confirmation.owner,
-						confirmation.signature
-					);
-					safeTransaction.addSignature(safeSignature);
-					console.log("[executeSafeTransaction] Added signature for:", confirmation.owner);
-				}
-			}
-			
-			console.log("[executeSafeTransaction] Total signatures added:", safeTransaction.signatures.size);
-		}
+	const txResponse = await signer.sendTransaction({
+		to: safeAddress as `0x${string}`,
+		data: calldata as `0x${string}`,
+		value: 0n,
+	});
+	const receipt = await txResponse.wait();
+	if (!receipt?.hash) {
+		throw new Error("Execution transaction failed: no hash");
+	}
+	return receipt.hash;
+}
 
-		// Execute transaction on-chain with all signatures
-		try {
-			const txResponse = await safeSdk.executeTransaction(safeTransaction);
-			return txResponse.hash;
-		} catch (execError: any) {
-			// Check if user rejected the transaction in MetaMask
-			// MetaMask errors can come in various formats
-			const errorMessage = execError?.message || execError?.reason || String(execError);
-			const errorCode = execError?.code || execError?.error?.code;
-			const errorData = execError?.data || execError?.error?.data;
-			
-			// Check for user rejection indicators
-			const isUserRejection = 
-				errorCode === 4001 ||
-				errorCode === "4001" ||
-				errorMessage?.toLowerCase().includes("user rejected") ||
-				errorMessage?.toLowerCase().includes("user denied") ||
-				errorMessage?.toLowerCase().includes("rejected") ||
-				errorMessage?.toLowerCase().includes("denied") ||
-				errorMessage?.toLowerCase().includes("user cancelled") ||
-				errorMessage?.toLowerCase().includes("user canceled") ||
-				errorData?.message?.toLowerCase().includes("rejected") ||
-				errorData?.message?.toLowerCase().includes("denied");
-			
-			if (isUserRejection) {
-				throw new Error("Transaction rejected by user in MetaMask");
-			}
-			
-			// Log full error for debugging
-			console.error("[executeSafeTransaction] Execution error:", {
-				error: execError,
-				message: errorMessage,
-				code: errorCode,
-				data: errorData,
-			});
-			
-			// Parse revert reason from execution error
-			const revertReason = parseRevertReason(execError);
-			if (revertReason) {
-				throw new Error(`Transaction execution failed: ${revertReason}`);
-			}
-			// Re-throw original error if we can't parse revert reason
-			throw execError;
+/**
+ * Build combined signatures hex for Safe execTransaction from confirmations.
+ * Safe contract requires signatures in ascending order by owner address; API may return in submission order.
+ * Each EOA signature must be 65 bytes (r, s, v).
+ */
+function buildCombinedSignaturesFromConfirmations(
+	confirmations: Array<{ owner: string; signature?: string | null }>
+): string | null {
+	const withSig = confirmations.filter((c) => c.signature && c.signature.length > 0);
+	if (withSig.length === 0) return null;
+
+	const sorted = [...withSig].sort((a, b) => {
+		const addrA = a.owner.toLowerCase();
+		const addrB = b.owner.toLowerCase();
+		return addrA < addrB ? -1 : addrA > addrB ? 1 : 0;
+	});
+
+	let combined = "";
+	for (const c of sorted) {
+		const sig = c.signature!;
+		const hex = sig.startsWith("0x") ? sig.slice(2) : sig;
+		const byteLength = hex.length / 2;
+		// Safe expects EOA: 65 bytes (r: 32, s: 32, v: 1)
+		if (byteLength === 65) {
+			combined += hex;
+		} else if (byteLength === 64) {
+			// Compact format without v; use v = 27 (EIP-155 often 27/28)
+			combined += hex + "1b";
+		} else if (byteLength === 66) {
+			// Extra leading byte (e.g. 0x00), use last 65 bytes
+			combined += hex.slice(2, 132);
+		} else {
+			combined += hex.padEnd(130, "0").slice(0, 130);
 		}
 	}
+	return combined ? `0x${combined}` : null;
 }
 
 /**

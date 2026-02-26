@@ -112,6 +112,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		requiresApproval: true,
+		requiresSafe: true, // Safe-only: Critical treasury operation
 	},
 	setSaleEnabled: {
 		name: "setSaleEnabled",

@@ -61,8 +61,14 @@ export async function addBatchEvents(
 				contractAddress: c.contractAddress,
 				blockTimestamp: c.blockTimestamp,
 			});
-			const parsed = chunkById.get(c.id);
-			if (parsed) insertedEvents.push(parsed);
+			// Match by normalized id (DB may return id with different string reference)
+			const normalizedId = typeof c.id === "string" ? c.id.toLowerCase() : String(c.id);
+			const parsed = chunkById.get(normalizedId) ?? chunkById.get(c.id);
+			if (parsed) {
+				insertedEvents.push(parsed);
+			} else if (process.env.NODE_ENV === "development") {
+				console.warn("[db] addBatchEvents: no parsed event for id", c.id, "available keys:", [...chunkById.keys()].slice(0, 3));
+			}
 		}
 	}
 
@@ -339,6 +345,32 @@ export async function addBatchFromBackfill(
 	options?: AddBatchFromBackfillOptions,
 ): Promise<number> {
 	return addBatchEvents(incoming, options);
+}
+
+/**
+ * Verilen transaction hash'lerine ait tüm event'leri döner (tip filtresi yok).
+ * UI'da "ilgili eventler" (aynı tx'teki diğer eventler) göstermek için kullanılır.
+ */
+export async function getEventsByTxHashes(txHashes: string[]): Promise<ParsedEvent[]> {
+	if (txHashes.length === 0) return [];
+	const normalized = txHashes.map((h) => h.toLowerCase().trim()).filter(Boolean);
+	if (normalized.length === 0) return [];
+	const events = await prisma.event.findMany({
+		where: { transactionHash: { in: normalized } },
+		orderBy: [{ blockNumber: "desc" }, { logIndex: "desc" }],
+	});
+	return events.map((e) => ({
+		id: e.id,
+		type: e.type as EventType,
+		contractAddress: e.contractAddress,
+		transactionHash: e.transactionHash,
+		blockNumber: Number(e.blockNumber),
+		blockTimestamp: Number(e.blockTimestamp),
+		logIndex: e.logIndex,
+		args: (typeof e.args === "object" && e.args !== null && !Array.isArray(e.args)
+			? e.args
+			: {}) as Record<string, unknown>,
+	}));
 }
 
 /**

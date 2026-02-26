@@ -22,7 +22,8 @@ export type EventType =
 	| "WalletLimitExclusionUpdated"
 	| "RoleGranted"
 	| "RoleRevoked"
-	| "RoleAdminChanged";
+	| "RoleAdminChanged"
+	| "ArtSenseCreated"; // Factory: yeni kontrat deploy
 
 export interface ParsedEvent {
 	id: string;

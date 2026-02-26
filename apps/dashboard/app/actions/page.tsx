@@ -13,6 +13,7 @@ import {
 	getFunctionsByCategory,
 } from "@/lib/tx-builder/functions";
 import { SafeProposalList } from "@/components/tx-builder/SafeProposalList";
+import { useSafeProposals } from "@/lib/hooks";
 
 // Configure wallets - only external wallets, no social login
 const wallets = [
@@ -27,6 +28,8 @@ export default function ActionsPage() {
 	const chain = useActiveWalletChain();
 	const { selectedContract } = useSelectedContract();
 	const categories = getAllCategories();
+	const { proposals } = useSafeProposals();
+	const hasPendingSafeProposal = proposals.length > 0;
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -113,6 +116,7 @@ export default function ActionsPage() {
 							key={category}
 							category={category}
 							functions={functions}
+							hasPendingSafeProposal={hasPendingSafeProposal}
 						/>
 					);
 				})}

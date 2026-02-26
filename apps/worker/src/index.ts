@@ -3,6 +3,7 @@ import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { performGapBackfill } from "./lib/gap-backfill.js";
 import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
+import { acquireBackfillLock, releaseBackfillLock } from "./lib/backfill-lock.js";
 
 const clientId = process.env.THIRDWEB_CLIENT_ID;
 const alchemyKey = process.env.ALCHEMY_API_KEY;
@@ -56,25 +57,35 @@ async function main() {
 	// İlk çalıştırma: 1 dakika sonra (server başladıktan sonra)
 	setTimeout(() => {
 		console.log("[worker] 🔄 Running initial gap backfill check...");
+		if (!acquireBackfillLock()) {
+			console.log("[worker] ⏭️ Skipping initial gap backfill (another backfill in progress)");
+			return;
+		}
 		performGapBackfill()
 			.then((added) => {
 				if (added !== null) {
 					console.log(`[worker] ✅ Initial gap backfill complete: ${added} events added`);
 				}
 			})
-			.catch((e) => console.error("[worker] ❌ Initial gap backfill error", e));
+			.catch((e) => console.error("[worker] ❌ Initial gap backfill error", e))
+			.finally(() => releaseBackfillLock());
 	}, 60 * 1000); // 1 dakika
 
 	// Periyodik çalıştırma
 	setInterval(() => {
 		console.log("[worker] 🔄 Running scheduled gap backfill check...");
+		if (!acquireBackfillLock()) {
+			console.log("[worker] ⏭️ Skipping scheduled gap backfill (another backfill in progress)");
+			return;
+		}
 		performGapBackfill()
 			.then((added) => {
 				if (added !== null) {
 					console.log(`[worker] ✅ Scheduled gap backfill complete: ${added} events added`);
 				}
 			})
-			.catch((e) => console.error("[worker] ❌ Scheduled gap backfill error", e));
+			.catch((e) => console.error("[worker] ❌ Scheduled gap backfill error", e))
+			.finally(() => releaseBackfillLock());
 	}, GAP_BACKFILL_INTERVAL_MS);
 }
 

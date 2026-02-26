@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { SafeProposal } from "@/lib/hooks/useSafeProposals";
 import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { SafeTransactionModal } from "./SafeTransactionModal";
+import { ContractLabel } from "../ContractLabel";
 
 const SAFE_APP_BASE = "https://app.safe.global";
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -44,8 +45,8 @@ interface SafeProposalCardProps {
 	currentSigner: string | undefined;
 	/** Callback when sign button is clicked */
 	onSign?: (safeTxHash: string) => Promise<void> | void;
-	/** Callback when execute button is clicked */
-	onExecute?: (safeTxHash: string) => Promise<void> | void;
+	/** Callback when execute button is clicked. Pass hasSigned so backend can do sign+execute if needed. */
+	onExecute?: (safeTxHash: string, hasSigned?: boolean) => Promise<void> | void;
 	/** Callback when delete button is clicked (own proposal only) */
 	onDelete?: (safeTxHash: string) => Promise<void> | void;
 	/** Callback when reject button is clicked (someone else's proposal: propose cancellation tx) */
@@ -125,12 +126,17 @@ export function SafeProposalCard({
 		SAFE_CONFIG.SIGNERS.some(
 			(s) => s.toLowerCase() === currentSigner.toLowerCase()
 		);
+	// Safe executes in nonce order: only the proposal whose nonce matches Safe's current nonce can be executed.
+	// Any of the 3 signers can click Execute; if they haven't signed yet, backend does sign+execute.
 	const canExecute =
 		proposal.canExecute &&
+		proposal.isNextInLine &&
 		currentSigner &&
 		SAFE_CONFIG.SIGNERS.some(
 			(s) => s.toLowerCase() === currentSigner.toLowerCase()
 		);
+	const hasEnoughSignaturesButNotNext =
+		proposal.canExecute && !proposal.isNextInLine;
 	const canReject =
 		!isOwnProposal &&
 		currentSigner &&
@@ -172,9 +178,8 @@ export function SafeProposalCard({
 	const handleExecuteConfirm = async () => {
 		if (onExecute) {
 			try {
-				// Keep modal open while waiting for MetaMask
-				// onExecute will trigger MetaMask popup
-				await onExecute(proposal.safeTxHash);
+				// Keep modal open while waiting for MetaMask. Pass hasSigned so backend can sign+execute if needed.
+				await onExecute(proposal.safeTxHash, hasSigned);
 				// Close modal after successful execution
 				// Note: onExecute may throw, in which case modal stays open
 				setShowExecuteModal(false);
@@ -219,10 +224,25 @@ export function SafeProposalCard({
 					<h3 className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
 						{displayName}
 					</h3>
+					{/* Contract info */}
+					{proposal.to && (
+						<div className="mt-1">
+							<ContractLabel
+								address={proposal.to as `0x${string}`}
+								name={proposal.contractName ?? undefined}
+								symbol={proposal.contractSymbol ?? undefined}
+							/>
+						</div>
+					)}
 					<div className="mt-0.5 flex items-center gap-2 flex-wrap">
 						<span className="text-xs text-neutral-500 dark:text-neutral-400">
 							Nonce {proposal.nonce}
 						</span>
+						{proposal.isNextInLine && (
+							<span className="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/40 dark:text-green-300">
+								Next in line
+							</span>
+						)}
 						{proposal.submissionDate && (
 							<span className="text-xs text-neutral-500 dark:text-neutral-400">
 								• {formatTimeAgo(proposal.submissionDate)}
@@ -429,12 +449,16 @@ export function SafeProposalCard({
 						)}
 					</button>
 				)}
-				{!isExecuted && canExecute && onExecute && (
+				{!isExecuted && (canExecute || hasEnoughSignaturesButNotNext) && onExecute && (
 					<button
 						onClick={handleExecuteClick}
-						disabled={isExecuting}
-						className="rounded bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-1 min-w-0"
-						title="Execute transaction on-chain (threshold reached)"
+						disabled={isExecuting || hasEnoughSignaturesButNotNext}
+						className="rounded bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-1 min-w-0 disabled:opacity-60"
+						title={
+							hasEnoughSignaturesButNotNext
+								? "Execute in order: another proposal must be executed first (Safe uses nonce order)"
+								: "Execute transaction on-chain (threshold reached)"
+						}
 					>
 						{isExecuting ? (
 							<span className="flex items-center justify-center gap-1">
@@ -461,7 +485,7 @@ export function SafeProposalCard({
 								Executing
 							</span>
 						) : (
-							"Execute"
+							hasEnoughSignaturesButNotNext ? "Execute (wait)" : "Execute"
 						)}
 					</button>
 				)}

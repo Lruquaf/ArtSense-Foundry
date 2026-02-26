@@ -53,6 +53,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		if (!apiBase) return;
 		try {
 			setLoading(true);
+			const baseUrl = apiBase.replace(/\/$/, "");
 			const q = new URLSearchParams({ limit: "100" });
 			if (filterType !== "all") q.set("type", filterType);
 			if (filterAddress.trim()) q.set("address", filterAddress.trim());
@@ -64,8 +65,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 			if (filterTokenId !== undefined && filterTokenId !== "")
 				q.set("tokenId", String(filterTokenId));
 			if (filterUser.trim()) q.set("user", filterUser.trim());
-			const url = `${apiBase.replace(/\/$/, "")}/api/events?${q}`;
-			const response = await fetch(url);
+			const response = await fetch(`${baseUrl}/api/events?${q}`);
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const data = await response.json();
 			setEvents(data.events || []);

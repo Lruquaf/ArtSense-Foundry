@@ -9,6 +9,8 @@ import type { TransactionHistoryItem, OwnerFunction, TransactionMode } from "../
 const SAFE_TX_CHECK_CACHE_DURATION_MS = 30000; // 30 seconds cache per transaction
 const SAFE_TX_CHECK_MIN_INTERVAL_MS = 5000; // Minimum 5 seconds between Safe API calls
 const SAFE_TX_POLL_INTERVAL_MS = 60000; // Poll every 60 seconds (reduced frequency)
+// Skip status check for Safe proposals younger than this (backend may not have indexed yet)
+const SAFE_TX_INDEX_DELAY_MS = 15000; // 15 seconds
 
 // Cache for Safe transaction status checks
 const safeTxStatusCache = new Map<string, { status: "pending" | "executed"; executedHash?: string; timestamp: number }>();
@@ -273,7 +275,12 @@ export function useTxHistory() {
 			// Check Safe transactions one at a time with delays
 			for (const tx of pendingSafeTxns) {
 				if (!tx.safeTxHash) continue;
-				
+
+				// Skip very recently added proposals (backend may not have indexed yet → 404)
+				if (tx.timestamp && now - tx.timestamp < SAFE_TX_INDEX_DELAY_MS) {
+					continue;
+				}
+
 				// Check cache first
 				const cached = safeTxStatusCache.get(tx.safeTxHash);
 				if (cached && now - cached.timestamp < SAFE_TX_CHECK_CACHE_DURATION_MS) {
@@ -323,20 +330,29 @@ export function useTxHistory() {
 							timestamp: Date.now(),
 						});
 					}
-				} catch (err: any) {
-					const errorMessage = err?.message || String(err);
-					const isRateLimit = 
+				} catch (err: unknown) {
+					const errorMessage = err instanceof Error ? err.message : String(err);
+					const isRateLimit =
 						errorMessage.includes("429") ||
 						errorMessage.includes("Too Many Requests") ||
 						errorMessage.includes("rate limit");
-					
+
 					if (isRateLimit) {
-						// Set backoff period (5 minutes)
 						rateLimitBackoffUntil = Date.now() + 5 * 60 * 1000;
 						console.warn(`[useTxHistory] Rate limit hit, backing off until ${new Date(rateLimitBackoffUntil).toISOString()}`);
-						break; // Stop checking other transactions
+						break;
 					}
-					
+
+					// 404 / "No MultisigTransaction" = proposal just created, not indexed yet (or wrong API base). Treat as pending.
+					const is404 =
+						errorMessage.includes("404") ||
+						errorMessage.includes("Not Found") ||
+						errorMessage.includes("No MultisigTransaction");
+					if (is404) {
+						safeTxStatusCache.set(tx.safeTxHash, { status: "pending", timestamp: Date.now() });
+						continue;
+					}
+
 					console.error(`[useTxHistory] Error checking Safe transaction ${tx.safeTxHash}:`, err);
 				}
 			}

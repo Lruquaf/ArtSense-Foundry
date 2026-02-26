@@ -1,13 +1,15 @@
 /**
  * Factory webhook handler – sadece ArtSenseCreated event'ini işler.
  * Yeni kontrat: DB'ye eklenir, Custom webhook variable güncellenir, critical alert, creation→current backfill.
+ * ArtSenseCreated event olarak DB'ye yazılır ve SSE ile ön yüze iletilir (events listesi + anlık güncelleme).
  */
 import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
-import { addKnownContract } from "@fragmented-art/db";
+import { addKnownContract, addEvent, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { verifyAlchemySignature, parseFactoryWebhook } from "./webhook.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { createAlert } from "./alert.js";
 import { performBackfillForNewContract } from "./gap-backfill.js";
+import { emitNewEvents } from "./sse-emitter.js";
 
 export interface ProcessFactoryWebhookResult {
 	success: boolean;
@@ -51,6 +53,10 @@ export async function processFactoryWebhook(
 
 	const addr = result.newContractAddress.toLowerCase();
 	const createdAtMs = result.blockNumber * 1000; // yaklaşık timestamp
+	const factoryAddress =
+		process.env.ART_SENSE_FACTORY_ADDRESS ??
+		getArtSenseFactoryAddress("sepolia") ??
+		"";
 
 	try {
 		await addKnownContract(addr, {
@@ -70,6 +76,33 @@ export async function processFactoryWebhook(
 		};
 	}
 
+	// ArtSenseCreated'ı event olarak DB'ye yaz ve SSE ile ön yüze ilet (events listesinde görünsün)
+	const artsenseCreatedEvent: ParsedEvent = {
+		id: `${result.transactionHash.toLowerCase()}-${result.logIndex}`,
+		type: "ArtSenseCreated" as EventType,
+		contractAddress: factoryAddress ? factoryAddress.toLowerCase() : addr,
+		transactionHash: result.transactionHash.toLowerCase(),
+		blockNumber: result.blockNumber,
+		blockTimestamp: Math.floor(createdAtMs / 1000),
+		logIndex: result.logIndex,
+		args: {
+			newContractAddress: addr,
+			deployer: result.deployer,
+			name: result.name,
+			symbol: result.symbol,
+		},
+	};
+	try {
+		const inserted = await addEvent(artsenseCreatedEvent);
+		if (inserted) {
+			emitNewEvents([artsenseCreatedEvent]);
+			console.log("[factory-webhook] ✅ ArtSenseCreated event stored and emitted via SSE");
+		}
+	} catch (e) {
+		console.error("[factory-webhook] addEvent(ArtSenseCreated) error:", e);
+		// Devam et – alert ve backfill yine yapılsın
+	}
+
 	try {
 		await updateCustomWebhookVariable(getCustomWebhookVariableName(), { add: [addr] });
 		console.log(`[factory-webhook] ✅ Custom webhook variable updated with: ${addr}`);
@@ -84,11 +117,6 @@ export async function processFactoryWebhook(
 			metadata: { newContractAddress: addr, error: e instanceof Error ? e.message : String(e) },
 		}).catch(() => {});
 	}
-
-	const factoryAddress =
-		process.env.ART_SENSE_FACTORY_ADDRESS ??
-		getArtSenseFactoryAddress("sepolia") ??
-		undefined;
 
 	await createAlert({
 		type: "event_admin",

@@ -82,10 +82,12 @@ export function SafeProposalList() {
 		}
 	};
 
-	const handleExecute = async (safeTxHash: string) => {
+	const handleExecute = async (safeTxHash: string, hasSigned?: boolean) => {
 		try {
-			// This will trigger MetaMask popup - modal stays open during this
-			const txHash = await executeTransaction(safeTxHash);
+			// If current signer hasn't signed yet, backend does sign then execute (one flow, two MetaMask steps)
+			const txHash = await executeTransaction(safeTxHash, {
+				signFirstIfNeeded: hasSigned === false,
+			});
 			console.log("[SafeProposalList] Transaction executed:", txHash);
 			
 			// Update transaction history with executed hash and success status
@@ -135,10 +137,10 @@ export function SafeProposalList() {
 				<div className="flex items-center justify-between">
 					<div>
 						<h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-							Safe Proposals (Pending)
+							Safe Proposal (Pending)
 						</h2>
 						<p className="text-xs text-neutral-500 dark:text-neutral-400">
-							Transactions waiting for signatures
+							Single transaction waiting for signatures
 						</p>
 					</div>
 					<button
@@ -312,16 +314,16 @@ export function SafeProposalList() {
 					) : proposals.length === 0 ? (
 						<div className="py-12 text-center">
 							<div className="text-sm text-neutral-500 dark:text-neutral-400">
-								No pending Safe proposals
+								No pending Safe proposal
 							</div>
 							<div className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
 								All transactions have been executed or are waiting for proposals
 							</div>
 						</div>
 					) : (
-						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-4">
-							{proposals.map((proposal) => {
-								// Determine if this proposal is currently being signed/executed/deleted/rejected
+						<div className="pt-4">
+							{(() => {
+								const proposal = proposals[0];
 								const isThisSigning = isSigning && signingSafeTxHash === proposal.safeTxHash;
 								const isThisExecuting = isExecuting && executingSafeTxHash === proposal.safeTxHash;
 								const isThisDeleting = isDeleting && deletingSafeTxHash === proposal.safeTxHash;
@@ -330,32 +332,39 @@ export function SafeProposalList() {
 								const hasExecuteError = !!executeError && executingSafeTxHash === proposal.safeTxHash;
 								const hasDeleteError = !!deleteError && deletingSafeTxHash === proposal.safeTxHash;
 								const hasRejectError = !!rejectError && rejectingNonce === proposal.nonce;
-								
+
 								return (
-									<SafeProposalCard
-										key={proposal.safeTxHash}
-										proposal={proposal}
-										currentSigner={account?.address}
-										onSign={handleSign}
-										onExecute={handleExecute}
-										onDelete={handleDelete}
-										onReject={handleReject}
-										isSigning={isThisSigning}
-										isExecuting={isThisExecuting}
-										isDeleting={isThisDeleting}
-										isRejecting={isThisRejecting}
-										executedTxHash={
-											executedSafeTxHash === proposal.safeTxHash
-												? executedTxHash
-												: null
-										}
-										signError={hasSignError ? signError : null}
-										executeError={hasExecuteError ? executeError : null}
-										deleteError={hasDeleteError ? deleteError : null}
-										rejectError={hasRejectError ? rejectError : null}
-									/>
+									<div className="max-w-full">
+										<SafeProposalCard
+											proposal={proposal}
+											currentSigner={account?.address}
+											onSign={handleSign}
+											onExecute={handleExecute}
+											onDelete={handleDelete}
+											onReject={handleReject}
+											isSigning={isThisSigning}
+											isExecuting={isThisExecuting}
+											isDeleting={isThisDeleting}
+											isRejecting={isThisRejecting}
+											executedTxHash={
+												executedSafeTxHash === proposal.safeTxHash
+													? executedTxHash
+													: null
+											}
+											signError={hasSignError ? signError : null}
+											executeError={hasExecuteError ? executeError : null}
+											deleteError={hasDeleteError ? deleteError : null}
+											rejectError={hasRejectError ? rejectError : null}
+										/>
+										{proposals.length > 1 && (
+											<div className="mt-2 text-xs text-amber-600 dark:text-amber-300">
+												There are additional pending proposals in the Safe Transaction Service.
+												This UI focuses on the earliest one.
+											</div>
+										)}
+									</div>
 								);
-							})}
+							})()}
 						</div>
 					)}
 				</div>

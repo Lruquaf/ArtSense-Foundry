@@ -8,11 +8,13 @@ import { TransactionCard } from "./TransactionCard";
 interface CategorySectionProps {
 	category: FunctionCategory;
 	functions: FunctionDefinition[];
+	hasPendingSafeProposal?: boolean;
 }
 
 export function CategorySection({
 	category,
 	functions,
+	hasPendingSafeProposal = false,
 }: CategorySectionProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const config = CATEGORY_CONFIG[category];
@@ -44,7 +46,12 @@ export function CategorySection({
 			{!collapsed && (
 				<div className="p-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
 					{functions.map((func) => (
-						<TransactionCard key={func.name} functionDef={func} defaultCollapsed={true} />
+						<TransactionCard
+							key={func.name}
+							functionDef={func}
+							defaultCollapsed={true}
+							hasPendingSafeProposal={hasPendingSafeProposal}
+						/>
 					))}
 				</div>
 			)}

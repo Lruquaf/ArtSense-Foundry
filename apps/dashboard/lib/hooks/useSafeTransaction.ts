@@ -57,9 +57,14 @@ interface UseSafeTransactionState {
 	rejectingNonce: number | null; // Nonce of the proposal being rejected
 }
 
+export interface ExecuteTransactionOptions {
+	/** If true and current signer has not signed yet, sign first then execute (sign & execute flow). */
+	signFirstIfNeeded?: boolean;
+}
+
 interface UseSafeTransactionReturn extends UseSafeTransactionState {
 	signTransaction: (safeTxHash: string) => Promise<void>;
-	executeTransaction: (safeTxHash: string) => Promise<string>;
+	executeTransaction: (safeTxHash: string, options?: ExecuteTransactionOptions) => Promise<string>;
 	deleteProposal: (safeTxHash: string) => Promise<void>;
 	rejectProposal: (nonce: number) => Promise<void>;
 	resetErrors: () => void;
@@ -144,7 +149,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 	);
 
 	const executeTransaction = useCallback(
-		async (safeTxHash: string): Promise<string> => {
+		async (safeTxHash: string, options?: ExecuteTransactionOptions): Promise<string> => {
 			if (!account?.address) {
 				const error = "No wallet connected";
 				setState((prev) => ({
@@ -167,9 +172,23 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				...prev,
 				isExecuting: true,
 				executeError: null,
+				executingSafeTxHash: safeTxHash,
 			}));
 
 			try {
+				// Sign & execute: if caller requested and current signer hasn't signed yet, sign first then execute
+				if (options?.signFirstIfNeeded) {
+					try {
+						await signSafeTransaction(account.address, safeTxHash, wallet, chain?.id);
+					} catch (signErr: unknown) {
+						// Already signed by this signer is OK – proceed to execute
+						const msg = signErr instanceof Error ? signErr.message : String(signErr);
+						if (!msg.includes("already signed")) throw signErr;
+					}
+					// Wait for Safe Transaction Service to include the new confirmation before executing
+					await new Promise((r) => setTimeout(r, 2500));
+				}
+
 				const txHash = await executeSafeTransaction(
 					account.address,
 					safeTxHash,

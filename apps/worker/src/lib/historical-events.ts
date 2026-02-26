@@ -28,17 +28,73 @@ function getChunkSize(): number {
 	return 10;
 }
 
-/** Chunk'lar arası bekleme (ms). Rate limit için. */
+/** Chunk'lar arası bekleme (ms). Rate limit için. Çok kontratlı ortamda 200–400 ms önerilir. */
 function getChunkDelayMs(): number {
 	const raw = process.env.BACKFILL_CHUNK_DELAY_MS;
 	if (raw != null && raw !== "") {
 		const n = parseInt(raw, 10);
 		if (!Number.isNaN(n) && n >= 0) return n;
 	}
-	return 80;
+	return 250;
+}
+
+/** getBlock batch boyutu (paralel istek). Rate limit için düşük tutulur. */
+function getBlockBatchSize(): number {
+	const raw = process.env.BACKFILL_BLOCK_BATCH_SIZE;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 1) return Math.min(n, 50);
+	}
+	return 5;
+}
+
+/** getBlock batch'leri arası bekleme (ms). */
+function getBlockDelayMs(): number {
+	const raw = process.env.BACKFILL_BLOCK_DELAY_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 120;
 }
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isRateLimitError(err: unknown): boolean {
+	if (err instanceof Error) {
+		const msg = err.message.toLowerCase();
+		if (msg.includes("429") || msg.includes("too many requests") || msg.includes("rate limit")) return true;
+		const status = (err as { status?: number }).status;
+		if (status === 429) return true;
+	}
+	return false;
+}
+
+const MAX_GETLOGS_RETRIES = 4;
+const GETLOGS_INITIAL_BACKOFF_MS = 1000;
+
+/** getLogs çağrısını 429 durumunda exponential backoff ile tekrarlar. */
+async function getLogsWithRetry(
+	client: ReturnType<typeof createPublicClient>,
+	args: Parameters<typeof getLogs>[1],
+): Promise<Awaited<ReturnType<typeof getLogs>>> {
+	let lastErr: unknown;
+	for (let attempt = 0; attempt <= MAX_GETLOGS_RETRIES; attempt++) {
+		try {
+			return await getLogs(client, args);
+		} catch (err) {
+			lastErr = err;
+			if (attempt < MAX_GETLOGS_RETRIES && isRateLimitError(err)) {
+				const backoff = GETLOGS_INITIAL_BACKOFF_MS * Math.pow(2, attempt);
+				console.warn(`[historical-events] Rate limit (429), retry in ${backoff}ms (attempt ${attempt + 1}/${MAX_GETLOGS_RETRIES})`);
+				await delay(backoff);
+			} else {
+				throw err;
+			}
+		}
+	}
+	throw lastErr;
+}
 
 /**
  * Kontratın deploy edildiği blok numarası.
@@ -102,7 +158,7 @@ export async function fetchHistoricalEvents(opts?: {
 
 	for (let start = fromBlock; start <= toBlockNum; start += chunkSize) {
 		const end = Math.min(start + chunkSize - 1, toBlockNum);
-		const logs = await getLogs(client, {
+		const logs = await getLogsWithRetry(client, {
 			address: addressList,
 			fromBlock: BigInt(start),
 			toBlock: BigInt(end),
@@ -125,8 +181,8 @@ export async function fetchHistoricalEvents(opts?: {
 
 	const blockNumbers = [...new Set(allLogs.map((l) => Number(l.blockNumber)))];
 	const blockTimestampMap = new Map<number, number>();
-	const blockBatchSize = 20;
-	const blockDelayMs = 60;
+	const blockBatchSize = getBlockBatchSize();
+	const blockDelayMs = getBlockDelayMs();
 	for (let i = 0; i < blockNumbers.length; i += blockBatchSize) {
 		const batch = blockNumbers.slice(i, i + blockBatchSize);
 		await Promise.all(
@@ -247,7 +303,9 @@ export async function fetchHistoricalEvents(opts?: {
 }
 
 /**
- * Tek bir ArtSense kontratı için creation block'tan current block'a event'leri çeker.
+ * Tek bir ArtSense kontratı için event'leri çeker.
+ * fromBlock dahil (inclusive) kullanılır: creation block'da constructor da event yayımlayabileceği için
+ * yeni kontrat backfill'inde creation block mutlaka aralığa dahil edilir.
  * Yeni kontrat Factory webhook ile eklendiğinde gap backfill için kullanılır.
  */
 export async function fetchHistoricalEventsForAddress(
@@ -262,6 +320,7 @@ export async function fetchHistoricalEventsForAddress(
 		opts.toBlock ?? Number(await getBlockNumber(client));
 	if (opts.fromBlock > toBlockNum) return [];
 
+	// fromBlock inclusive (creation block dahil – constructor event'leri için)
 	const allLogs: Array<{
 		address: `0x${string}`;
 		topics: [`0x${string}`, ...`0x${string}`[]];
@@ -273,9 +332,10 @@ export async function fetchHistoricalEventsForAddress(
 	const chunkSize = getChunkSize();
 	const chunkDelayMs = getChunkDelayMs();
 
+	// İlk chunk start === opts.fromBlock ile creation block'ı da kapsar
 	for (let start = opts.fromBlock; start <= toBlockNum; start += chunkSize) {
 		const end = Math.min(start + chunkSize - 1, toBlockNum);
-		const logs = await getLogs(client, {
+		const logs = await getLogsWithRetry(client, {
 			address,
 			fromBlock: BigInt(start),
 			toBlock: BigInt(end),
@@ -296,8 +356,8 @@ export async function fetchHistoricalEventsForAddress(
 
 	const blockNumbers = [...new Set(allLogs.map((l) => Number(l.blockNumber)))];
 	const blockTimestampMap = new Map<number, number>();
-	const blockBatchSize = 20;
-	const blockDelayMs = 60;
+	const blockBatchSize = getBlockBatchSize();
+	const blockDelayMs = getBlockDelayMs();
 	for (let i = 0; i < blockNumbers.length; i += blockBatchSize) {
 		const batch = blockNumbers.slice(i, i + blockBatchSize);
 		await Promise.all(
@@ -405,63 +465,35 @@ export async function fetchHistoricalEventsIncremental(opts: {
 		logIndex: number;
 	}> = [];
 
-	// Chunk'lar halinde log'ları çek (multi-address)
+	// Chunk'lar halinde log'ları çek (multi-address); 429'da getLogsWithRetry exponential backoff yapar
 	for (let start = fromBlock; start <= endBlock; start += chunkSize) {
 		const end = Math.min(start + chunkSize - 1, endBlock);
-		try {
-			const logs = await getLogs(client, {
-				address: addressList,
-				fromBlock: BigInt(start),
-				toBlock: BigInt(end),
+		const logs = await getLogsWithRetry(client, {
+			address: addressList,
+			fromBlock: BigInt(start),
+			toBlock: BigInt(end),
+		});
+		for (const l of logs) {
+			if (!l.topics?.length || !l.transactionHash) continue;
+			allLogs.push({
+				address: l.address,
+				topics: l.topics as [`0x${string}`, ...`0x${string}`[]],
+				data: l.data,
+				blockNumber: l.blockNumber!,
+				transactionHash: l.transactionHash,
+				logIndex: l.logIndex ?? 0,
 			});
-			for (const l of logs) {
-				if (!l.topics?.length || !l.transactionHash) continue;
-				allLogs.push({
-					address: l.address,
-					topics: l.topics as [`0x${string}`, ...`0x${string}`[]],
-					data: l.data,
-					blockNumber: l.blockNumber!,
-					transactionHash: l.transactionHash,
-					logIndex: l.logIndex ?? 0,
-				});
-			}
-		} catch (error) {
-			// Rate limit hatası olabilir, biraz bekle ve tekrar dene
-			if (error instanceof Error && (error.message.includes("rate limit") || error.message.includes("429"))) {
-				console.warn(`[historical-events] Rate limit detected, waiting ${chunkDelayMs * 2}ms...`);
-				await delay(chunkDelayMs * 2);
-				const logs = await getLogs(client, {
-					address: addressList,
-					fromBlock: BigInt(start),
-					toBlock: BigInt(end),
-				});
-				for (const l of logs) {
-					if (!l.topics?.length || !l.transactionHash) continue;
-					allLogs.push({
-						address: l.address,
-						topics: l.topics as [`0x${string}`, ...`0x${string}`[]],
-						data: l.data,
-						blockNumber: l.blockNumber!,
-						transactionHash: l.transactionHash,
-						logIndex: l.logIndex ?? 0,
-					});
-				}
-			} else {
-				throw error;
-			}
 		}
-
-		// Rate limit için bekleme
 		if (chunkDelayMs > 0 && end < endBlock) {
 			await delay(chunkDelayMs);
 		}
 	}
 
-	// Block timestamp'leri çek (batch halinde)
+	// Block timestamp'leri çek (batch halinde; rate limit için küçük batch)
 	const blockNumbers = [...new Set(allLogs.map((l) => Number(l.blockNumber)))];
 	const blockTimestampMap = new Map<number, number>();
-	const blockBatchSize = 20;
-	const blockDelayMs = 60;
+	const blockBatchSize = getBlockBatchSize();
+	const blockDelayMs = getBlockDelayMs();
 	for (let i = 0; i < blockNumbers.length; i += blockBatchSize) {
 		const batch = blockNumbers.slice(i, i + blockBatchSize);
 		await Promise.all(
@@ -470,7 +502,6 @@ export async function fetchHistoricalEventsIncremental(opts: {
 					const block = await getBlock(client, { blockNumber: BigInt(num) });
 					blockTimestampMap.set(num, Number(block.timestamp));
 				} catch (error) {
-					// Hata durumunda fallback timestamp
 					console.warn(`[historical-events] Failed to get block ${num}, using fallback timestamp`);
 					blockTimestampMap.set(num, Math.floor(Date.now() / 1000));
 				}

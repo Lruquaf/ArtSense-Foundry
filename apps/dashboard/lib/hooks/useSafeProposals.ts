@@ -20,9 +20,10 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { getSafeServiceReadOnly } from "../safe/service";
+import { getSafeCurrentNonce } from "../safe/client";
 import { getSafeAddress, SAFE_CONFIG, isSafeConfigured } from "../safe/config";
 import { parseArtSenseCalldata } from "../tx-builder/parse-calldata";
-import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { useArtSenseContractList } from "./useArtSenseContractList";
 import type { OwnerFunction } from "../tx-builder/types";
 
 export interface SafeProposalSignature {
@@ -38,9 +39,13 @@ export interface SafeProposal {
 	proposer: string;
 	signatures: SafeProposalSignature[];
 	canExecute: boolean;
+	/** True if this proposal's nonce matches the Safe's current nonce (only this one can be executed). */
+	isNextInLine: boolean;
 	nonce: number;
 	submissionDate: string;
-	to: string;
+	to: string; // Contract address
+	contractName?: string; // Contract name (from Factory)
+	contractSymbol?: string; // Contract symbol (from Factory)
 	data: string;
 	value: string;
 	executedTxHash?: string | null; // On-chain transaction hash after Safe execution
@@ -61,13 +66,44 @@ let cacheTimestamp = 0;
 let pendingRequest: Promise<SafeProposal[]> | null = null;
 let rateLimitBackoffUntil = 0; // Timestamp until which we should back off due to rate limit
 
+// Global listeners so all hook instances stay in sync with cachedProposals
+type ProposalsListener = (proposals: SafeProposal[]) => void;
+let proposalListeners: ProposalsListener[] = [];
+
+function notifyProposalListeners(next: SafeProposal[]) {
+	cachedProposals = next;
+	cacheTimestamp = Date.now();
+	for (const listener of proposalListeners) {
+		listener(next);
+	}
+}
+
 export function useSafeProposals() {
-	const { selectedContract } = useSelectedContract();
+	const { list: contractList } = useArtSenseContractList();
 	const [proposals, setProposals] = useState<SafeProposal[]>([]);
 	const [isLoading, setIsLoading] = useState(true); // Start with true for initial load
 	const [error, setError] = useState<string | null>(null);
 	const isMountedRef = useRef(true);
 	const hasInitialLoadRef = useRef(false); // Track if we've done initial load
+
+	// Register this hook instance as a listener so it updates whenever any fetch refreshes cachedProposals
+	useEffect(() => {
+		const listener: ProposalsListener = (next) => {
+			if (isMountedRef.current) {
+				setProposals(next);
+			}
+		};
+		proposalListeners.push(listener);
+		// If we already have cached data, sync immediately
+		if (cachedProposals) {
+			setProposals(cachedProposals);
+			setIsLoading(false);
+			setError(null);
+		}
+		return () => {
+			proposalListeners = proposalListeners.filter((l) => l !== listener);
+		};
+	}, []);
 
 	const fetchProposals = useCallback(async (skipCache = false) => {
 		if (!isSafeConfigured()) {
@@ -80,15 +116,23 @@ export function useSafeProposals() {
 		}
 
 		const safeAddress = getSafeAddress();
-		const contractAddress = selectedContract?.address;
 
-		if (!safeAddress || !contractAddress) {
+		if (!safeAddress) {
 			if (isMountedRef.current) {
 				setProposals([]);
 				setIsLoading(false);
 				setError(null);
 			}
 			return;
+		}
+
+		// Build a map of contract addresses to names/symbols for quick lookup
+		const contractMap = new Map<string, { name: string; symbol: string }>();
+		for (const contract of contractList) {
+			contractMap.set(contract.artsense.toLowerCase(), {
+				name: contract.name,
+				symbol: contract.symbol,
+			});
 		}
 
 		const now = Date.now();
@@ -157,15 +201,24 @@ export function useSafeProposals() {
 		pendingRequest = (async () => {
 			try {
 				const safeService = getSafeServiceReadOnly();
-				const response = await safeService.getPendingTransactions(safeAddress);
+				const [response, currentNonce] = await Promise.all([
+					safeService.getPendingTransactions(safeAddress),
+					getSafeCurrentNonce().catch(() => null),
+				]);
 
 			const results = response.results ?? [];
 
 			const formatted: SafeProposal[] = results
-				.filter((tx: { to?: string | null }) => {
-					// Only show transactions to our contract
+				.filter((tx: { to?: string | null; transactions?: Array<{ to?: string | null }> | null }) => {
+					// Show transactions to any ArtSense contract (not just selected one)
 					const txTo = (tx.to ?? "").toLowerCase();
-					return txTo === contractAddress.toLowerCase();
+					const hasArtSenseTarget = contractMap.has(txTo);
+					if (hasArtSenseTarget) return true;
+					// Check batched transactions
+					if (tx.transactions?.length) {
+						return tx.transactions.some((t) => contractMap.has((t.to ?? "").toLowerCase()));
+					}
+					return false;
 				})
 				.map((tx: {
 					safeTxHash?: string | null;
@@ -182,15 +235,14 @@ export function useSafeProposals() {
 					transactionHash?: string | null;
 					isExecuted?: boolean | null;
 				}) => {
-					// Safe can have batched transactions - use first one for ArtSense
+					// Safe can have batched transactions - find first ArtSense transaction
 					let txData = tx.data ?? "0x";
 					let txTo = tx.to ?? "";
 					let txValue = tx.value ?? "0";
 
 					if (tx.transactions?.length) {
 						const artSenseTx = tx.transactions.find(
-							(t) =>
-								t.to?.toLowerCase() === contractAddress.toLowerCase()
+							(t) => contractMap.has((t.to ?? "").toLowerCase())
 						);
 						if (artSenseTx) {
 							txData = artSenseTx.data ?? "0x";
@@ -199,10 +251,15 @@ export function useSafeProposals() {
 						}
 					}
 
+					// Get contract info from map
+					const contractInfo = contractMap.get(txTo.toLowerCase());
+
 					const { functionName, params } = parseArtSenseCalldata(txData);
 					const confirmations = tx.confirmations ?? [];
 					const threshold = SAFE_CONFIG.THRESHOLD;
+					const nonce = typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0);
 					const canExecute = confirmations.length >= threshold;
+					const isNextInLine = currentNonce !== null && nonce === currentNonce;
 
 					return {
 						safeTxHash: tx.safeTxHash ?? "",
@@ -215,29 +272,22 @@ export function useSafeProposals() {
 							signedAt: c.submissionDate ?? null,
 						})),
 						canExecute,
-						nonce: typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0),
+						isNextInLine,
+						nonce,
 						submissionDate: tx.submissionDate ?? "",
 						to: txTo,
+						contractName: contractInfo?.name,
+						contractSymbol: contractInfo?.symbol,
 						data: txData,
 						value: txValue,
 						executedTxHash: tx.transactionHash ?? null,
 					};
 				})
-				// Sort by submissionDate descending (newest first)
-				.sort((a, b) => {
-					const dateA = a.submissionDate ? new Date(a.submissionDate).getTime() : 0;
-					const dateB = b.submissionDate ? new Date(b.submissionDate).getTime() : 0;
-					return dateB - dateA;
-				});
+				// Sort by nonce ascending so the next-in-line (execution order) proposal appears first
+				.sort((a, b) => a.nonce - b.nonce);
 
-				// Cache the results
-				cachedProposals = formatted;
-				cacheTimestamp = Date.now();
-
-				if (isMountedRef.current) {
-					setProposals(formatted);
-				}
-
+				// Cache the results and notify all listeners
+				notifyProposalListeners(formatted);
 				return formatted;
 			} catch (err: unknown) {
 				// Handle rate limiting (429)
@@ -302,7 +352,7 @@ export function useSafeProposals() {
 		} catch {
 			// Error already handled in promise
 		}
-	}, [selectedContract?.address]);
+	}, [contractList]);
 
 	useEffect(() => {
 		isMountedRef.current = true;
@@ -334,7 +384,11 @@ export function useSafeProposals() {
 		return () => {
 			clearTimeout(initialLoadTimer);
 			clearInterval(interval);
-			isMountedRef.current = false;
+			// Do NOT set isMountedRef.current = false here: this cleanup runs when
+			// fetchProposals identity changes (e.g. selectedContract changes). If we set
+			// isMountedRef to false, the in-flight or next request's finally block would
+			// skip setIsLoading(false), leaving the UI stuck on "Loading/Refreshing".
+			// Only the unmount effect (empty deps) should set isMountedRef = false.
 		};
 	}, [fetchProposals]);
 
