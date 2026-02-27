@@ -95,3 +95,44 @@ model SystemState {
 	
 	@@map("system_state")
 }
+
+/// Frontend tabanlı işlem geçmişi için audit log tablosu
+model AuditLog {
+  id                String   @id @default(uuid())
+  
+  // Zincir / işlem kimliği
+  transactionHash   String?  @db.VarChar(66)   // On-chain tx hash (EOA veya Safe execute)
+  safeTxHash        String?  @db.VarChar(66)   // Safe proposal hash (Safe modunda)
+  blockNumber       BigInt?
+  blockTimestamp    BigInt?
+  
+  // Kontrat bilgisi
+  contractAddress   String   @db.VarChar(42)
+  contractName      String?  @db.VarChar(128) // ArtSense kontrat name (arayüzde önemli gösterim alanı)
+  contractSymbol    String?  @db.VarChar(20)  // ArtSense kontrat symbol (arayüzde önemli gösterim alanı)
+  
+  // İşlem içeriği
+  functionName      String   @db.VarChar(80)   // ownerMint, withdraw, ...
+  params            Json?                      // Decode edilmiş parametreler
+  description       String?  @db.Text          // İnsan okunur özet (otomatik)
+  note              String?  @db.Text          // Executor'ın eklediği açıklama/gerekçe (manuel)
+  
+  // Kim, nasıl
+  mode              String   @db.VarChar(10)   // eoa | safe
+  safeActionType    String?  @db.VarChar(20)   // propose | sign | execute | reject | delete (Safe modunda)
+  fromAddress       String?  @db.VarChar(42)   // İmzalayan / proposer / executor / rejecter / deleter
+  status            String   @db.VarChar(20)   // pending | success | fail
+  
+  // Zaman
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@index([contractAddress, createdAt(sort: Desc)])
+  @@index([contractName, contractSymbol, createdAt(sort: Desc)])
+  @@index([transactionHash])
+  @@index([safeTxHash])
+  @@index([fromAddress, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}

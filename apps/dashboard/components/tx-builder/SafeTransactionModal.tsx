@@ -20,15 +20,16 @@ interface SafeTransactionModalProps {
 	isOpen: boolean;
 	onClose: () => void;
 	proposal?: SafeProposal | null; // Optional for propose mode
-	onConfirm: () => Promise<void> | void; // Can be async now
+	onConfirm: (note?: string) => Promise<void> | void; // Can be async now
 	isLoading: boolean;
-	mode: "sign" | "execute" | "propose";
+	mode: "sign" | "execute" | "propose" | "reject" | "delete";
 	currentSigner: string | undefined;
 	error?: string | null; // Error message to display
 	// For propose mode
 	functionDef?: FunctionDefinition;
 	params?: Record<string, unknown>;
 	data?: string;
+	defaultNote?: string;
 }
 
 function formatValue(value: unknown, paramType?: string): string {
@@ -61,18 +62,31 @@ export function SafeTransactionModal({
 	functionDef: propFunctionDef,
 	params: propParams,
 	data: propData,
+	defaultNote,
 }: SafeTransactionModalProps) {
 	const { selectedContract } = useSelectedContract();
 	const [localError, setLocalError] = useState<string | null>(null);
 	const [isProcessing, setIsProcessing] = useState(false);
+	const [note, setNote] = useState<string>(
+		defaultNote ??
+			(mode === "propose" || mode === "sign" || mode === "execute"
+				? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi"
+				: ""),
+	);
 
 	// Reset error when modal opens/closes
 	useEffect(() => {
 		if (!isOpen) {
 			setLocalError(null);
 			setIsProcessing(false);
+			setNote(
+				defaultNote ??
+					(mode === "propose" || mode === "sign" || mode === "execute"
+						? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi"
+						: ""),
+			);
 		}
-	}, [isOpen]);
+	}, [isOpen, defaultNote, mode]);
 
 	const error = propError || localError;
 	const showLoading = isLoading || isProcessing;
@@ -93,23 +107,27 @@ export function SafeTransactionModal({
 	if (!isOpen) return null;
 
 	// Determine function definition and params based on mode
-	const functionDef = mode === "propose" && propFunctionDef
-		? propFunctionDef
-		: proposal?.functionName
-			? FUNCTION_DEFINITIONS[proposal.functionName]
-			: null;
+	const functionDef =
+		mode === "propose" && propFunctionDef
+			? propFunctionDef
+			: proposal?.functionName
+				? FUNCTION_DEFINITIONS[proposal.functionName]
+				: null;
+
+	const params =
+		mode === "propose" && propParams
+			? propParams
+			: proposal?.params || {};
 	
-	const params = mode === "propose" && propParams
-		? propParams
-		: proposal?.params || {};
+	const transactionData =
+		mode === "propose" && propData
+			? propData
+			: proposal?.data || "0x";
 	
-	const transactionData = mode === "propose" && propData
-		? propData
-		: proposal?.data || "0x";
-	
-	const toAddress = mode === "propose"
-		? selectedContract?.address || ""
-		: proposal?.to || "";
+	const toAddress =
+		mode === "propose"
+			? selectedContract?.address || ""
+			: proposal?.to || "";
 	
 	const threshold = SAFE_CONFIG.THRESHOLD;
 	const currentSignatures = proposal?.signatures.length || 0;
@@ -132,14 +150,27 @@ export function SafeTransactionModal({
 					<div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between z-10">
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
-							{mode === "propose" 
+							{mode === "propose"
 								? "Review & Propose Transaction"
 								: mode === "sign"
 									? "Review & Sign Transaction"
-									: "Review & Execute Transaction"}
+									: mode === "execute"
+										? "Review & Execute Transaction"
+										: mode === "reject"
+											? "Review & Reject Proposal"
+											: "Review & Delete Proposal"}
 						</h2>
 						<p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-							Please review all details carefully before {mode === "propose" ? "proposing" : mode === "sign" ? "signing" : "executing"}
+							Please review all details carefully before{" "}
+							{mode === "propose"
+								? "proposing"
+								: mode === "sign"
+									? "signing"
+									: mode === "execute"
+										? "executing"
+										: mode === "reject"
+											? "rejecting"
+											: "deleting"}
 						</p>
 					</div>
 					{!showLoading && (
@@ -176,11 +207,16 @@ export function SafeTransactionModal({
 									Critical Transaction
 								</p>
 								<p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-									This is a Safe multisig transaction. {mode === "propose"
+									This is a Safe multisig transaction.{" "}
+									{mode === "propose"
 										? "You are about to propose this transaction. Once enough signatures are collected, it can be executed."
 										: mode === "sign"
 											? "You are about to sign this transaction. Once enough signatures are collected, it can be executed."
-											: "You are about to execute this transaction on-chain. This action is irreversible."}
+											: mode === "execute"
+												? "You are about to execute this transaction on-chain. This action is irreversible."
+												: mode === "reject"
+													? "You are about to reject this proposal. This will cancel the pending transaction."
+													: "You are about to delete this proposal from the Safe Transaction Service."}
 								</p>
 							</div>
 						</div>
@@ -313,6 +349,24 @@ export function SafeTransactionModal({
 								</>
 							)}
 						</div>
+					</div>
+
+					{/* Note / Explanation */}
+					<div>
+						<label className="block text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
+							Açıklama / Not (Opsiyonel)
+						</label>
+						<textarea
+							value={note}
+							onChange={(e) => setNote(e.target.value)}
+							placeholder={
+								mode === "reject" || mode === "delete"
+									? "Reject/Delete gerekçesini ekleyin (opsiyonel)..."
+									: "İşlem gerekçesi veya açıklama ekleyin (opsiyonel)..."
+							}
+							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+							rows={3}
+						/>
 					</div>
 
 					{/* Transaction Data */}
@@ -525,7 +579,7 @@ export function SafeTransactionModal({
 							setIsProcessing(true);
 							setLocalError(null);
 							try {
-								await onConfirm();
+								await onConfirm(note || undefined);
 								// Don't close modal here - let parent component handle it after success
 								// Reset processing state after successful confirmation
 								setIsProcessing(false);

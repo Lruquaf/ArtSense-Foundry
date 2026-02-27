@@ -2,8 +2,10 @@
 
 import { useEffect } from "react";
 import { useActiveAccount } from "thirdweb/react";
-import { useSafeProposals, useSafeWallet, useSafeTransaction, useTxHistory } from "@/lib/hooks";
+import { useSafeProposals, useSafeWallet, useSafeTransaction } from "@/lib/hooks";
 import { SafeProposalCard } from "./SafeProposalCard";
+import { createAuditLog } from "@/lib/api";
+import { generateDescription } from "@/lib/tx-builder/description";
 
 /**
  * SafeProposalList Component
@@ -27,7 +29,6 @@ export function SafeProposalList() {
 	const account = useActiveAccount();
 	const { safeAddress, isSafeConfigured } = useSafeWallet();
 	const { proposals, isLoading, error, refresh } = useSafeProposals();
-	const { updateTransaction } = useTxHistory();
 	const {
 		signTransaction,
 		executeTransaction,
@@ -67,10 +68,39 @@ export function SafeProposalList() {
 	}, [executedTxHash, clearExecutionSuccess]);
 
 	// Refresh proposals after signing or executing
-	const handleSign = async (safeTxHash: string) => {
+	const handleSign = async (proposalSafeTxHash: string, note?: string) => {
 		try {
 			// This will trigger MetaMask popup - modal stays open during this
-			await signTransaction(safeTxHash);
+			await signTransaction(proposalSafeTxHash);
+			
+			// Audit log: Safe sign (pending)
+			if (account?.address) {
+				// Find proposal by hash
+				const proposal = proposals.find((p) => p.safeTxHash === proposalSafeTxHash);
+				if (proposal) {
+					const description = generateDescription(proposal.functionName ?? "unknown", proposal.params);
+					createAuditLog({
+						contractAddress: proposal.to,
+						contractName: proposal.contractName,
+						contractSymbol: proposal.contractSymbol,
+						functionName: (proposal.functionName ?? "unknown") as any,
+						params: proposal.params,
+						description,
+						note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						mode: "safe",
+						safeActionType: "sign",
+						safeTxHash: proposal.safeTxHash,
+						fromAddress: account.address,
+						status: "pending",
+					}).catch((e) => {
+						console.warn("[SafeProposalList] Failed to create sign audit log", e);
+					}).then(() => {
+						if (typeof window !== "undefined") {
+							window.dispatchEvent(new CustomEvent("audit_log_updated"));
+						}
+					});
+				}
+			}
 			// Refresh proposals after successful sign
 			setTimeout(() => {
 				refresh();
@@ -82,19 +112,44 @@ export function SafeProposalList() {
 		}
 	};
 
-	const handleExecute = async (safeTxHash: string, hasSigned?: boolean) => {
+	const handleExecute = async (proposalSafeTxHash: string, hasSigned?: boolean, note?: string) => {
 		try {
 			// If current signer hasn't signed yet, backend does sign then execute (one flow, two MetaMask steps)
-			const txHash = await executeTransaction(safeTxHash, {
+			const txHash = await executeTransaction(proposalSafeTxHash, {
 				signFirstIfNeeded: hasSigned === false,
 			});
 			console.log("[SafeProposalList] Transaction executed:", txHash);
 			
-			// Update transaction history with executed hash and success status
-			updateTransaction(safeTxHash, {
-				status: "success",
-				executedTxHash: txHash,
-			});
+			// Audit log: Safe execute (success)
+			if (account?.address) {
+				const proposal = proposals.find((p) => p.safeTxHash === proposalSafeTxHash);
+				if (proposal) {
+					const description = generateDescription(proposal.functionName ?? "unknown", proposal.params);
+					createAuditLog({
+						contractAddress: proposal.to,
+						contractName: proposal.contractName,
+						contractSymbol: proposal.contractSymbol,
+						functionName: (proposal.functionName ?? "unknown") as any,
+						params: proposal.params,
+						description,
+						note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						mode: "safe",
+						safeActionType: "execute",
+						safeTxHash: proposal.safeTxHash,
+						fromAddress: account.address,
+						status: "success",
+						transactionHash: txHash,
+					})
+						.catch((e) => {
+							console.warn("[SafeProposalList] Failed to create execute audit log", e);
+						})
+						.then(() => {
+							if (typeof window !== "undefined") {
+								window.dispatchEvent(new CustomEvent("audit_log_updated"));
+							}
+						});
+				}
+			}
 			
 			// Refresh proposals after successful execution
 			// Wait a bit longer for Safe Transaction Service to mark as executed
@@ -108,18 +163,79 @@ export function SafeProposalList() {
 		}
 	};
 
-	const handleDelete = async (safeTxHash: string) => {
+	const handleDelete = async (proposalSafeTxHash: string, note?: string) => {
 		try {
-			await deleteProposal(safeTxHash);
+			// Delete öncesinde proposal'ı yakala; delete sonrası Safe API'den kaybolacağı için
+			const proposal = proposals.find((p) => p.safeTxHash === proposalSafeTxHash);
+
+			await deleteProposal(proposalSafeTxHash);
+
+			// Audit log: Safe delete (success)
+			if (account?.address && proposal) {
+				const description = generateDescription(proposal.functionName ?? "unknown", proposal.params);
+				createAuditLog({
+					contractAddress: proposal.to,
+					contractName: proposal.contractName,
+					contractSymbol: proposal.contractSymbol,
+					functionName: (proposal.functionName ?? "unknown") as any,
+					params: proposal.params,
+					description,
+					note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+					mode: "safe",
+					safeActionType: "delete",
+					safeTxHash: proposal.safeTxHash,
+					fromAddress: account.address,
+					status: "success",
+				})
+					.catch((e) => {
+						console.warn("[SafeProposalList] Failed to create delete audit log", e);
+					})
+					.then(() => {
+						if (typeof window !== "undefined") {
+							window.dispatchEvent(new CustomEvent("audit_log_updated"));
+						}
+					});
+			}
 			setTimeout(() => refresh(), 1500);
 		} catch (error) {
 			throw error;
 		}
 	};
 
-	const handleReject = async (nonce: number) => {
+	const handleReject = async (nonce: number, note?: string) => {
 		try {
 			await rejectProposal(nonce);
+			
+			// Audit log: Safe reject (success)
+			if (account?.address) {
+				// Find proposal by nonce
+				const proposal = proposals.find((p) => p.nonce === nonce);
+				if (proposal) {
+					const description = generateDescription(proposal.functionName ?? "unknown", proposal.params);
+					createAuditLog({
+						contractAddress: proposal.to,
+						contractName: proposal.contractName,
+						contractSymbol: proposal.contractSymbol,
+						functionName: (proposal.functionName ?? "unknown") as any,
+						params: proposal.params,
+						description,
+						note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						mode: "safe",
+						safeActionType: "reject",
+						safeTxHash: proposal.safeTxHash,
+						fromAddress: account.address,
+						status: "success",
+					})
+						.catch((e) => {
+							console.warn("[SafeProposalList] Failed to create reject audit log", e);
+						})
+						.then(() => {
+							if (typeof window !== "undefined") {
+								window.dispatchEvent(new CustomEvent("audit_log_updated"));
+							}
+						});
+				}
+			}
 			setTimeout(() => refresh(), 2000);
 		} catch (error) {
 			throw error;
@@ -338,10 +454,10 @@ export function SafeProposalList() {
 										<SafeProposalCard
 											proposal={proposal}
 											currentSigner={account?.address}
-											onSign={handleSign}
-											onExecute={handleExecute}
-											onDelete={handleDelete}
-											onReject={handleReject}
+											onSign={(note) => handleSign(proposal.safeTxHash, note)}
+											onExecute={(hasSigned, note) => handleExecute(proposal.safeTxHash, hasSigned, note)}
+											onDelete={(note) => handleDelete(proposal.safeTxHash, note)}
+											onReject={(note) => handleReject(proposal.nonce, note)}
 											isSigning={isThisSigning}
 											isExecuting={isThisExecuting}
 											isDeleting={isThisDeleting}

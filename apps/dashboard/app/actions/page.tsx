@@ -94,15 +94,15 @@ export default function ActionsPage() {
 				</div>
 			)}
 
-			{/* Top Section: Safe Proposals (2/3) + Transaction History (1/3) */}
+			{/* Top Section: Safe Proposals (1/2) + Transaction History (1/2) */}
 			<div className="mb-6 flex flex-col lg:flex-row lg:gap-6 items-stretch">
-				{/* Safe Proposals - 2/3 width minus half gap */}
-				<div className="w-full lg:w-[calc(66.666%-12px)] flex-shrink-0 min-w-0">
+				{/* Safe Proposals - flex-1 on desktop */}
+				<div className="w-full lg:flex-1 flex-shrink-0 min-w-0">
 					<SafeProposalList />
 				</div>
 
-				{/* Transaction History Widget - 1/3 width minus half gap */}
-				<div className="w-full lg:w-[calc(33.333%-12px)] flex-shrink-0 min-w-0 overflow-hidden">
+				{/* Transaction History Widget - flex-1 on desktop */}
+				<div className="w-full lg:flex-1 flex-shrink-0 min-w-0 overflow-hidden">
 					<TransactionHistoryWidget />
 				</div>
 			</div>

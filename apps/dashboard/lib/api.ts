@@ -37,11 +37,96 @@ export interface AlertsResponse {
 /**
  * Get worker API base URL from environment variables
  */
-function getApiBaseUrl(): string {
+export function getApiBaseUrl(): string {
 	if (typeof window === "undefined") {
 		return "";
 	}
 	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
+}
+
+/**
+ * AuditLog create payload
+ */
+export interface CreateAuditLogInput {
+	contractAddress: string;
+	contractName?: string | null;
+	contractSymbol?: string | null;
+	functionName: string;
+	params?: Record<string, unknown>;
+	description?: string;
+	note?: string;
+	mode: "eoa" | "safe";
+	safeActionType?: "propose" | "sign" | "execute" | "reject" | "delete";
+	safeTxHash?: string;
+	fromAddress?: string;
+	status: "pending" | "success" | "fail";
+	transactionHash?: string;
+}
+
+export interface CreateAuditLogResponse {
+	success: boolean;
+	id: string;
+	auditLog: unknown;
+}
+
+export async function createAuditLog(
+	input: CreateAuditLogInput,
+): Promise<CreateAuditLogResponse | null> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		console.warn("[audit-log] API URL not configured or running on server, skipping audit log create");
+		return null;
+	}
+
+	const url = `${apiBase.replace(/\/$/, "")}/api/audit-log`;
+	const res = await fetch(url, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify(input, (_, value) => (typeof value === "bigint" ? value.toString() : value)),
+	});
+
+	const data = (await res.json()) as CreateAuditLogResponse;
+	if (!res.ok || !data.success) {
+		console.warn("[audit-log] Failed to create audit log", data);
+		return null;
+	}
+
+	return data;
+}
+
+export async function updateAuditLog(
+	id: string,
+	input: {
+		transactionHash?: string;
+		status?: "pending" | "success" | "fail";
+		blockNumber?: bigint | string | null;
+		blockTimestamp?: bigint | string | null;
+		note?: string;
+	},
+): Promise<void> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		console.warn("[audit-log] API URL not configured or running on server, skipping audit log update");
+		return;
+	}
+
+	const url = `${apiBase.replace(/\/$/, "")}/api/audit-log/${id}`;
+	const res = await fetch(url, {
+		method: "PATCH",
+		headers: {
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify(input, (_, value) => (typeof value === "bigint" ? value.toString() : value)),
+	});
+
+	if (!res.ok) {
+		const data = await res.json().catch(() => null);
+		console.warn("[audit-log] Failed to update audit log", data || res.statusText);
+	}
 }
 
 /**

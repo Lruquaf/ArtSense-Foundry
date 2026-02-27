@@ -5,6 +5,7 @@ import type { FunctionDefinition } from "@/lib/tx-builder/types";
 import { ParameterInput } from "./ParameterInput";
 import { ContractStateDisplay } from "./ContractStateDisplay";
 import { SafeTransactionModal } from "./SafeTransactionModal";
+import { EOATransactionModal } from "./EOATransactionModal";
 import { useTransactionCard } from "@/lib/hooks";
 import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
 import { getTransactionModeSync } from "@/lib/tx-builder/mode-detection";
@@ -56,6 +57,8 @@ export function TransactionCard({
 }: TransactionCardProps) {
 	const [collapsed, setCollapsed] = useState(defaultCollapsed);
 	const [showProposeModal, setShowProposeModal] = useState(false);
+	const [showEOAModal, setShowEOAModal] = useState(false);
+	const [pendingNote, setPendingNote] = useState<string | undefined>();
 	const account = useActiveAccount();
 	const { isSafeConnected, safeAddress } = useSafeWallet();
 
@@ -119,17 +122,18 @@ export function TransactionCard({
 			// Show modal for Safe transactions
 			setShowProposeModal(true);
 		} else {
-			// Direct execution for EOA transactions
-			handleExecute();
+			// EOA işlemlerinde önce onay + not modal'ı aç
+			setShowEOAModal(true);
 		}
 	};
 
-	// Handle modal confirm - keep modal open during MetaMask interaction
-	const handleModalConfirm = async () => {
+	// Handle Safe modal confirm - keep modal open during MetaMask interaction
+	const handleModalConfirm = async (note?: string) => {
 		try {
+			setPendingNote(note);
 			// Execute transaction - this will trigger MetaMask popup
 			// Modal stays open during this process
-			await handleExecute();
+			await handleExecute({ note });
 			// Close modal after successful execution
 			setShowProposeModal(false);
 		} catch (error) {
@@ -412,6 +416,33 @@ export function TransactionCard({
 					params={params}
 					data={transactionData}
 					error={txError || errors._general}
+				/>
+			)}
+
+			{/* EOA Transaction Modal */}
+			{showEOAModal && (
+				<EOATransactionModal
+					isOpen={true}
+					onClose={() => {
+						if (!isLoading) {
+							setShowEOAModal(false);
+							setPendingNote(undefined);
+						}
+					}}
+					functionDef={functionDef}
+					params={params}
+					isLoading={isLoading}
+					error={txError || errors._general}
+					onConfirm={async (note) => {
+						try {
+							setPendingNote(note);
+							await handleExecute({ note });
+							setShowEOAModal(false);
+						} catch (error) {
+							// Hata zaten hook tarafından set ediliyor; modal açık kalmaya devam
+							console.error("[TransactionCard] EOA modal confirm error:", error);
+						}
+					}}
 				/>
 			)}
 		</div>

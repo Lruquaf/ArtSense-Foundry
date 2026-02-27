@@ -1,33 +1,19 @@
 "use client";
 
-import { useTxHistory } from "@/lib/hooks";
-import type { TransactionHistoryItem } from "@/lib/tx-builder/types";
+import { useAuditLog } from "@/lib/hooks";
+import type { AuditLog } from "@/lib/hooks/useAuditLog";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
-function shortenAddress(address: string): string {
+function shortenAddress(address?: string | null): string {
 	if (!address) return "";
 	if (address.length < 10) return address;
 	return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
 
-function getTransactionLink(item: TransactionHistoryItem): string {
-	// For Safe transactions, use executedTxHash if available, otherwise use Safe app link
-	if (item.mode === "safe") {
-		if (item.executedTxHash) {
-			// Use on-chain transaction hash
-			return `${ETHERSCAN_BASE}/tx/${item.executedTxHash}`;
-		}
-		// If not executed yet, link to Safe app (we'll handle this differently)
-		// For now, return empty string - we'll show Safe link separately
-		return "";
-	}
-	// For EOA transactions, use hash directly
-	return `${ETHERSCAN_BASE}/tx/${item.hash}`;
-}
-
-function formatTimeAgo(timestamp: number): string {
-	const seconds = Math.floor((Date.now() - timestamp) / 1000);
+function formatTimeAgo(isoDate: string): string {
+	const ts = new Date(isoDate).getTime();
+	const seconds = Math.floor((Date.now() - ts) / 1000);
 	if (seconds < 60) return `${seconds}s ago`;
 	const minutes = Math.floor(seconds / 60);
 	if (minutes < 60) return `${minutes}m ago`;
@@ -37,34 +23,47 @@ function formatTimeAgo(timestamp: number): string {
 	return `${days}d ago`;
 }
 
-function getStatusIcon(status: TransactionHistoryItem["status"]): string {
+function getStatusIcon(status: AuditLog["status"]): string {
 	switch (status) {
 		case "pending":
 			return "⏳";
 		case "success":
 			return "✅";
-		case "error":
+		case "fail":
 			return "❌";
 		default:
 			return "⚪";
 	}
 }
 
-function getStatusColor(status: TransactionHistoryItem["status"]): string {
+function getStatusColor(status: AuditLog["status"]): string {
 	switch (status) {
 		case "pending":
 			return "text-amber-600 dark:text-amber-400";
 		case "success":
 			return "text-green-600 dark:text-green-400";
-		case "error":
+		case "fail":
 			return "text-red-600 dark:text-red-400";
 		default:
 			return "text-neutral-500 dark:text-neutral-400";
 	}
 }
 
+function getTxLink(log: AuditLog): string | null {
+	if (log.transactionHash) {
+		return `${ETHERSCAN_BASE}/tx/${log.transactionHash}`;
+	}
+	return null;
+}
+
 export function TransactionHistoryWidget() {
-	const { history } = useTxHistory();
+	const { auditLogs, isLoading } = useAuditLog({
+		limit: 20,
+		orderBy: "createdAt",
+		order: "desc",
+	});
+
+	const hasItems = auditLogs.length > 0;
 
 	return (
 		<div className="flex flex-col rounded-lg border border-neutral-200 bg-white dark:bg-neutral-950 dark:border-neutral-800 overflow-hidden shadow-sm box-border h-[300px] w-full">
@@ -76,79 +75,109 @@ export function TransactionHistoryWidget() {
 						Recent Transactions
 					</h3>
 					<span className="text-xs text-neutral-500 dark:text-neutral-400">
-						({history.length})
+						({auditLogs.length})
 					</span>
 				</div>
 			</div>
 
 			{/* Scrollable Transaction List */}
 			<div className="flex-1 overflow-y-auto min-h-0">
-				{history.length === 0 ? (
+				{isLoading && !hasItems ? (
 					<div className="px-3 py-4 text-center">
 						<p className="text-xs text-neutral-500 dark:text-neutral-400">
-							No transaction history yet
+							Loading audit log...
+						</p>
+					</div>
+				) : !hasItems ? (
+					<div className="px-3 py-4 text-center">
+						<p className="text-xs text-neutral-500 dark:text-neutral-400">
+							No transactions yet
 						</p>
 						<p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-0.5">
-							Transactions will appear here
+							Transactions will appear here as they are executed
 						</p>
 					</div>
 				) : (
 					<div>
-						{history.map((tx) => {
-							const txLink = getTransactionLink(tx);
-							const displayHash = tx.executedTxHash || tx.hash;
-							
+						{auditLogs.map((log) => {
+							const txLink = getTxLink(log);
+							const displayHash = log.transactionHash ?? log.safeTxHash ?? "";
+							const contractLabel =
+								log.contractName || log.contractSymbol
+									? `${log.contractName ?? ""}${log.contractName && log.contractSymbol ? " " : ""}${
+											log.contractSymbol ? `(${log.contractSymbol})` : ""
+									  }`
+									: shortenAddress(log.contractAddress);
+
 							return (
 								<div
-									key={tx.id}
+									key={log.id}
 									className="block px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors last:border-b-0"
 								>
 									<div className="flex items-start justify-between gap-2">
 										<div className="flex-1 min-w-0">
-											<div className="flex items-center gap-1.5">
-												<span className="text-xs">{getStatusIcon(tx.status)}</span>
+											<div className="flex items-center gap-1.5 flex-wrap">
+												<span className="text-xs">{getStatusIcon(log.status)}</span>
 												<span className="text-xs font-medium text-neutral-900 dark:text-neutral-100 truncate">
-													{tx.functionName}
+													{log.description || log.functionName}
 												</span>
-												{tx.mode === "safe" && (
+												{log.mode === "safe" && (
 													<span className="text-[10px] px-1 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
-														Safe
+														Safe{log.safeActionType ? ` · ${log.safeActionType}` : ""}
 													</span>
 												)}
 											</div>
-											<div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
-												{txLink ? (
-													<a
-														href={txLink}
-														target="_blank"
-														rel="noreferrer"
-														className="text-[10px] font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
-														onClick={(e) => e.stopPropagation()}
-													>
-														{shortenAddress(displayHash)}
-													</a>
-												) : (
-													<span className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
-														{shortenAddress(displayHash)}
-													</span>
-												)}
-												{tx.from && (
+
+											<div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[10px]">
+												<span className="text-neutral-700 dark:text-neutral-200">
+													{contractLabel}
+												</span>
+												{displayHash && (
 													<>
-														<span className="text-[10px] text-neutral-400 dark:text-neutral-500">•</span>
-														<span className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400" title={tx.from}>
-															{shortenAddress(tx.from)}
+														<span className="text-neutral-400 dark:text-neutral-500">•</span>
+														{txLink ? (
+															<a
+																href={txLink}
+																target="_blank"
+																rel="noreferrer"
+																className="font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
+																onClick={(e) => e.stopPropagation()}
+															>
+																{shortenAddress(displayHash)}
+															</a>
+														) : (
+															<span className="font-mono text-neutral-500 dark:text-neutral-400">
+																{shortenAddress(displayHash)}
+															</span>
+														)}
+													</>
+												)}
+												{log.fromAddress && (
+													<>
+														<span className="text-neutral-400 dark:text-neutral-500">•</span>
+														<span
+															className="font-mono text-neutral-500 dark:text-neutral-400"
+															title={log.fromAddress}
+														>
+															{shortenAddress(log.fromAddress)}
 														</span>
 													</>
 												)}
-												<span className="text-[10px] text-neutral-400 dark:text-neutral-500">
-													{formatTimeAgo(tx.timestamp)}
+												<span className="text-neutral-400 dark:text-neutral-500">
+													{formatTimeAgo(log.createdAt)}
 												</span>
 											</div>
+
+											{log.note && (
+												<div className="mt-0.5 text-[10px] text-neutral-600 dark:text-neutral-300 line-clamp-2">
+													“{log.note}”
+												</div>
+											)}
 										</div>
 										<span
-											className={`text-[10px] font-medium ${getStatusColor(tx.status)} whitespace-nowrap`}
+											className={`text-[10px] font-medium ${getStatusColor(log.status)} whitespace-nowrap capitalize`}
 										>
-											{tx.status}
+											{log.status}
 										</span>
 									</div>
 								</div>

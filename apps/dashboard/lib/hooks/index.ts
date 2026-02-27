@@ -28,7 +28,7 @@ export type { UseAlertStreamParams } from "./useAlertStream";
 export { useTxBuilder } from "./useTxBuilder";
 export { useTransactionStatus } from "./useTransactionStatus";
 export { useGasEstimate } from "./useGasEstimate";
-export { useTxHistory } from "./useTxHistory";
+export { useAuditLog } from "./useAuditLog";
 export { useTransactionCard } from "./useTransactionCard";
 export { useContractState } from "./useContractState";
 export { usePaymentToken } from "./usePaymentToken";

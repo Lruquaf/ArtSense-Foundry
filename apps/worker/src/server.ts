@@ -4,6 +4,7 @@ import webhookRoutes from "./routes/webhook.js";
 import eventsRoutes from "./routes/events.js";
 import alertsRoutes from "./routes/alerts.js";
 import healthRoutes from "./routes/health.js";
+import auditLogRoutes from "./routes/audit-log.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -49,6 +50,9 @@ app.use("/api/events", eventsRoutes);
 
 // Alerts API
 app.use("/api/alerts", alertsRoutes);
+
+// Audit Log API
+app.use("/api/audit-log", json(), auditLogRoutes);
 
 // Health API
 app.use("/api/health", healthRoutes);

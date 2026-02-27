@@ -1,0 +1,28 @@
+import type { OwnerFunction } from "./types";
+
+function shortenAddress(address: string): string {
+	if (!address) return "";
+	if (address.length < 10) return address;
+	return `${address.slice(0, 6)}...${address.slice(-4)}`;
+}
+
+export function generateDescription(
+	functionName: OwnerFunction | string,
+	params?: Record<string, unknown>
+): string {
+	if (!params || Object.keys(params).length === 0) {
+		return String(functionName);
+	}
+
+	const paramValues = Object.values(params)
+		.map((v) => {
+			if (typeof v === "string" && v.startsWith("0x") && v.length === 42) {
+				return shortenAddress(v);
+			}
+			return String(v);
+		})
+		.join(", ");
+
+	return `${String(functionName)}(${paramValues})`;
+}
+

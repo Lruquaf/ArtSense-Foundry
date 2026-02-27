@@ -43,14 +43,18 @@ interface SafeProposalCardProps {
 	proposal: SafeProposal;
 	/** Currently connected signer address */
 	currentSigner: string | undefined;
-	/** Callback when sign button is clicked */
-	onSign?: (safeTxHash: string) => Promise<void> | void;
-	/** Callback when execute button is clicked. Pass hasSigned so backend can do sign+execute if needed. */
-	onExecute?: (safeTxHash: string, hasSigned?: boolean) => Promise<void> | void;
-	/** Callback when delete button is clicked (own proposal only) */
-	onDelete?: (safeTxHash: string) => Promise<void> | void;
-	/** Callback when reject button is clicked (someone else's proposal: propose cancellation tx) */
-	onReject?: (nonce: number) => Promise<void> | void;
+	/** Callback when sign is confirmed (note is optional) */
+	onSign?: (note?: string) => Promise<void> | void;
+	/**
+	 * Callback when execute is confirmed.
+	 * hasSigned: whether current signer has already signed.
+	 * note: optional explanation/note.
+	 */
+	onExecute?: (hasSigned?: boolean, note?: string) => Promise<void> | void;
+	/** Callback when delete is confirmed (own proposal only, with optional note) */
+	onDelete?: (note?: string) => Promise<void> | void;
+	/** Callback when reject is confirmed (someone else's proposal: cancellation tx, with optional note) */
+	onReject?: (note?: string) => Promise<void> | void;
 	/** Whether signing is in progress */
 	isSigning?: boolean;
 	/** Whether execution is in progress */
@@ -157,12 +161,12 @@ export function SafeProposalCard({
 		setShowExecuteModal(true);
 	};
 
-	const handleSignConfirm = async () => {
+	const handleSignConfirm = async (note?: string) => {
 		if (onSign) {
 			try {
 				// Keep modal open while waiting for MetaMask
 				// onSign will trigger MetaMask popup
-				await onSign(proposal.safeTxHash);
+				await onSign(note);
 				// Close modal after successful sign
 				// Note: onSign may throw, in which case modal stays open
 				setShowSignModal(false);
@@ -175,11 +179,11 @@ export function SafeProposalCard({
 		}
 	};
 
-	const handleExecuteConfirm = async () => {
+	const handleExecuteConfirm = async (note?: string) => {
 		if (onExecute) {
 			try {
 				// Keep modal open while waiting for MetaMask. Pass hasSigned so backend can sign+execute if needed.
-				await onExecute(proposal.safeTxHash, hasSigned);
+				await onExecute(hasSigned, note);
 				// Close modal after successful execution
 				// Note: onExecute may throw, in which case modal stays open
 				setShowExecuteModal(false);
@@ -193,10 +197,10 @@ export function SafeProposalCard({
 	};
 
 	const handleDeleteClick = () => setShowDeleteConfirm(true);
-	const handleDeleteConfirm = async () => {
+	const handleDeleteConfirm = async (note?: string) => {
 		if (onDelete) {
 			try {
-				await onDelete(proposal.safeTxHash);
+				await onDelete(note);
 				setShowDeleteConfirm(false);
 			} catch (error) {
 				console.error("[SafeProposalCard] Delete error:", error);
@@ -206,10 +210,10 @@ export function SafeProposalCard({
 	};
 
 	const handleRejectClick = () => setShowRejectConfirm(true);
-	const handleRejectConfirm = async () => {
+	const handleRejectConfirm = async (note?: string) => {
 		if (onReject) {
 			try {
-				await onReject(proposal.nonce);
+				await onReject(note);
 				setShowRejectConfirm(false);
 			} catch (error) {
 				console.error("[SafeProposalCard] Reject error:", error);
@@ -531,64 +535,40 @@ export function SafeProposalCard({
 				error={executeError}
 			/>
 
-			{/* Delete confirmation dialog */}
+			{/* Delete confirmation modal with note */}
 			{showDeleteConfirm && (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-					onClick={(e) => e.target === e.currentTarget && !isDeleting && setShowDeleteConfirm(false)}
-				>
-					<div className="rounded-lg border border-neutral-200 bg-white p-4 shadow-lg dark:border-neutral-800 dark:bg-neutral-900 max-w-sm w-full">
-						<p className="text-sm text-neutral-700 dark:text-neutral-300 mb-3">
-							Remove this proposal from the queue? Only you (the proposer) can delete it. This cannot be undone.
-						</p>
-						<div className="flex gap-2 justify-end">
-							<button
-								onClick={() => !isDeleting && setShowDeleteConfirm(false)}
-								disabled={isDeleting}
-								className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800 disabled:opacity-50"
-							>
-								Cancel
-							</button>
-							<button
-								onClick={handleDeleteConfirm}
-								disabled={isDeleting}
-								className="rounded bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
-							>
-								{isDeleting ? "Deleting…" : "Delete"}
-							</button>
-						</div>
-					</div>
-				</div>
+				<SafeTransactionModal
+					isOpen={showDeleteConfirm}
+					onClose={() => {
+						if (!isDeleting) {
+							setShowDeleteConfirm(false);
+						}
+					}}
+					proposal={proposal}
+					onConfirm={handleDeleteConfirm}
+					isLoading={isDeleting}
+					mode="delete"
+					currentSigner={currentSigner}
+					error={deleteError}
+				/>
 			)}
 
-			{/* Reject confirmation dialog */}
+			{/* Reject confirmation modal with note */}
 			{showRejectConfirm && (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-					onClick={(e) => e.target === e.currentTarget && !isRejecting && setShowRejectConfirm(false)}
-				>
-					<div className="rounded-lg border border-neutral-200 bg-white p-4 shadow-lg dark:border-neutral-800 dark:bg-neutral-900 max-w-sm w-full">
-						<p className="text-sm text-neutral-700 dark:text-neutral-300 mb-3">
-							Propose a cancellation for this transaction? You will sign and submit a &quot;rejection&quot; transaction (same nonce, empty tx). Once it gets enough signatures and is executed, it will cancel this proposal. You can still sign the original if you change your mind before the rejection is executed.
-						</p>
-						<div className="flex gap-2 justify-end">
-							<button
-								onClick={() => !isRejecting && setShowRejectConfirm(false)}
-								disabled={isRejecting}
-								className="rounded border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-800 disabled:opacity-50"
-							>
-								Cancel
-							</button>
-							<button
-								onClick={handleRejectConfirm}
-								disabled={isRejecting}
-								className="rounded bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
-							>
-								{isRejecting ? "Proposing…" : "Propose Rejection"}
-							</button>
-						</div>
-					</div>
-				</div>
+				<SafeTransactionModal
+					isOpen={showRejectConfirm}
+					onClose={() => {
+						if (!isRejecting) {
+							setShowRejectConfirm(false);
+						}
+					}}
+					proposal={proposal}
+					onConfirm={handleRejectConfirm}
+					isLoading={isRejecting}
+					mode="reject"
+					currentSigner={currentSigner}
+					error={rejectError}
+				/>
 			)}
 		</div>
 	);

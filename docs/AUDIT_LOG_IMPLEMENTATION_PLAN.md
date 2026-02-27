@@ -200,15 +200,20 @@ model AuditLog {
 
 ### 3.2 API Route Konumu
 
-**Seçenek A:** Dashboard Next.js API route (`apps/dashboard/app/api/audit-log/route.ts`)  
-- Prisma client kullanır (`@fragmented-art/db`)
-- Worker'a bağımlılık yok
+Bu projede veritabanı ile konuşan ve backend süreçlerini yöneten **ana API katmanı worker** olduğu için audit log API'si de worker tarafında konumlanacak.
 
-**Seçenek B:** Worker Express route (`apps/worker/src/routes/audit-log.ts`)  
-- Dashboard'dan proxy yapılır veya doğrudan worker URL'i kullanılır
-- Worker'ın mevcut Prisma bağlantısını kullanır
+- **Canonical API:** Worker Express route (`apps/worker/src/routes/audit-log.ts`)
+  - Prisma client kullanır (`@fragmented-art/db`)
+  - Mevcut worker server'ına (Express) yeni bir router / endpoint olarak eklenir (örn. `router.get("/audit-log", ...)`, `router.post("/audit-log", ...)`).
+  - Uygulama içindeki \"gerçek\" backend burasıdır.
 
-**Öneri:** Seçenek A (Dashboard API route). Daha basit, worker bağımlılığı yok, CORS sorunu yok.
+- **Dashboard erişimi:** Dashboard, audit log API'ye aşağıdaki yollardan biriyle ulaşabilir:
+  - Production ortamında reverse proxy (örn. nginx) ile `/api/audit-log` istekleri worker servisine yönlendirilir.
+  - Geliştirme ortamında `.env` ile tanımlanan bir base URL üzerinden doğrudan worker'a istek atılır (örn. `NEXT_PUBLIC_WORKER_API_BASE_URL` + `/api/audit-log`).
+
+**Öneri:**  
+- Audit log CRUD operasyonlarının tamamını **worker Express route** üzerinden yürütmek.  
+- Dashboard tarafında sadece HTTP client olarak kullanmak (implementation planda gösterilen `fetch('/api/audit-log', ...)` çağrılarının, altyapıda worker'a gidecek şekilde yönlendirildiği varsayılır).
 
 ---
 
@@ -533,11 +538,11 @@ export function generateDescription(
 - Migration oluşturulur: `npm run db:migrate:dev --name add_audit_log`
 - Prisma client generate edilir: `npm run db:generate`
 
-#### Adım 1.2: Backend API Route Oluşturma
-- `apps/dashboard/app/api/audit-log/route.ts` dosyası oluşturulur.
-- POST endpoint: Yeni audit log kaydı oluşturur.
-- PATCH endpoint: Mevcut kaydı günceller (`/api/audit-log/[id]/route.ts`).
-- GET endpoint: Audit log listesi döner (query params ile filtreleme).
+#### Adım 1.2: Backend API Route Oluşturma (Worker)
+- `apps/worker/src/routes/audit-log.ts` dosyası oluşturulur.
+- POST endpoint: Yeni audit log kaydı oluşturur (Express `router.post("/audit-log", ...)`).
+- PATCH endpoint: Mevcut kaydı günceller (örn. `router.patch("/audit-log/:id", ...)`).
+- GET endpoint: Audit log listesi döner (query params ile filtreleme, `router.get("/audit-log", ...)`).
 - Prisma client kullanılır (`@fragmented-art/db`).
 
 #### Adım 1.3: API Test

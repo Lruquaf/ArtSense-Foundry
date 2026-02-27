@@ -2,12 +2,14 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useActiveAccount, useActiveWallet, useActiveWalletChain } from "thirdweb/react";
 import type { FunctionDefinition, TransactionMode } from "../tx-builder/types";
 import { validateParams } from "../tx-builder/validation";
-import { useTxBuilder, useGasEstimate, useTxHistory } from "./index";
+import { useTxBuilder, useGasEstimate } from "./index";
 import { useTransactionStatus } from "./useTransactionStatus";
 import { detectTransactionMode } from "../tx-builder/mode-detection";
 import { proposeSafeTransaction } from "../safe/proposal";
 import { useSafeWallet } from "./useSafeWallet";
 import { isSafeSigner, getSafeAddress } from "../safe/config";
+import { generateDescription } from "../tx-builder/description";
+import { createAuditLog, updateAuditLog } from "../api";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 /**
@@ -37,7 +39,6 @@ export function useTransactionCard(
 	const { selectedContract } = useSelectedContract();
 	const { safeAddress, isSafeConnected } = useSafeWallet();
 	const { sendTransaction, isLoading, error } = useTxBuilder();
-	const { addTransaction, updateTransaction } = useTxHistory();
 	
 	// Check if connected address is a Safe signer
 	const isSafeSignerConnected = useMemo(() => {
@@ -50,11 +51,13 @@ export function useTransactionCard(
 	const [localTxStatus, setLocalTxStatus] = useState<
 		"idle" | "pending" | "success" | "error"
 	>("idle");
+	const [auditLogId, setAuditLogId] = useState<string | null>(null);
+	const [auditLogStatusSynced, setAuditLogStatusSynced] = useState(false);
 
 	// Track transaction status - only for EOA transactions
 	// Safe transactions don't have on-chain receipts (they're proposals)
 	const { status: receiptStatus, error: receiptError } = useTransactionStatus(
-		transactionMode === "safe" && functionDef.requiresSafe ? null : txHash
+		transactionMode === "safe" && functionDef.requiresSafe ? null : txHash,
 	);
 
 	// Memoize params key to detect actual changes
@@ -97,14 +100,13 @@ export function useTransactionCard(
 		}
 	}, [errorsKey, validation.errors]);
 
-	// Update status based on receipt and sync with history
-	// Note: Safe transactions don't use receiptStatus (they're proposals, not on-chain yet)
+	// Update status based on receipt
+	// Note: Safe-required functions don't use receiptStatus here (they are proposals)
 	useEffect(() => {
-		if (txHash && transactionMode === "eoa") {
-			// Only track receipt status for EOA transactions
+		if (txHash && !functionDef.requiresSafe) {
+			// Track receipt status for EOA transactions (and Safe-optional functions)
 			if (receiptStatus === "success") {
 				setLocalTxStatus("success");
-				updateTransaction(txHash, { status: "success" });
 				// Reset form after success
 				setTimeout(() => {
 					setParams({});
@@ -113,12 +115,10 @@ export function useTransactionCard(
 				}, 5000);
 			} else if (receiptStatus === "error") {
 				setLocalTxStatus("error");
-				updateTransaction(txHash, { status: "error" });
 			} else if (receiptStatus === "pending") {
 				setLocalTxStatus("pending");
-				updateTransaction(txHash, { status: "pending" });
 			}
-		} else if (txHash && transactionMode === "safe" && functionDef.requiresSafe && localTxStatus === "success") {
+		} else if (txHash && functionDef.requiresSafe && localTxStatus === "success") {
 			// For Safe-required transactions, reset form after showing success message
 			// Keep success message visible for a bit longer (10 seconds) so user can see it
 			setTimeout(() => {
@@ -127,15 +127,17 @@ export function useTransactionCard(
 				setTxHash(null);
 			}, 10000);
 		}
-	}, [receiptStatus, txHash, updateTransaction, transactionMode, localTxStatus, functionDef.requiresSafe]);
+	}, [receiptStatus, txHash, transactionMode, localTxStatus, functionDef.requiresSafe]);
 
 	const handleParamChange = (paramName: string, value: any) => {
 		setParams((prev) => ({ ...prev, [paramName]: value }));
 		setLocalTxStatus("idle");
 		setTxHash(null);
+		setAuditLogId(null);
+		setAuditLogStatusSynced(false);
 	};
 
-	const handleExecute = async () => {
+	const handleExecute = async (options?: { note?: string }) => {
 		if (!account) {
 			alert("Please connect your wallet");
 			return;
@@ -155,6 +157,8 @@ export function useTransactionCard(
 		setErrors({});
 		setLocalTxStatus("pending");
 		setTxHash(null);
+		setAuditLogId(null);
+		setAuditLogStatusSynced(false);
 
 		try {
 			let hash: string;
@@ -186,10 +190,32 @@ export function useTransactionCard(
 					chain?.id
 				);
 				hash = safeTxHash; // Use Safe transaction hash
-				
-				// Add to transaction history with Safe mode and wallet address
-				addTransaction(functionDef.name, safeTxHash, params, "safe", safeTxHash, account.address);
-				
+
+				// Audit log: Safe proposal
+				if (selectedContract.address) {
+					const description = generateDescription(functionDef.name, params);
+					createAuditLog({
+						contractAddress: selectedContract.address,
+						contractName: selectedContract.name ?? undefined,
+						contractSymbol: selectedContract.symbol ?? undefined,
+						functionName: functionDef.name,
+						params,
+						description,
+						note: options?.note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						mode: "safe",
+						safeActionType: "propose",
+						safeTxHash,
+						fromAddress: account.address,
+						status: "pending",
+					}).catch((e) => {
+						console.warn("[useTransactionCard] Failed to create Safe audit log", e);
+					});
+					// Trigger immediate refresh for any active useAuditLog hooks
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("audit_log_updated"));
+					}
+				}
+
 				// For Safe-required transactions, mark as success immediately after proposal
 				// The actual execution will happen later when threshold is met
 				// Note: Status will be set after setTxHash based on requiresSafe flag
@@ -199,10 +225,37 @@ export function useTransactionCard(
 				// - Regular EOA wallets
 				// - Safe signers executing non-Safe-required functions
 				hash = await sendTransaction(functionDef, params);
-				
-				// Add to transaction history with EOA mode and wallet address
-				addTransaction(functionDef.name, hash, params, "eoa", undefined, account.address);
-				
+
+				// EOA transaction audit log (pending)
+				if (selectedContract?.address) {
+					const description = generateDescription(functionDef.name, params);
+					createAuditLog({
+						contractAddress: selectedContract.address,
+						contractName: selectedContract.name ?? undefined,
+						contractSymbol: selectedContract.symbol ?? undefined,
+						functionName: functionDef.name,
+						params,
+						description,
+						note: options?.note,
+						mode: "eoa",
+						fromAddress: account.address,
+						status: "pending",
+						transactionHash: hash,
+					})
+						.then((res) => {
+							if (res?.id) {
+								setAuditLogId(res.id);
+							}
+						})
+						.catch((e) => {
+							console.warn("[useTransactionCard] Failed to create EOA audit log", e);
+						});
+					// Trigger immediate refresh for any active useAuditLog hooks
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("audit_log_updated"));
+					}
+				}
+
 				// For EOA transactions, wait for on-chain confirmation
 				setLocalTxStatus("pending");
 			}
@@ -238,7 +291,6 @@ export function useTransactionCard(
 
 	const isValid =
 		Object.keys(errors).length === 0 &&
-		gasEstimate !== null &&
 		(functionDef.params.length === 0 ||
 			functionDef.params.every((p) => {
 				const value = params[p.name];
@@ -263,6 +315,31 @@ export function useTransactionCard(
 	const txError = transactionMode === "safe" && functionDef.requiresSafe
 		? error
 		: receiptError || error;
+
+	// Sync audit log status with on-chain receipt for EOA transactions
+	useEffect(() => {
+		if (!txHash || functionDef.requiresSafe || !auditLogId || auditLogStatusSynced) {
+			return;
+		}
+
+		if (receiptStatus === "success" || receiptStatus === "error") {
+			const newStatus = receiptStatus === "success" ? "success" : "fail";
+			updateAuditLog(auditLogId, {
+				status: newStatus,
+				transactionHash: txHash,
+			})
+				.catch((e) => {
+					console.warn("[useTransactionCard] Failed to update EOA audit log", e);
+				})
+				.finally(() => {
+					setAuditLogStatusSynced(true);
+					// Trigger immediate refresh for any active useAuditLog hooks
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("audit_log_updated"));
+					}
+				});
+		}
+	}, [auditLogId, auditLogStatusSynced, receiptStatus, transactionMode, txHash]);
 
 	return {
 		// State
