@@ -83,16 +83,43 @@ function getApiBase(): string {
 	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 }
 
+/** Worker API'den known contracts listesini alır (DB – webhook/sync ile güncellenir). */
+async function fetchKnownContractsFromApi(): Promise<ArtSenseContractItem[] | null> {
+	const apiBase = getApiBase();
+	if (!apiBase) return null;
+	try {
+		const res = await fetch(`${apiBase.replace(/\/$/, "")}/api/known-contracts`);
+		if (!res.ok) return null;
+		const data = await res.json();
+		const contracts = data?.contracts ?? [];
+		if (!Array.isArray(contracts)) return null;
+		const list: ArtSenseContractItem[] = contracts.map((c: { artsense: string; name?: string; symbol?: string; deployedAt?: number }) => ({
+			artsense: c.artsense as HexAddress,
+			name: c.name ?? "",
+			symbol: c.symbol ?? "",
+			deployedAt: c.deployedAt ?? 0,
+		}));
+		list.sort((a, b) => b.deployedAt - a.deployedAt);
+		return list;
+	} catch {
+		return null;
+	}
+}
+
 /**
- * Factory'den tüm ArtSense kontrat listesini döner.
- * Varsayılan seçim için "son" (en yeni) kullanılır.
- * ArtSenseCreated (factory webhook) veya artsense_created alert'i geldiğinde tek seferlik refetch yapılır.
+ * Bilinen ArtSense kontrat listesini döner.
+ * Önce Worker API'den (known contracts – DB) alır; yeni deploy'larda webhook/sync ile otomatik güncellenir.
+ * API ulaşılamazsa veya boşsa Factory kontratından getAllArtSense ile yedek alır.
  */
 export function useArtSenseContractList() {
 	const queryClient = useQueryClient();
 	const query = useQuery({
 		queryKey: ["artsense-contract-list"],
-		queryFn: fetchArtSenseList,
+		queryFn: async (): Promise<ArtSenseContractItem[]> => {
+			const fromApi = await fetchKnownContractsFromApi();
+			if (fromApi != null && fromApi.length > 0) return fromApi;
+			return fetchArtSenseList();
+		},
 		staleTime: 60_000,
 	});
 	const list = query.data ?? [];

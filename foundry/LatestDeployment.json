@@ -2071,7 +2071,7 @@
 				]
 			},
 			"ArtSenseFactory": {
-				"address": "0x3c3b6b53fc5adac96009bd02383ebb5c2480e144",
+				"address": "0x89ae56d1909602e471f072a912272159cc9bf913",
 				"abi": [
 					{
 						"type": "constructor",

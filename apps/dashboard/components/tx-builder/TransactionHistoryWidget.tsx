@@ -2,6 +2,7 @@
 
 import { useAuditLog } from "@/lib/hooks";
 import type { AuditLog } from "@/lib/hooks/useAuditLog";
+import { getFactoryAddress } from "@/lib/contracts";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
@@ -46,6 +47,20 @@ function getStatusColor(status: AuditLog["status"]): string {
 			return "text-red-600 dark:text-red-400";
 		default:
 			return "text-neutral-500 dark:text-neutral-400";
+	}
+}
+
+function isFactoryDeployLog(log: AuditLog): boolean {
+	try {
+		const factoryAddress = getFactoryAddress().toLowerCase();
+		const contractAddress = log.contractAddress.toLowerCase();
+		if (contractAddress !== factoryAddress) return false;
+		// Factory deploy için en azından createArtSense fonksiyonu veya açıklaması aranır
+		const fn = log.functionName?.toLowerCase?.() ?? "";
+		const desc = log.description?.toLowerCase?.() ?? "";
+		return fn === "createartsense" || desc.includes("createartsense");
+	} catch {
+		return false;
 	}
 }
 
@@ -104,10 +119,11 @@ export function TransactionHistoryWidget() {
 							const displayHash = log.transactionHash ?? log.safeTxHash ?? "";
 							const contractLabel =
 								log.contractName || log.contractSymbol
-									? `${log.contractName ?? ""}${log.contractName && log.contractSymbol ? " " : ""}${
-											log.contractSymbol ? `(${log.contractSymbol})` : ""
-									  }`
+									? `${log.contractName ?? ""}${
+											log.contractName && log.contractSymbol ? " " : ""
+									  }${log.contractSymbol ? `(${log.contractSymbol})` : ""}`
 									: shortenAddress(log.contractAddress);
+							const factoryDeploy = isFactoryDeployLog(log);
 
 							return (
 								<div
@@ -124,6 +140,11 @@ export function TransactionHistoryWidget() {
 												{log.mode === "safe" && (
 													<span className="text-[10px] px-1 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
 														Safe{log.safeActionType ? ` · ${log.safeActionType}` : ""}
+													</span>
+												)}
+												{factoryDeploy && (
+													<span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+														Factory deploy
 													</span>
 												)}
 											</div>
@@ -175,7 +196,9 @@ export function TransactionHistoryWidget() {
 											)}
 										</div>
 										<span
-											className={`text-[10px] font-medium ${getStatusColor(log.status)} whitespace-nowrap capitalize`}
+											className={`text-[10px] font-medium ${getStatusColor(
+												log.status,
+											)} whitespace-nowrap capitalize`}
 										>
 											{log.status}
 										</span>

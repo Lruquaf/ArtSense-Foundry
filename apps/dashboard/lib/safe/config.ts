@@ -8,8 +8,10 @@ export const SAFE_CONFIG = {
 	// Sepolia Safe Factory Address
 	SAFE_FACTORY_ADDRESS: "0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2" as const,
 
-	// Safe Transaction Service URL (Sepolia) - must include /api for legacy endpoint path structure
-	TX_SERVICE_URL: "https://safe-transaction-sepolia.safe.global/api" as const,
+	// Safe Transaction Service: use unified API to avoid 308 redirect.
+	// Redirect from safe-transaction-*.safe.global drops Authorization header in browsers → unauthenticated 5k limit.
+	// Direct api.safe.global + Bearer token → Builder plan 50k limit applies.
+	TX_SERVICE_URL: "https://api.safe.global/tx-service/sep/api" as const,
 
 	// Safe Wallet Address (deploy edildikten sonra set edilecek)
 	// Environment variable'dan okunur: NEXT_PUBLIC_SAFE_ADDRESS

@@ -14,6 +14,7 @@ export {
 	addKnownContract,
 	getKnownContracts,
 	getKnownContract,
+	getKnownContractsList,
 	getLastProcessedBlock,
 	updateLastProcessedBlock,
 } from "./contracts.js";

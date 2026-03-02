@@ -4,6 +4,7 @@
  * Creates and proposes Safe multisig transactions to the Safe Transaction Service.
  */
 
+import { getAddress, isAddress } from "viem";
 import { encodeTransaction, prepareTransactionParams } from "../tx-builder/encoding";
 import { getSafeAddress, SAFE_CONFIG } from "./config";
 import { getSafeSDK } from "./client";
@@ -13,12 +14,29 @@ import type { Wallet } from "thirdweb/wallets";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
+const ADDRESS_KEYS = ["to", "gasToken", "refundReceiver"] as const;
+
+/**
+ * Ensure address fields in Safe transaction data are EIP-55 checksummed.
+ * Safe Transaction Service returns 422 if addresses are not checksummed.
+ */
+function checksumTransactionData(data: Record<string, string>): Record<string, string> {
+	const out = { ...data };
+	for (const key of ADDRESS_KEYS) {
+		const val = out[key];
+		if (typeof val === "string" && val && isAddress(val)) {
+			out[key] = getAddress(val);
+		}
+	}
+	return out;
+}
+
 /**
  * Normalize Safe transaction data for the Transaction Service API.
  * API expects string values for numeric fields (nonce, safeTxGas, baseGas, gasPrice, operation).
  * Protocol Kit may return numbers or bigints; we ensure JSON-safe strings.
  */
-function normalizeSafeTransactionDataForApi(data: Record<string, unknown>): Record<string, string> {
+export function normalizeSafeTransactionDataForApi(data: Record<string, unknown>): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [key, value] of Object.entries(data)) {
 		if (value === undefined || value === null) continue;
@@ -45,7 +63,7 @@ function normalizeSafeTransactionDataForApi(data: Record<string, unknown>): Reco
  * Propose transaction by calling Safe Transaction Service API directly.
  * This gives us access to the actual 422 response body for better error messages.
  */
-async function proposeTransactionDirect(
+export async function proposeTransactionDirect(
 	safeAddress: string,
 	safeTransactionData: Record<string, string>,
 	safeTxHash: string,
@@ -59,10 +77,13 @@ async function proposeTransactionDirect(
 	const safe = safeAddress.replace(/^[a-z]+:/i, ""); // strip chain prefix if present
 	const url = `${txServiceBaseUrl.replace(/\/$/, "")}/v2/safes/${safe}/multisig-transactions/`;
 
+	const normalizedData = checksumTransactionData(safeTransactionData);
+	const senderChecksummed = isAddress(senderAddress) ? getAddress(senderAddress.replace(/^[a-z]+:/i, "")) : senderAddress.replace(/^[a-z]+:/i, "");
+
 	const body = {
-		...safeTransactionData,
+		...normalizedData,
 		contractTransactionHash: safeTxHash,
-		sender: senderAddress.replace(/^[a-z]+:/i, ""),
+		sender: senderChecksummed,
 		signature: senderSignature,
 		origin,
 	};
@@ -107,6 +128,19 @@ async function proposeTransactionDirect(
 	else if (Array.isArray(nonFieldErrors)) parts.push(nonFieldErrors.join("; "));
 	else if (Array.isArray(signatureErrors) && signatureErrors.length > 0) parts.push(signatureErrors.join("; "));
 	else if (typeof detail === "object" && detail !== null) parts.push(JSON.stringify(detail));
+	// Fallback: collect field-level validation errors e.g. { to: ["Address ... is not checksumed"] }
+	if (parts.length === 0 && json !== null) {
+		const fieldErrors: string[] = [];
+		for (const [field, val] of Object.entries(json)) {
+			if (Array.isArray(val) && val.length > 0) {
+				fieldErrors.push(`${field}: ${val.join(", ")}`);
+			} else if (typeof val === "string") {
+				fieldErrors.push(`${field}: ${val}`);
+			}
+		}
+		if (fieldErrors.length > 0) parts.push(fieldErrors.join("; "));
+	}
+
 	if (parts.length === 0) parts.push(response.statusText || `HTTP ${status}`);
 
 	const errorText = parts.join(" ");
@@ -154,9 +188,10 @@ export async function proposeSafeTransaction(
 
 	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
 
-	// Create Safe transaction
+	// Create Safe transaction (use checksummed address; Safe API requires EIP-55)
+	const toChecksummed = getAddress(contractAddress);
 	const safeTransactionData = {
-		to: contractAddress,
+		to: toChecksummed,
 		value: "0",
 		data,
 		operation: 0, // OperationType.Call
@@ -270,12 +305,13 @@ export async function proposeRejectionTransaction(
 	const provider = getBrowserEthereumProvider(wallet);
 	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
 
+	const safeChecksummed = getAddress(safeAddress.replace(/^[a-z]+:/i, ""));
 	// Rejection = empty tx (to Safe, value 0, data 0x) with the same nonce.
 	// When this is signed by threshold and executed, it consumes the nonce and cancels the original proposal.
 	const rejectionTransaction = await safeSdk.createTransaction({
 		transactions: [
 			{
-				to: safeAddress,
+				to: safeChecksummed,
 				value: "0",
 				data: "0x",
 				operation: 0,

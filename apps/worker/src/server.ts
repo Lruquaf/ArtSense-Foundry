@@ -5,6 +5,7 @@ import eventsRoutes from "./routes/events.js";
 import alertsRoutes from "./routes/alerts.js";
 import healthRoutes from "./routes/health.js";
 import auditLogRoutes from "./routes/audit-log.js";
+import knownContractsRoutes from "./routes/known-contracts.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -35,6 +36,8 @@ app.get("/", (_req, res) => {
 			eventsStats: "GET /api/events/stats",
 			backfillIncremental: "POST /api/events/backfill-incremental",
 			gapBackfill: "POST /api/events/gap-backfill",
+			backfillFactory: "POST /api/events/backfill-factory",
+			knownContracts: "GET /api/known-contracts",
 			alerts: "GET /api/alerts",
 			alertsStream: "GET /api/alerts/stream (SSE)",
 			health: "GET /api/health",
@@ -56,6 +59,9 @@ app.use("/api/audit-log", json(), auditLogRoutes);
 
 // Health API
 app.use("/api/health", healthRoutes);
+
+// Known contracts (navbar / dropdown)
+app.use("/api/known-contracts", knownContractsRoutes);
 
 // Error handler - tüm hataları yakala
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

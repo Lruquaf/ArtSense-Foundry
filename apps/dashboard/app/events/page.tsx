@@ -164,6 +164,12 @@ export default function EventsPage() {
 		onNewEvent: refetchStats,
 	});
 
+	// Factory ArtSenseCreated eventlerini genel Events sekmesinden gizle
+	const filteredEvents = useMemo(
+		() => events.filter((e) => e.type !== "ArtSenseCreated"),
+		[events],
+	);
+
 	const handleIncrementalBackfillContinue = async (
 		startFromBlock: number | undefined,
 		initialAdded: number = 0,
@@ -353,7 +359,6 @@ export default function EventsPage() {
 
 	const eventTypes = [
 		"all",
-		"ArtSenseCreated",
 		"Purchased",
 		"Minted",
 		"Refunded",
@@ -497,14 +502,16 @@ export default function EventsPage() {
 						<span className="rounded-full bg-neutral-100 px-3 py-1 dark:bg-neutral-800">
 							Toplam: <b>{stats.total}</b>
 						</span>
-						{Object.entries(stats.byType).map(([type, count]) => (
-							<span
-								key={type}
-								className="rounded-full bg-blue-50 px-3 py-1 dark:bg-blue-950/40"
-							>
-								{formatEventType(type)}: <b>{count}</b>
-							</span>
-						))}
+						{Object.entries(stats.byType)
+							.filter(([type]) => type !== "ArtSenseCreated")
+							.map(([type, count]) => (
+								<span
+									key={type}
+									className="rounded-full bg-blue-50 px-3 py-1 dark:bg-blue-950/40"
+								>
+									{formatEventType(type)}: <b>{count}</b>
+								</span>
+							))}
 					</div>
 					{Object.keys(stats.byType).length === 0 && stats.total === 0 && (
 						<p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
@@ -687,7 +694,7 @@ export default function EventsPage() {
 			)}
 
 			{/* Loading */}
-			{loading && events.length === 0 && (
+			{loading && filteredEvents.length === 0 && (
 				<div className="space-y-4">
 					{Array.from({ length: 5 }).map((_, i) => (
 						<div
@@ -701,7 +708,7 @@ export default function EventsPage() {
 			)}
 
 			{/* Events List */}
-			{!loading && events.length === 0 && (
+			{!loading && filteredEvents.length === 0 && (
 				<div className="rounded-xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
 					<p className="text-neutral-500 dark:text-neutral-400">
 						Henüz event yok. Kontrattan event yayıldıkça burada görünecek; creation
@@ -711,14 +718,13 @@ export default function EventsPage() {
 				</div>
 			)}
 
-			{events.length > 0 && (
-				<EventGroups events={events} />
-			)}
+			{filteredEvents.length > 0 && <EventGroups events={filteredEvents} />}
 
 			{/* Event Count */}
-			{events.length > 0 && (
+			{filteredEvents.length > 0 && (
 				<div className="mt-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
-					Showing {events.length} event{events.length !== 1 ? "s" : ""}
+					Showing {filteredEvents.length} event
+					{filteredEvents.length !== 1 ? "s" : ""}
 				</div>
 			)}
 		</main>

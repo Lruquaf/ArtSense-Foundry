@@ -23,11 +23,22 @@ let _safeService: SafeApiKit | null = null;
  */
 export function getSafeService(): SafeApiKit {
 	if (!_safeService) {
-		_safeService = new SafeApiKit({
+		const cfg = {
 			chainId: BigInt(SAFE_CONFIG.CHAIN_ID),
 			txServiceUrl: SAFE_CONFIG.TX_SERVICE_URL,
 			...(SAFE_CONFIG.API_KEY && { apiKey: SAFE_CONFIG.API_KEY }),
-		});
+		};
+
+		if (typeof window !== "undefined") {
+			// eslint-disable-next-line no-console
+			console.log("[SafeService] Creating SafeApiKit", {
+				chainId: cfg.chainId.toString(),
+				txServiceUrl: cfg.txServiceUrl,
+				hasApiKey: !!SAFE_CONFIG.API_KEY,
+			});
+		}
+
+		_safeService = new SafeApiKit(cfg);
 	}
 	return _safeService;
 }

@@ -26,6 +26,7 @@ export type { UseAlertsParams } from "./useAlerts";
 export { useAlertStream } from "./useAlertStream";
 export type { UseAlertStreamParams } from "./useAlertStream";
 export { useTxBuilder } from "./useTxBuilder";
+export { useBatchTxBuilder } from "./useBatchTxBuilder";
 export { useTransactionStatus } from "./useTransactionStatus";
 export { useGasEstimate } from "./useGasEstimate";
 export { useAuditLog } from "./useAuditLog";

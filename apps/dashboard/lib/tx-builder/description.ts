@@ -14,6 +14,19 @@ export function generateDescription(
 		return String(functionName);
 	}
 
+	// For factory createArtSense, only show name and symbol
+	if (functionName === "createArtSense") {
+		const name = params.name != null ? String(params.name) : null;
+		const symbol = params.symbol != null ? String(params.symbol) : null;
+		if (name && symbol) {
+			return `createArtSense(${name}, ${symbol})`;
+		}
+		if (name) {
+			return `createArtSense(${name})`;
+		}
+		return "createArtSense";
+	}
+
 	const paramValues = Object.values(params)
 		.map((v) => {
 			if (typeof v === "string" && v.startsWith("0x") && v.length === 42) {
@@ -24,5 +37,16 @@ export function generateDescription(
 		.join(", ");
 
 	return `${String(functionName)}(${paramValues})`;
+}
+
+/**
+ * Description for batch operations (e.g. "purchaseForWeb2User (batch × 3)").
+ */
+export function generateBatchDescription(
+	functionName: OwnerFunction | string,
+	paramRows: Record<string, unknown>[]
+): string {
+	const n = paramRows?.length ?? 0;
+	return n > 0 ? `${String(functionName)} (batch × ${n})` : String(functionName);
 }
 

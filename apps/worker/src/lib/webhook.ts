@@ -15,60 +15,58 @@ export interface FactoryWebhookResult {
 	deployer?: string;
 	name?: string;
 	symbol?: string;
+	/** Event'i emit eden kontrat adresi (Factory); DB'de contractAddress olarak kaydedilir */
+	emittingContractAddress?: string;
 }
 
 /**
  * Alchemy webhook signature verification
- * @param body - Raw request body string
- * @param signature - x-alchemy-signature header value
- * @param signingKey - Alchemy webhook signing key (from dashboard)
- */
-/**
- * Alchemy webhook signature verification
  * Based on: https://www.alchemy.com/docs/reference/notify-api-quickstart
- * 
+ * Body must be the raw request body string (same bytes Alchemy hashed).
+ *
  * @param body - Raw request body string (must be raw string, not JSON transformed)
- * @param signature - x-alchemy-signature header value
- * @param signingKey - Alchemy webhook signing key (from dashboard)
+ * @param signature - x-alchemy-signature header value (hex)
+ * @param signingKey - Alchemy webhook signing key from dashboard (AUTH TOKEN); trimmed, may be "whsec_xxx" or raw secret
  */
 export function verifyAlchemySignature(
 	body: string,
 	signature: string,
 	signingKey: string,
 ): boolean {
-	try {
-		// Alchemy uses HMAC-SHA256
-		// Create HMAC SHA256 hash using the signing key
-		const hmac = createHmac("sha256", signingKey);
-		// Update the token hash with the request body using utf8
-		hmac.update(body, "utf8");
-		// Generate hex digest
-		const digest = hmac.digest("hex");
-		
-		// Debug logging (only in development)
-		if (process.env.NODE_ENV === "development") {
-			console.log("[webhook] Signature verification debug:", {
-				signatureLength: signature.length,
-				digestLength: digest.length,
-				signingKeyLength: signingKey.length,
-				signatureMatch: signature === digest,
-				signaturePrefix: signature.substring(0, 10),
-				digestPrefix: digest.substring(0, 10),
-			});
-		}
-		
-		// Compare signatures
-		const isValid = signature === digest;
-		
-		if (!isValid) {
-			console.warn("[webhook] Signature mismatch - check signing key in Alchemy Dashboard");
-		}
-		
-		return isValid;
-	} catch (error) {
-		console.error("[webhook] Signature verification error:", error);
-		return false;
+	const key = signingKey.trim();
+	if (!key.length) return false;
+
+	const candidates: string[] = [key];
+	// Some setups use only the part after "whsec_" for HMAC; try both if key has prefix
+	if (key.startsWith("whsec_")) {
+		candidates.push(key.slice(6));
 	}
+
+	for (const secret of candidates) {
+		try {
+			const hmac = createHmac("sha256", secret);
+			hmac.update(body, "utf8");
+			const digest = hmac.digest("hex");
+
+			if (signature === digest) return true;
+
+			if (process.env.NODE_ENV === "development" && secret === key) {
+				console.log("[webhook] Signature verification debug:", {
+					signatureLength: signature.length,
+					digestLength: digest.length,
+					signingKeyLength: key.length,
+					signatureMatch: false,
+					signaturePrefix: signature.substring(0, 10),
+					digestPrefix: digest.substring(0, 10),
+				});
+			}
+		} catch (e) {
+			// continue to next candidate
+		}
+	}
+
+	console.warn("[webhook] Signature mismatch - check signing key in Alchemy Dashboard (exact AUTH TOKEN for this webhook)");
+	return false;
 }
 
 /**
@@ -503,8 +501,9 @@ export async function parseAlchemyWebhook(payload: unknown): Promise<ParsedEvent
 /**
  * Factory webhook payload'ından ArtSenseCreated event'ini parse eder (Adım 3.1).
  * Sadece Factory adresinden gelen log'ları alır, Factory ABI ile decode eder.
+ * Alchemy Custom Webhook formatını destekler: event.data.block.logs (bazen her öğe transaction, içinde logs[]).
  *
- * @returns İlk ArtSenseCreated için { newContractAddress, blockNumber, ... } veya null
+ * @returns İlk ArtSenseCreated için { newContractAddress, blockNumber, emittingContractAddress, ... } veya null
  */
 export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | null {
 	const factoryAddress = getArtSenseFactoryAddress("sepolia")?.toLowerCase();
@@ -525,80 +524,124 @@ export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | nu
 
 	const data = payload as Record<string, unknown>;
 
-	// Format 1: block.logs
-	if (data.block && typeof data.block === "object") {
-		const block = data.block as {
-			number?: number | string;
-			logs?: Array<{
-				address?: string;
-				account?: { address?: string };
-				topics?: string[];
-				data?: string;
-				index?: number | string;
-				blockNumber?: number | string;
-				transaction?: { hash?: string };
-			}>;
-		};
-		if (block.logs) {
-			for (const log of block.logs) {
-				const logAddress = (log.address || log.account?.address)?.toLowerCase();
-				if (logAddress !== factoryAddress) continue;
-				const txHash = log.transaction?.hash || "";
-				if (!txHash) continue;
-				logs.push({
-					address: log.address || log.account?.address || "",
-					topics: log.topics || [],
-					data: log.data || "0x",
-					logIndex: typeof log.index === "string" ? parseInt(log.index, 10) : log.index || 0,
-					blockNumber:
-						typeof log.blockNumber === "string"
-							? parseInt(log.blockNumber, 10)
-							: log.blockNumber ||
-							  (typeof block.number === "string" ? parseInt(block.number, 10) : block.number || 0),
-					transactionHash: txHash,
-				});
-			}
-		}
+	function pushLog(
+		log: {
+			address?: string;
+			account?: { address?: string };
+			topics?: string[];
+			data?: string;
+			index?: number | string;
+			blockNumber?: number | string;
+			transaction?: { hash?: string };
+		},
+		block: { number?: number | string },
+		txHash: string,
+	) {
+		const logAddress = (log.address || log.account?.address)?.toLowerCase();
+		if (logAddress !== factoryAddress) return;
+		if (!txHash) return;
+		logs.push({
+			address: log.address || log.account?.address || "",
+			topics: log.topics || [],
+			data: log.data || "0x",
+			logIndex: typeof log.index === "string" ? parseInt(log.index, 10) : log.index || 0,
+			blockNumber:
+				typeof log.blockNumber === "string"
+					? parseInt(log.blockNumber, 10)
+					: (log.blockNumber as number) ||
+					  (typeof block.number === "string" ? parseInt(block.number, 10) : (block.number as number) || 0),
+			transactionHash: txHash,
+		});
 	}
 
-	// Format 2: event.data.block.logs
-	if (data.event && typeof data.event === "object") {
-		const event = data.event as Record<string, unknown>;
-		if (event.data && typeof event.data === "object") {
-			const eventData = event.data as Record<string, unknown>;
-			if (eventData.block && typeof eventData.block === "object") {
-				const block = eventData.block as {
-					number?: number | string;
-					logs?: Array<{
+	function collectFromBlock(block: Record<string, unknown>, blockNumberFallback: number) {
+		const rawLogs = block.logs as Array<Record<string, unknown>> | undefined;
+		if (!rawLogs?.length) return;
+		const blockNum =
+			typeof block.number === "string"
+				? parseInt(block.number as string, 10)
+				: (block.number as number) ?? blockNumberFallback;
+		const blockRef = { number: block.number ?? blockNum };
+
+		for (const item of rawLogs) {
+			// Alchemy Custom Webhook: block.logs[i] = { transaction: { hash }, logs: [ { account, topics, index }, ... ] }
+			const nestedLogs = item.logs as Array<Record<string, unknown>> | undefined;
+			const txHash = (item.transaction as { hash?: string } | undefined)?.hash ?? "";
+			if (Array.isArray(nestedLogs) && nestedLogs.length > 0) {
+				for (const log of nestedLogs) {
+					const logObj = log as {
 						address?: string;
 						account?: { address?: string };
 						topics?: string[];
 						data?: string;
 						index?: number | string;
 						blockNumber?: number | string;
-						transaction?: { hash?: string };
-					}>;
-				};
-				if (block.logs) {
-					for (const log of block.logs) {
-						const logAddress = (log.address || log.account?.address)?.toLowerCase();
-						if (logAddress !== factoryAddress) continue;
-						const txHash = log.transaction?.hash || "";
-						if (!txHash) continue;
-						logs.push({
-							address: log.address || log.account?.address || "",
-							topics: log.topics || [],
-							data: log.data || "0x",
-							logIndex: typeof log.index === "string" ? parseInt(log.index, 10) : log.index || 0,
-							blockNumber:
-								typeof log.blockNumber === "string"
-									? parseInt(log.blockNumber, 10)
-									: log.blockNumber ||
-									  (typeof block.number === "string" ? parseInt(block.number, 10) : block.number || 0),
-							transactionHash: txHash,
-						});
-					}
+					};
+					pushLog(
+						{ ...logObj, transaction: { hash: txHash } },
+						blockRef,
+						typeof txHash === "string" ? txHash : "",
+					);
 				}
+			} else {
+				// Eski format: block.logs[i] doğrudan log nesnesi
+				const logObj = item as {
+					address?: string;
+					account?: { address?: string };
+					topics?: string[];
+					data?: string;
+					index?: number | string;
+					blockNumber?: number | string;
+					transaction?: { hash?: string };
+				};
+				pushLog(logObj, blockRef, (logObj.transaction?.hash ?? txHash) || "");
+			}
+		}
+	}
+
+	// Format 1: block.logs (root)
+	if (data.block && typeof data.block === "object") {
+		collectFromBlock(data.block as Record<string, unknown>, 0);
+	}
+
+	// Format 2: event.data.block.logs (Alchemy Custom Webhook)
+	if (data.event && typeof data.event === "object") {
+		const event = data.event as Record<string, unknown>;
+		if (event.data && typeof event.data === "object") {
+			const eventData = event.data as Record<string, unknown>;
+			if (eventData.block && typeof eventData.block === "object") {
+				collectFromBlock(eventData.block as Record<string, unknown>, 0);
+			}
+		}
+		// Format 3: event.activity[] (Alchemy Address Activity – her öğede .log)
+		const activity = event.activity as Array<{ log?: { address?: string; topics?: string[]; data?: string; blockNumber?: string | number; transactionHash?: string; logIndex?: string | number } }> | undefined;
+		if (Array.isArray(activity)) {
+			for (const item of activity) {
+				const log = item.log;
+				if (!log?.address || !log.topics?.length) continue;
+				const logAddress = (log.address || "").toLowerCase();
+				if (logAddress !== factoryAddress) continue;
+				const txHash = (log.transactionHash ?? "").toString();
+				if (!txHash) continue;
+				const blockNum =
+					typeof log.blockNumber === "string"
+						? parseInt(log.blockNumber, 16)
+						: typeof log.blockNumber === "number"
+							? log.blockNumber
+							: 0;
+				logs.push({
+					address: log.address || "",
+					topics: log.topics || [],
+					data: log.data || "0x",
+					logIndex:
+						typeof log.logIndex === "string"
+							? parseInt(log.logIndex, 16)
+							: typeof log.logIndex === "number"
+								? log.logIndex
+								: 0,
+					blockNumber: blockNum,
+					transactionHash: txHash,
+				});
 			}
 		}
 	}
@@ -623,6 +666,7 @@ export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | nu
 				deployer: args.deployer?.toString?.() ?? undefined,
 				name: args.name?.toString?.() ?? undefined,
 				symbol: args.symbol?.toString?.() ?? undefined,
+				emittingContractAddress: (log.address || factoryAddress).toLowerCase(),
 			};
 		} catch {
 			// skip decode errors

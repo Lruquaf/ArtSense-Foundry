@@ -24,6 +24,7 @@ import { getSafeCurrentNonce } from "../safe/client";
 import { getSafeAddress, SAFE_CONFIG, isSafeConfigured } from "../safe/config";
 import { parseArtSenseCalldata } from "../tx-builder/parse-calldata";
 import { useArtSenseContractList } from "./useArtSenseContractList";
+import { getFactoryAddress } from "../contracts";
 import type { OwnerFunction } from "../tx-builder/types";
 
 export interface SafeProposalSignature {
@@ -34,7 +35,7 @@ export interface SafeProposalSignature {
 
 export interface SafeProposal {
 	safeTxHash: string;
-	functionName: OwnerFunction | null;
+	functionName: OwnerFunction | string | null;
 	params: Record<string, unknown>;
 	proposer: string;
 	signatures: SafeProposalSignature[];
@@ -133,6 +134,16 @@ export function useSafeProposals() {
 				name: contract.name,
 				symbol: contract.symbol,
 			});
+		}
+
+		// Include factory address so factory proposals (createArtSense) are surfaced.
+		// This ensures hasPendingSafeProposal is accurate on the Factory page.
+		let factoryAddressLower: string | null = null;
+		try {
+			factoryAddressLower = getFactoryAddress().toLowerCase();
+			contractMap.set(factoryAddressLower, { name: "ArtSenseFactory", symbol: "" });
+		} catch {
+			// Factory not configured — skip
 		}
 
 		const now = Date.now();

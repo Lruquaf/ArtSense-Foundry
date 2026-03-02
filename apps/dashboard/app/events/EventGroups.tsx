@@ -11,7 +11,12 @@ function formatEventType(type: string): string {
 }
 
 function formatTimestamp(timestamp: number): string {
-	const date = new Date(timestamp * 1000);
+	const ts = Number(timestamp);
+	// Eski kayıtlarda block number yanlışlıkla timestamp olarak saklanmış olabilir (1970 görünür)
+	if (ts >= 5e6 && ts <= 2e7) {
+		return `Block #${ts.toLocaleString()}`;
+	}
+	const date = new Date(ts * 1000);
 	return date.toLocaleString("tr-TR", {
 		year: "numeric",
 		month: "2-digit",

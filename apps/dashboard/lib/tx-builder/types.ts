@@ -55,6 +55,11 @@ export interface FunctionDefinition {
 	 * If false, this function can be executed by both operator (EOA) and Safe.
 	 */
 	requiresSafe?: boolean;
+	/**
+	 * If true, the transaction card shows a "Batch mode" toggle.
+	 * In batch mode, multiple rows can be submitted in one go (EIP-7702 / smart wallet batch).
+	 */
+	supportsBatchMode?: boolean;
 }
 
 export interface TransactionPreview {

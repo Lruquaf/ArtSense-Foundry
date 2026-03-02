@@ -21,6 +21,7 @@ import { getRpcUrl } from "../lib/config.js";
 import { performGapBackfill } from "../lib/gap-backfill.js";
 import { eventEmitter } from "../lib/sse-emitter.js";
 import { acquireBackfillLock, releaseBackfillLock } from "../lib/backfill-lock.js";
+import { backfillFactoryArtSenseCreatedEvents } from "../lib/backfill-factory-events.js";
 
 const router = Router();
 
@@ -89,11 +90,13 @@ router.get("/stats", async (req: Request, res: Response) => {
 
 /**
  * GET /api/events - List events from DB (offset-based pagination)
- * Query: type, address, fromBlock, toBlock, fromDate, toDate, txHash, tokenId, user, limit, page
+ * Query: type, address, fromBlock, toBlock, fromDate, toDate, txHash, tokenId, user, limit, page, includeSiblings
+ * includeSiblings: type filtresi varken aynı tx'teki diğer eventleri de ekle (Events sekmesi "ilgili eventler" için). false ise sadece filtrelenen tip döner (Factory sekmesi için).
  */
 router.get("/", async (req: Request, res: Response) => {
 	try {
 		const type = (req.query.type as EventType) ?? undefined;
+		const includeSiblings = req.query.includeSiblings !== "false";
 		// Boş/eksik address = tüm kontratlar (Factory ArtSenseCreated dahil)
 		const address = (req.query.address as string)?.trim() || undefined;
 		const fromBlock = req.query.fromBlock ? parseInt(String(req.query.fromBlock), 10) : undefined;
@@ -129,8 +132,9 @@ router.get("/", async (req: Request, res: Response) => {
 			page,
 		});
 
-		// Tip filtresi varken aynı tx'teki tüm eventleri ekle (dropdown'da "ilgili eventler" görünsün)
-		if (type && result.events.length > 0) {
+		// Tip filtresi varken aynı tx'teki tüm eventleri ekle (dropdown'da "ilgili eventler" görünsün).
+		// includeSiblings=false ise ekleme (Factory sekmesi sadece ArtSenseCreated istiyor).
+		if (type && result.events.length > 0 && includeSiblings) {
 			const txHashes = [...new Set(result.events.map((e) => e.transactionHash))];
 			const siblings = await getEventsByTxHashes(txHashes);
 			const byId = new Map<string, ParsedEvent>();
@@ -333,6 +337,41 @@ router.post("/gap-backfill", async (_req: Request, res: Response) => {
 		});
 	} finally {
 		releaseBackfillLock();
+	}
+});
+
+/**
+ * POST /api/events/backfill-factory - Factory ArtSenseCreated event'lerini zincirden çekip DB'ye yazar.
+ * Factory sekmesinde event'lerin görünmesi için webhook tetiklenmese bile kullanılabilir.
+ */
+router.post("/backfill-factory", async (_req: Request, res: Response) => {
+	console.log("[events/backfill-factory] 📥 POST /api/events/backfill-factory requested (zincirden yükle)");
+	try {
+		const result = await backfillFactoryArtSenseCreatedEvents();
+		if (result === null) {
+			console.warn("[events/backfill-factory] ⚠️ Factory not configured, returning 400");
+			return res.status(400).json({
+				success: false,
+				error: "Factory not configured",
+				timestamp: new Date().toISOString(),
+			});
+		}
+		console.log(
+			`[events/backfill-factory] ✅ Done: added=${result.added}, totalInChain=${result.totalInChain}`,
+		);
+		return res.json({
+			success: true,
+			added: result.added,
+			totalInChain: result.totalInChain,
+			timestamp: new Date().toISOString(),
+		});
+	} catch (error) {
+		console.error("[events/backfill-factory] ❌ Error:", error);
+		return res.status(500).json({
+			error: "Backfill factory failed",
+			message: error instanceof Error ? error.message : "Unknown error",
+			timestamp: new Date().toISOString(),
+		});
 	}
 });
 

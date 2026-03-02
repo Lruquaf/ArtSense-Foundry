@@ -3,7 +3,29 @@ import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { performGapBackfill } from "./lib/gap-backfill.js";
 import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 import { acquireBackfillLock, releaseBackfillLock } from "./lib/backfill-lock.js";
+
+function isNetworkError(e: unknown): boolean {
+	const msg = e instanceof Error ? e.message : String(e);
+	const cause = e instanceof Error ? e.cause : null;
+	const causeMsg = cause instanceof Error ? cause.message : String(cause ?? "");
+	return (
+		msg.includes("fetch failed") ||
+		msg.includes("EAI_AGAIN") ||
+		msg.includes("ECONNREFUSED") ||
+		msg.includes("ENOTFOUND") ||
+		causeMsg.includes("EAI_AGAIN") ||
+		causeMsg.includes("fetch failed")
+	);
+}
+
+async function runSyncKnownContracts(): Promise<void> {
+	console.log("[worker] 🔄 sync-known-contracts (Factory'dan kontrat listesi)...");
+	await syncKnownContractsFromFactory();
+	console.log("[worker] ✅ sync-known-contracts tamamlandı");
+}
 
 const clientId = process.env.THIRDWEB_CLIENT_ID;
 const alchemyKey = process.env.ALCHEMY_API_KEY;
@@ -34,10 +56,26 @@ async function main() {
 	// Start API server (webhook, events, backfill)
 	await startServer();
 
-	// 4.2C: Factory'dan KnownContract name/symbol senkronu (başlangıçta bir kez)
-	syncKnownContractsFromFactory().catch((e) =>
-		console.error("[worker] sync-known-contracts error", e),
-	);
+	// 4.2C: Factory'dan KnownContract name/symbol senkronu (başlangıçta bir kez).
+	// Factory ArtSenseCreated backfill otomatik çalışmaz; isteğe bağlı "Zincirden yükle" ile yapılır.
+	(async () => {
+		try {
+			console.log("[worker] 📍 Startup: sync-known-contracts başlatılıyor...");
+			await runSyncKnownContracts();
+		} catch (e) {
+			console.error("[worker] sync-known-contracts error", e);
+			if (isNetworkError(e)) {
+				console.log("[worker] 🔄 Network error – retrying sync in 30s...");
+				await delay(30_000);
+				try {
+					await runSyncKnownContracts();
+					console.log("[worker] ✅ Sync retry succeeded");
+				} catch (e2) {
+					console.error("[worker] sync retry error", e2);
+				}
+			}
+		}
+	})();
 
 	// 4.4: Worker sağlık bildirimi (düzgün çalışıyor + Factory adresi)
 	await tick();
@@ -54,28 +92,28 @@ async function main() {
 
 	console.log(`[worker] 📅 Gap backfill cron job scheduled: every ${GAP_BACKFILL_INTERVAL_MS / 1000 / 60} minutes`);
 
-	// İlk çalıştırma: 1 dakika sonra (server başladıktan sonra)
+	// İlk çalıştırma: 1 dakika sonra (sadece gap backfill)
 	setTimeout(() => {
-		console.log("[worker] 🔄 Running initial gap backfill check...");
+		console.log("[worker] 🔄 Running initial gap backfill...");
 		if (!acquireBackfillLock()) {
-			console.log("[worker] ⏭️ Skipping initial gap backfill (another backfill in progress)");
+			console.log("[worker] ⏭️ Skipping initial backfill (another backfill in progress)");
 			return;
 		}
 		performGapBackfill()
 			.then((added) => {
 				if (added !== null) {
-					console.log(`[worker] ✅ Initial gap backfill complete: ${added} events added`);
+					console.log(`[worker] ✅ Initial gap backfill complete: ${added} ArtSense events added`);
 				}
 			})
-			.catch((e) => console.error("[worker] ❌ Initial gap backfill error", e))
+			.catch((e) => console.error("[worker] ❌ Initial backfill error", e))
 			.finally(() => releaseBackfillLock());
 	}, 60 * 1000); // 1 dakika
 
-	// Periyodik çalıştırma
+	// Periyodik çalıştırma (sadece gap backfill)
 	setInterval(() => {
-		console.log("[worker] 🔄 Running scheduled gap backfill check...");
+		console.log("[worker] 🔄 Running scheduled gap backfill...");
 		if (!acquireBackfillLock()) {
-			console.log("[worker] ⏭️ Skipping scheduled gap backfill (another backfill in progress)");
+			console.log("[worker] ⏭️ Skipping scheduled backfill (another backfill in progress)");
 			return;
 		}
 		performGapBackfill()
@@ -84,7 +122,7 @@ async function main() {
 					console.log(`[worker] ✅ Scheduled gap backfill complete: ${added} events added`);
 				}
 			})
-			.catch((e) => console.error("[worker] ❌ Scheduled gap backfill error", e))
+			.catch((e) => console.error("[worker] ❌ Scheduled backfill error", e))
 			.finally(() => releaseBackfillLock());
 	}, GAP_BACKFILL_INTERVAL_MS);
 }

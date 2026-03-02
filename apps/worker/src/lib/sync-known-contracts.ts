@@ -4,14 +4,16 @@
  * Factory recovery: Factory'da olup DB'de olmayan kontratları bulur, addKnownContract + webhook variable + backfill yapar.
  */
 import { createPublicClient, http } from "viem";
-import { getLogs, getBlockNumber } from "viem/actions";
+import { getLogs, getBlockNumber, getBlock } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
 import { sepolia } from "viem/chains";
 import { getArtSenseFactoryAddress, getArtSenseFactoryABI, type HexAddress } from "@fragmented-art/contracts";
-import { addKnownContract, getKnownContracts } from "@fragmented-art/db";
+import { addKnownContract, addEvent, getKnownContracts } from "@fragmented-art/db";
+import type { ParsedEvent } from "@fragmented-art/db";
 import { getDeploymentBlock } from "./historical-events.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { performBackfillForNewContract } from "./gap-backfill.js";
+import { emitNewEvents } from "./sse-emitter.js";
 
 function getFactoryAddress(): HexAddress | null {
 	const envAddr = process.env.ART_SENSE_FACTORY_ADDRESS as HexAddress | undefined;
@@ -117,7 +119,10 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 				allLogs.push(...chunkLogs);
 				if (chunkDelayMs > 0 && end < toBlock) await delay(chunkDelayMs);
 			}
-			const creationBlockByAddress = new Map<string, number>();
+			const creationInfoByAddress = new Map<
+				string,
+				{ blockNumber: number; transactionHash: string; logIndex: number; deployer: string; name: string; symbol: string }
+			>();
 			for (const log of allLogs) {
 				if (!log.topics?.length) continue;
 				try {
@@ -127,33 +132,71 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 						topics: log.topics,
 					});
 					if (decoded.eventName === "ArtSenseCreated") {
-						const args = decoded.args as { artsense?: string };
+						const args = decoded.args as { artsense?: string; deployer?: string; name?: string; symbol?: string };
 						const addr = (args.artsense ?? "").toLowerCase();
-						if (addr) creationBlockByAddress.set(addr, Number(log.blockNumber));
+						if (addr)
+							creationInfoByAddress.set(addr, {
+								blockNumber: Number(log.blockNumber),
+								transactionHash: (log.transactionHash ?? "").toLowerCase(),
+								logIndex: log.logIndex ?? 0,
+								deployer: (args.deployer ?? "").toLowerCase(),
+								name: args.name ?? "",
+								symbol: args.symbol ?? "",
+							});
 					}
 				} catch {
 					// skip
 				}
 			}
 			const rowByAddress = new Map(rows.map((r) => [r.artsense.toLowerCase(), r]));
+			const factoryAddrLower = factoryAddress.toLowerCase();
 			for (const addr of missing) {
-				const block = creationBlockByAddress.get(addr);
-				if (block === undefined) continue;
+				const info = creationInfoByAddress.get(addr);
+				if (info === undefined) continue;
 				const row = rowByAddress.get(addr);
 				await addKnownContract(addr, {
-					createdAt: block * 1000,
-					createdAtBlock: block,
-					name: row?.name,
-					symbol: row?.symbol,
+					createdAt: info.blockNumber * 1000,
+					createdAtBlock: info.blockNumber,
+					name: row?.name ?? info.name,
+					symbol: row?.symbol ?? info.symbol,
 				});
+				// ArtSenseCreated event'ini DB'ye yaz (Factory sayfasında görünsün; webhook tetiklenmese bile)
+				let blockTimestampSec = info.blockNumber;
+				try {
+					const block = await getBlock(client, { blockNumber: BigInt(info.blockNumber) });
+					blockTimestampSec = Number(block.timestamp ?? info.blockNumber);
+				} catch {
+					// fallback: block number as rough proxy
+				}
+				const artsenseCreatedEvent: ParsedEvent = {
+					id: `${info.transactionHash}-${info.logIndex}`,
+					type: "ArtSenseCreated",
+					contractAddress: factoryAddrLower,
+					transactionHash: info.transactionHash,
+					blockNumber: info.blockNumber,
+					blockTimestamp: blockTimestampSec,
+					logIndex: info.logIndex,
+					args: {
+						newContractAddress: addr,
+						deployer: info.deployer,
+						name: row?.name ?? info.name,
+						symbol: row?.symbol ?? info.symbol,
+					},
+				};
+				try {
+					const inserted = await addEvent(artsenseCreatedEvent);
+					if (inserted) emitNewEvents([artsenseCreatedEvent]);
+				} catch (e) {
+					console.warn("[sync-known-contracts] addEvent(ArtSenseCreated) failed:", addr, e);
+				}
 				try {
 					await updateCustomWebhookVariable(getCustomWebhookVariableName(), { add: [addr] });
 				} catch (e) {
 					console.warn("[sync-known-contracts] Recovered contract but variable update failed:", addr, e);
 				}
-				await performBackfillForNewContract(addr, block);
+				await performBackfillForNewContract(addr, info.blockNumber);
 				knownSet.add(addr);
-				console.log("[sync-known-contracts] Recovered missed ArtSense:", addr, "block", block);
+				console.log("[sync-known-contracts] Recovered missed ArtSense:", addr, "block", info.blockNumber);
 			}
 		}
 	}

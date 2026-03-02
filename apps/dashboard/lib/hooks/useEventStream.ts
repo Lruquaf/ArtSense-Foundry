@@ -18,6 +18,8 @@ export interface UseEventStreamParams {
 	filterTxHash?: string;
 	filterTokenId?: string | number;
 	filterUser?: string;
+	/** type filtresi varken aynı tx'teki diğer eventleri de getir (Events sekmesi). false = sadece filtrelenen tip (Factory sekmesi). */
+	includeSiblings?: boolean;
 	pollingIntervalMs?: number;
 	/** Called when a new event arrives via SSE (stats refetch için) */
 	onNewEvent?: () => void;
@@ -37,6 +39,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		filterTxHash = "",
 		filterTokenId,
 		filterUser = "",
+		includeSiblings = true,
 		pollingIntervalMs = 5000,
 		onNewEvent,
 	} = params;
@@ -57,6 +60,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 			const q = new URLSearchParams({ limit: "100" });
 			if (filterType !== "all") q.set("type", filterType);
 			if (filterAddress.trim()) q.set("address", filterAddress.trim());
+			if (includeSiblings === false) q.set("includeSiblings", "false");
 			if (filterFromBlock !== undefined) q.set("fromBlock", String(filterFromBlock));
 			if (filterToBlock !== undefined) q.set("toBlock", String(filterToBlock));
 			if (filterFromDate) q.set("fromDate", filterFromDate);
@@ -79,6 +83,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		apiBase,
 		filterType,
 		filterAddress,
+		includeSiblings,
 		filterFromBlock,
 		filterToBlock,
 		filterFromDate,

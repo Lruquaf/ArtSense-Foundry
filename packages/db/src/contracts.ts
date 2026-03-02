@@ -66,6 +66,30 @@ export async function getKnownContracts(): Promise<string[]> {
 	return contracts.map((c) => c.address);
 }
 
+export interface KnownContractListItem {
+	address: string;
+	name: string | null;
+	symbol: string | null;
+	createdAt: number;
+	createdAtBlock: number;
+}
+
+/**
+ * Navbar / dropdown için tüm bilinen kontratları detaylı döndürür (API'den kullanılır).
+ */
+export async function getKnownContractsList(): Promise<KnownContractListItem[]> {
+	const contracts = await prisma.knownContract.findMany({
+		orderBy: { createdAtBlock: "desc" },
+	});
+	return contracts.map((c) => ({
+		address: c.address,
+		name: c.name,
+		symbol: c.symbol,
+		createdAt: Number(c.createdAt),
+		createdAtBlock: Number(c.createdAtBlock),
+	}));
+}
+
 /**
  * Belirli bir kontratın bilgilerini getir.
  * 4.2C: name/symbol alert metadata için kullanılır.

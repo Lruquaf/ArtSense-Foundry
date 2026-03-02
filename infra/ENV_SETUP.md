@@ -26,6 +26,7 @@ NEXT_PUBLIC_ALCHEMY_API_KEY=senin_alchemy_api_key
 NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=0x...
 
 # Worker için (docker-compose.dev.yaml'da kullanılır)
+# Factory webhook için: Alchemy Dashboard → Webhooks → /api/webhook/factory URL'ine sahip webhook → AUTH TOKEN (Signing Key) kopyala – başka webhook'un key'i çalışmaz
 ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=senin_factory_webhook_signing_key
 
 # Worker API URL (dashboard frontend'in worker'a erişmesi için)
@@ -75,6 +76,11 @@ ALERT_EMAIL_FROM=alerts@yourdomain.com   # Resend'de doğrulanmış domain
 ALCHEMY_NOTIFY_TOKEN=senin_alchemy_notify_token
 # Custom webhook variable adı (Alchemy Dashboard'da tanımlı; varsayılan: artsenseAddresses)
 # ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME=artsenseAddresses
+
+# Alchemy rate limit (429) için – Factory “Zincirden yükle” ve startup backfill
+# ALCHEMY_GETLOGS_BLOCK_RANGE=5          # getLogs başına blok sayısı (varsayılan 5; Alchemy Free için düşük tutun)
+# BACKFILL_CHUNK_DELAY_MS=80             # Genel backfill chunk arası bekleme (ms)
+# BACKFILL_FACTORY_CHUNK_DELAY_MS=500    # Sadece factory backfill için (varsayılan 500; 429 alırsanız 800–1000 deneyin)
 ```
 
 **Not:** 

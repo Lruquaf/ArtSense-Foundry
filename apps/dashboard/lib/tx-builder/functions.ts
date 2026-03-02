@@ -29,6 +29,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		name: "purchaseForWeb2User",
 		category: "nft-operations",
 		description: "Purchase NFTs for Web2 users (off-chain payment)",
+		supportsBatchMode: true,
 		params: [
 			{
 				name: "to",
@@ -49,6 +50,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		name: "refundForWeb2User",
 		category: "nft-operations",
 		description: "Process refund for Web2 users (off-chain payment)",
+		supportsBatchMode: true,
 		params: [
 			{
 				name: "tokenId",
@@ -63,6 +65,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		name: "payProceeds",
 		category: "nft-operations",
 		description: "Pay final proceeds for a token",
+		supportsBatchMode: true,
 		params: [
 			{
 				name: "tokenId",

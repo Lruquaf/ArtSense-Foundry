@@ -177,8 +177,8 @@ router.post("/factory", async (req: Request, res: Response) => {
 			});
 		}
 
-		const signingKey = process.env.ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY;
-		if (!signingKey?.length) {
+		const signingKey = (process.env.ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY ?? "").trim();
+		if (!signingKey.length) {
 			console.error("[webhook/factory] ❌ ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY not configured");
 			return res.status(500).json({ error: "Factory webhook signing key not configured" });
 		}

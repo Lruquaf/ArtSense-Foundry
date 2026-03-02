@@ -1,4 +1,5 @@
 import { encodeFunctionData } from "viem";
+import { prepareTransaction, getContract, prepareContractCall } from "thirdweb";
 import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import type { OwnerFunction, FunctionDefinition } from "./types";
 import { FUNCTION_DEFINITIONS } from "./functions";
@@ -63,4 +64,66 @@ export function prepareTransactionParams(
 		}
 		throw new Error(`Failed to prepare transaction parameters: ${String(error)}`);
 	}
+}
+
+/**
+ * Build an array of PreparedTransaction for batch execution (EIP-7702 / smart wallet).
+ * Each element of paramRows is one call's params (e.g. one row in batch mode).
+ */
+export function buildBatchPreparedTransactions(
+	client: Parameters<typeof prepareTransaction>[0]["client"],
+	chain: Parameters<typeof prepareTransaction>[0]["chain"],
+	contractAddress: `0x${string}`,
+	functionName: OwnerFunction,
+	paramRows: Record<string, any>[]
+): ReturnType<typeof prepareTransaction>[] {
+	const functionDef = FUNCTION_DEFINITIONS[functionName];
+	if (!functionDef) {
+		throw new Error(`Unknown function: ${functionName}`);
+	}
+
+	return paramRows.map((paramValues) => {
+		const params = prepareTransactionParams(functionName, paramValues);
+		const data = encodeTransaction(functionName, params);
+		return prepareTransaction({
+			client,
+			chain,
+			to: contractAddress,
+			data: data as `0x${string}`,
+			value: 0n,
+		});
+	});
+}
+
+/**
+ * Build EIP-5792 compatible calls (PreparedSendCall) for useSendAndConfirmCalls.
+ * Uses getContract + prepareContractCall so wallet_sendCalls accepts them.
+ */
+export function buildBatchCallsForEIP5792(
+	client: Parameters<typeof getContract>[0]["client"],
+	chain: Parameters<typeof getContract>[0]["chain"],
+	contractAddress: `0x${string}`,
+	functionName: OwnerFunction,
+	paramRows: Record<string, any>[]
+): ReturnType<typeof prepareContractCall>[] {
+	const functionDef = FUNCTION_DEFINITIONS[functionName];
+	if (!functionDef) {
+		throw new Error(`Unknown function: ${functionName}`);
+	}
+
+	const contract = getContract({
+		client,
+		chain,
+		address: contractAddress,
+		abi: ArtSenseV3ABI,
+	});
+
+	return paramRows.map((paramValues) => {
+		const params = prepareTransactionParams(functionName, paramValues);
+		return prepareContractCall({
+			contract,
+			method: functionName,
+			params,
+		});
+	});
 }

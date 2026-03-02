@@ -88,6 +88,22 @@ export async function executeSafeTransaction(
 		);
 	}
 
+	// Diagnostic: log transaction fields and confirmation signatures to debug GS013
+	console.group("[executeSafeTransaction] GS013 diagnostics");
+	console.log("safeTxHash:", safeTxHash);
+	console.log("tx.nonce:", (tx as any).nonce, "→ txNonce:", txNonce, "| currentNonce:", currentNonce);
+	console.log("tx.to:", tx.to, "| tx.value:", tx.value);
+	const txDataStr = (tx.data as string) ?? "0x";
+	console.log("tx.data length (bytes):", txDataStr.length > 2 ? (txDataStr.length - 2) / 2 : 0, "| prefix:", txDataStr.slice(0, 10));
+	console.log("tx.safeTxGas:", tx.safeTxGas, "| tx.baseGas:", tx.baseGas, "| tx.gasPrice:", tx.gasPrice);
+	console.log("tx.gasToken:", tx.gasToken, "| tx.refundReceiver:", tx.refundReceiver);
+	console.log("confirmations count:", confirmations.length);
+	for (const c of confirmations) {
+		const sigHex = (c.signature ?? "").startsWith("0x") ? (c.signature ?? "").slice(2) : (c.signature ?? "");
+		console.log("  confirmation owner:", c.owner, "| sig bytes:", sigHex.length / 2, "| sig[0..4]:", sigHex.slice(0, 8), "| sig[-2..]:", sigHex.slice(-2));
+	}
+	console.groupEnd();
+
 	// Safe contract expects signatures in ascending order by owner address (GS013/GS026 otherwise).
 	// Always build combined signatures from confirmations in owner order; do not trust API's pre-encoded
 	// order (it may be submission order).
@@ -103,10 +119,18 @@ export async function executeSafeTransaction(
 			return hash;
 		} catch (directError) {
 			const reason = parseRevertReason(directError);
+			const isUserRejection =
+				directError instanceof Error &&
+				(directError.message.toLowerCase().includes("user rejected") ||
+					directError.message.toLowerCase().includes("user denied") ||
+					directError.message.toLowerCase().includes("rejected by user") ||
+					(directError as any)?.code === 4001);
+			if (isUserRejection) {
+				throw new Error("Transaction rejected by user in MetaMask");
+			}
 			// If Safe reports invalid owner / signature ordering issues (GS013 / GS025),
 			// fall back to Protocol Kit path below, which reconstructs the transaction
-			// and signatures in a more robust way. This still preserves the revert
-			// reason for other error types.
+			// and signatures in a more robust way.
 			if (
 				reason &&
 				(reason.includes("Invalid owner provided") ||
@@ -119,7 +143,7 @@ export async function executeSafeTransaction(
 			} else if (reason) {
 				throw new Error(`Transaction execution failed: ${reason}`);
 			} else {
-				throw directError;
+				console.warn("[executeSafeTransaction] Path1 failed without decoded reason, falling back to Protocol Kit path:", directError);
 			}
 		}
 	}
@@ -147,6 +171,7 @@ export async function executeSafeTransaction(
 	});
 
 	const calculatedTxHash = await safeSdk.getTransactionHash(safeTransaction);
+	console.log("[executeSafeTransaction] Path2 hash check — stored:", safeTxHash, "| calculated:", calculatedTxHash, "| match:", calculatedTxHash === safeTxHash);
 	if (calculatedTxHash !== safeTxHash) {
 		throw new Error(
 			`Transaction hash mismatch. Expected ${safeTxHash}, got ${calculatedTxHash}. This usually means transaction parameters don't match.`
@@ -173,37 +198,76 @@ export async function executeSafeTransaction(
 		}
 	}
 
+	// Path 2 execution helper that accepts an optional gasLimit override.
+	// First attempt uses Protocol Kit's built-in gas estimation.
+	// If that estimation returns GS013 (false-positive from RPC simulation of complex txs),
+	// we retry once with a generous fixed gas limit to bypass estimation entirely.
+	const runExecuteTransaction = async (gasLimitOverride?: bigint): Promise<string> => {
+		try {
+			const options = gasLimitOverride !== undefined ? { gasLimit: gasLimitOverride } : undefined;
+			const txResponse = await safeSdk.executeTransaction(safeTransaction, options);
+			return txResponse.hash;
+		} catch (execError: unknown) {
+			const err = execError as { message?: string; code?: number; reason?: string; data?: unknown };
+			const errorMessage = err?.message || err?.reason || String(execError);
+			const errorCode = err?.code;
+
+			console.error("[executeSafeTransaction] Path2 executeTransaction error:", {
+				message: errorMessage,
+				code: errorCode,
+				data: err?.data,
+				raw: execError,
+				gasLimitOverride: gasLimitOverride?.toString() ?? "auto (estimation)",
+			});
+
+			const isUserRejection =
+				Number(errorCode) === 4001 ||
+				errorMessage?.toLowerCase().includes("user rejected") ||
+				errorMessage?.toLowerCase().includes("user denied") ||
+				errorMessage?.toLowerCase().includes("rejected") ||
+				errorMessage?.toLowerCase().includes("denied");
+
+			if (isUserRejection) {
+				throw new Error("Transaction rejected by user in MetaMask");
+			}
+
+			const revertReason = parseRevertReason(execError);
+			if (revertReason) {
+				throw new Error(`Transaction execution failed: ${revertReason}`);
+			}
+			throw execError;
+		}
+	};
+
 	try {
-		const txResponse = await safeSdk.executeTransaction(safeTransaction);
-		return txResponse.hash;
-	} catch (execError: unknown) {
-		const err = execError as { message?: string; code?: number; reason?: string; data?: unknown };
-		const errorMessage = err?.message || err?.reason || String(execError);
-		const errorCode = err?.code;
-
-		const isUserRejection =
-			errorCode === 4001 ||
-			errorCode === "4001" ||
-			errorMessage?.toLowerCase().includes("user rejected") ||
-			errorMessage?.toLowerCase().includes("user denied") ||
-			errorMessage?.toLowerCase().includes("rejected") ||
-			errorMessage?.toLowerCase().includes("denied");
-
-		if (isUserRejection) {
-			throw new Error("Transaction rejected by user in MetaMask");
+		return await runExecuteTransaction();
+	} catch (firstErr: unknown) {
+		const firstReason = parseRevertReason(firstErr);
+		// If the first attempt failed at gas estimation (GS013 / "Invalid owner" false-positive from
+		// RPC simulation), retry with a fixed gas limit to bypass the estimation step.
+		const isEstimationGS013 =
+			firstReason?.includes("Invalid owner") ||
+			firstReason?.includes("Invalid signature") ||
+			(firstErr instanceof Error && (firstErr.message.includes("GS013") || firstErr.message.includes("GS026")));
+		if (isEstimationGS013) {
+			console.warn(
+				"[executeSafeTransaction] Path2 first attempt failed with signature-like error; retrying with fixed 3M gasLimit to bypass estimation:",
+				firstReason,
+			);
+			return await runExecuteTransaction(BigInt(3_000_000));
 		}
-
-		const revertReason = parseRevertReason(execError);
-		if (revertReason) {
-			throw new Error(`Transaction execution failed: ${revertReason}`);
-		}
-		throw execError;
+		throw firstErr;
 	}
 }
 
 /**
  * Call Safe contract's execTransaction directly with pre-encoded signatures from the API.
  * Bypasses Protocol Kit's conversion of confirmations → signatures.
+ *
+ * Gas estimation is attempted first; if it fails (e.g. Alchemy simulation returns GS013
+ * as a false-positive for complex transactions like factory deployments), we fall back to
+ * a generous fixed gas limit so MetaMask can still submit the transaction and let the
+ * actual on-chain execution determine success/failure.
  */
 async function executeViaSafeContract(
 	provider: import("ethers").Eip1193Provider,
@@ -240,14 +304,40 @@ async function executeViaSafeContract(
 		signaturesHex as `0x${string}`,
 	]);
 
+	// Attempt gas estimation; on failure (e.g. Alchemy simulation GS013 false-positive),
+	// fall back to a high fixed limit to allow MetaMask to submit the real transaction.
+	let gasLimit: bigint;
+	try {
+		const estimated = await ethersProvider.estimateGas({
+			from: await signer.getAddress(),
+			to: safeAddress,
+			data: calldata,
+			value: 0n,
+		});
+		gasLimit = (estimated * 130n) / 100n; // 30% buffer
+		console.log("[executeViaSafeContract] Gas estimate succeeded:", estimated.toString(), "→ using:", gasLimit.toString());
+	} catch (estimateErr: unknown) {
+		// Estimation failed (common for complex inner txs like factory deployments when
+		// the RPC simulation engine gives a false GS013). Use a generous fallback limit.
+		console.warn("[executeViaSafeContract] Gas estimation failed, using fallback 3M limit:", estimateErr);
+		gasLimit = BigInt(3_000_000);
+	}
+
 	const txResponse = await signer.sendTransaction({
 		to: safeAddress as `0x${string}`,
 		data: calldata as `0x${string}`,
 		value: 0n,
+		gasLimit,
 	});
 	const receipt = await txResponse.wait();
-	if (!receipt?.hash) {
-		throw new Error("Execution transaction failed: no hash");
+	if (!receipt) {
+		throw new Error("Execution transaction failed: no receipt returned");
+	}
+	if (receipt.status === 0) {
+		throw new Error("Transaction reverted on-chain (Safe execTransaction failed — check Safe's ExecutionFailure event for details)");
+	}
+	if (!receipt.hash) {
+		throw new Error("Execution transaction failed: no hash in receipt");
 	}
 	return receipt.hash;
 }
