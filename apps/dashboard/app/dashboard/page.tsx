@@ -352,7 +352,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 						loading={isLoading}
 						value={formatBool(s.saleEnabled)}
 						error={error}
-						onRetry={() => refetch()}
 						right={
 							<span className="text-xs text-neutral-500">
 								paused:{" "}
@@ -374,7 +373,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 									: "CLOSED"
 						}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							dueSec === undefined ? (
 								"-"
@@ -398,7 +396,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 						loading={isLoading}
 						value={s.refundedTokens.length.toString()}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							s.refundedTokens.length > 0 ? (
 								<div className="mt-2 text-xs">
@@ -438,7 +435,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 						loading={isLoading}
 						value={excludedWallets?.length.toString() ?? "0"}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							excludedWallets && excludedWallets.length > 0 ? (
 								<div className="mt-2 text-xs">
@@ -474,7 +470,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 						loading={isLoading}
 						value={s.totalSupply.toString()}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							<>
 								MAX_SUPPLY: <b>{s.MAX_SUPPLY.toString()}</b>
@@ -492,7 +487,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 							</>
 						}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							<>
 								PUBLIC_SUPPLY:{" "}
@@ -533,7 +527,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 							</div>
 						}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							<span className="text-xs">
 								decimals: <b>{dec}</b> • token:{" "}
@@ -556,7 +549,7 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 					/>
 
 					<StatCard
-						title="Quantities / Max Per Wallet"
+						title="Sale Quantities"
 						loading={isLoading}
 						value={
 							<div className="leading-6">
@@ -566,16 +559,28 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 									openQty:{" "}
 									<b>{s.openSaleQuantity.toString()}</b>
 								</div>
-								<div>
-									maxPerWallet:{" "}
-									<b>{s.maxPerWallet.toString()}</b> •
-									refundFee:{" "}
-									<b>{formatBps(s.refundFeeBps)}</b>
-								</div>
 							</div>
 						}
 						error={error}
-						onRetry={() => refetch()}
+					/>
+
+					<StatCard
+						title="Purchase Limits"
+						loading={isLoading}
+						value={
+							<div className="leading-6">
+								<div>
+									maxPerWallet:{" "}
+									<b>{s.maxPerWallet.toString()}</b>
+								</div>
+							</div>
+						}
+						subValue={
+							<span className="text-xs">
+								refundFee: <b>{formatBps(s.refundFeeBps)}</b>
+							</span>
+						}
+						error={error}
 					/>
 
 					<StatCard
@@ -588,7 +593,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 							6,
 						)}
 						error={error}
-						onRetry={() => refetch()}
 					/>
 
 					<StatCard
@@ -598,7 +602,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 							<b>{formatToken(s.treasuryBalance, dec, sym, 6)}</b>
 						}
 						error={error}
-						onRetry={() => refetch()}
 						subValue={
 							<span className="text-xs">
 								balanceOf(contract). Token:{" "}
@@ -619,44 +622,40 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 							</span>
 						}
 					/>
-				</section>
-				<section className="mt-8">
-					<div className="flex items-center justify-between">
-						<h2 className="text-lg font-semibold">Tokens</h2>
-						<div className="text-sm text-neutral-500 dark:text-neutral-400">
+
+					<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
+						<h3 className="text-sm font-medium text-neutral-800 dark:text-neutral-100">
+							Token Snapshot
+						</h3>
+						<div className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
 							Minted: <b>{totalMinted}</b>
-							{tokensTruncated && (
-								<span className="ml-2 text-xs">
-									(ilk {MAX_TOKEN_DISPLAY} gösteriliyor)
-								</span>
+						</div>
+						<div className="mt-3 rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/50">
+							{totalMinted === 0 ? (
+								<div className="text-xs text-neutral-500 dark:text-neutral-400">
+									Henüz mint edilmiş token yok.
+								</div>
+							) : (
+								<div className="flex flex-wrap gap-1 max-h-48 overflow-y-auto">
+									{displayTokenIds.map((id) => (
+										<button
+											key={id}
+											type="button"
+											onClick={() => setSelectedTokenId(id)}
+											className="inline-flex min-w-[44px] items-center justify-center rounded bg-white px-2 py-1 text-[11px] font-mono shadow-sm hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
+											title={`Token #${id} detayını aç`}
+										>
+											#{id}
+										</button>
+									))}
+								</div>
+							)}
+							{tokensTruncated && totalMinted > 0 && (
+								<div className="mt-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+									Toplam {totalMinted} token var, ilk {MAX_TOKEN_DISPLAY} tanesi listeleniyor.
+								</div>
 							)}
 						</div>
-					</div>
-					<div className="mt-3 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
-						{totalMinted === 0 ? (
-							<div className="text-sm text-neutral-500 dark:text-neutral-400">
-								Henüz mint edilmiş token yok.
-							</div>
-						) : (
-							<div className="flex flex-wrap gap-1 max-h-64 overflow-y-auto">
-								{displayTokenIds.map((id) => (
-									<button
-										key={id}
-										type="button"
-										onClick={() => setSelectedTokenId(id)}
-										className="inline-flex min-w-[48px] items-center justify-center rounded bg-neutral-100 px-2 py-1 text-xs font-mono hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
-										title={`Token #${id} detayını aç`}
-									>
-										#{id}
-									</button>
-								))}
-							</div>
-						)}
-						{tokensTruncated && (
-							<div className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-								Toplam {totalMinted} token var, {MAX_TOKEN_DISPLAY} tanesi listeleniyor.
-							</div>
-						)}
 					</div>
 				</section>
 			</ChainGuard>
@@ -715,8 +714,12 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 											salePrice
 										</span>
 										<span className="font-mono font-semibold">
-											{tokenDetails.tokenInfo.salePrice.toString()}
-											{s.tokenSymbol ? ` ${s.tokenSymbol}` : ""}
+											{formatToken(
+												tokenDetails.tokenInfo.salePrice,
+												dec,
+												sym,
+												6,
+											)}
 										</span>
 									</div>
 									<div className="flex justify-between gap-2">
@@ -730,23 +733,25 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 										</span>
 									</div>
 									<div>
-										<div className="text-xs text-neutral-500 dark:text-neutral-400">
-											tokenURI
-										</div>
-										{tokenDetails.tokenURI ? (
-											<a
-												href={tokenDetails.tokenURI}
-												target="_blank"
-												rel="noreferrer"
-												className="break-all text-blue-600 hover:underline dark:text-blue-400"
-											>
-												{tokenDetails.tokenURI}
-											</a>
-										) : (
-											<span className="text-neutral-500 dark:text-neutral-400">
-												-
+										<div className="flex justify-between gap-2">
+											<span className="text-xs text-neutral-500 dark:text-neutral-400">
+												tokenURI
 											</span>
-										)}
+											{tokenDetails.tokenURI ? (
+												<a
+													href={tokenDetails.tokenURI}
+													target="_blank"
+													rel="noreferrer"
+													className="break-all text-right text-blue-600 hover:underline dark:text-blue-400"
+												>
+													{tokenDetails.tokenURI}
+												</a>
+											) : (
+												<span className="text-neutral-500 dark:text-neutral-400 text-right">
+													-
+												</span>
+											)}
+										</div>
 									</div>
 									{tokenPreviewSrc && (
 										<div className="mt-2">
