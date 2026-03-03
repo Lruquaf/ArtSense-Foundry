@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export interface FactoryInitFormValues {
 	name: string;
@@ -58,11 +58,52 @@ export function FactoryInitForm({
 		{}
 	);
 
+	// Local datetime value for dueDate (datetime-local input); underlying form value stays as Unix seconds
+	const [dueDateLocal, setDueDateLocal] = useState<string>("");
+
 	const readOnly = disabled || isSubmitting;
 
 	const setField = (name: FieldName, value: string) => {
 		setValues((prev) => ({ ...prev, [name]: value }));
 		setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
+	};
+
+	// Keep datetime-local in sync when underlying unix seconds change (e.g. via defaultValues)
+	useEffect(() => {
+		if (!values.dueDate) {
+			setDueDateLocal("");
+			return;
+		}
+		const sec = Number(values.dueDate);
+		if (!Number.isFinite(sec) || sec <= 0) {
+			setDueDateLocal("");
+			return;
+		}
+		const d = new Date(sec * 1000);
+		setDueDateLocal(d.toISOString().slice(0, 16));
+	}, [values.dueDate]);
+
+	const computeDueDateMinIso = () => {
+		const now = new Date();
+		const future = new Date(now.getTime() + 60_000);
+		return future.toISOString().slice(0, 16);
+	};
+
+	const handleDueDateLocalChange = (next: string) => {
+		setDueDateLocal(next);
+		if (!next) {
+			setField("dueDate", "");
+			return;
+		}
+		let selected = new Date(next);
+		const now = new Date();
+		if (selected <= now) {
+			selected = new Date(now.getTime() + 60_000);
+			const clampedIso = selected.toISOString().slice(0, 16);
+			setDueDateLocal(clampedIso);
+		}
+		const sec = Math.floor(selected.getTime() / 1000);
+		setField("dueDate", String(sec));
 	};
 
 	const validate = (): boolean => {
@@ -186,10 +227,48 @@ export function FactoryInitForm({
 					placeholder: "0xUSDC...",
 					helper: "ERC20 used for sale / refund",
 				})}
-				{renderInput("dueDate", "Due date (timestamp, seconds)", {
-					placeholder: "1700000000",
-					helper: "Sale & refund deadline (Unix timestamp, seconds)",
-				})}
+				<div className="space-y-1">
+					<label className="block text-xs font-medium text-neutral-700 dark:text-neutral-200">
+						Due date
+					</label>
+					<input
+						type="datetime-local"
+						value={dueDateLocal}
+						onChange={(e) => handleDueDateLocalChange(e.target.value)}
+						min={computeDueDateMinIso()}
+						className={`w-full rounded-lg border px-3 py-2 text-sm bg-white dark:bg-neutral-900 dark:text-neutral-100 ${
+							fieldErrors.dueDate
+								? "border-red-500 dark:border-red-500"
+								: "border-neutral-200 dark:border-neutral-700"
+						} ${readOnly ? "opacity-70 cursor-not-allowed" : ""}`}
+						placeholder=""
+						readOnly={readOnly}
+					/>
+					{values.dueDate && /^[0-9]+$/.test(values.dueDate) && (
+						<p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+							Seçilen:{" "}
+							<span className="font-medium">
+								{new Date(Number(values.dueDate) * 1000).toLocaleString("tr-TR", {
+									year: "numeric",
+									month: "2-digit",
+									day: "2-digit",
+									hour: "2-digit",
+									minute: "2-digit",
+								})}
+							</span>{" "}
+							<span className="mx-1">•</span>
+							Unix:{" "}
+							<code className="font-mono">
+								{values.dueDate}
+							</code>
+						</p>
+					)}
+					{fieldErrors.dueDate && (
+						<p className="text-[11px] text-red-600 dark:text-red-400">
+							{fieldErrors.dueDate}
+						</p>
+					)}
+				</div>
 			</div>
 
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-3">

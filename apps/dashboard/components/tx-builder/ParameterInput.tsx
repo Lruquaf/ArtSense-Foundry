@@ -82,6 +82,96 @@ export function ParameterInput({
 		);
 	}
 
+	// Special case: dueDate is a Unix timestamp (seconds) and should be picked via datetime-local
+	if ((param.type === "uint256" || param.type === "uint96") && param.name === "dueDate") {
+		const [localDateTime, setLocalDateTime] = useState<string>("");
+		const [unixPreview, setUnixPreview] = useState<string | null>(null);
+
+		// Sync local datetime value from underlying unix seconds whenever it changes externally
+		useEffect(() => {
+			if (!value) {
+				setLocalDateTime("");
+				setUnixPreview(null);
+				return;
+			}
+			const sec = Number(value);
+			if (!Number.isFinite(sec) || sec <= 0) {
+				setLocalDateTime("");
+				setUnixPreview(null);
+				return;
+			}
+			const d = new Date(sec * 1000);
+			// datetime-local expects "YYYY-MM-DDTHH:MM"
+			const iso = d.toISOString().slice(0, 16);
+			setLocalDateTime(iso);
+			setUnixPreview(String(sec));
+		}, [value]);
+
+		const computeMinIso = () => {
+			const now = new Date();
+			// Birkaç saniye ileri alıp geçmiş seçimleri engelle
+			const future = new Date(now.getTime() + 60_000);
+			return future.toISOString().slice(0, 16);
+		};
+
+		const handleDateChange = (next: string) => {
+			setLocalDateTime(next);
+			if (!next) {
+				handleChange("");
+				setUnixPreview(null);
+				return;
+			}
+			let selected = new Date(next);
+			const now = new Date();
+			if (selected <= now) {
+				// Geçmiş bir tarih seçildiyse minimuma çek
+				selected = new Date(now.getTime() + 60_000);
+				const clampedIso = selected.toISOString().slice(0, 16);
+				setLocalDateTime(clampedIso);
+			}
+			const sec = Math.floor(selected.getTime() / 1000);
+			handleChange(String(sec));
+			setUnixPreview(String(sec));
+		};
+
+		const formatted =
+			unixPreview && Number(unixPreview) > 0
+				? new Date(Number(unixPreview) * 1000).toLocaleString("tr-TR", {
+						year: "numeric",
+						month: "2-digit",
+						day: "2-digit",
+						hour: "2-digit",
+						minute: "2-digit",
+				  })
+				: null;
+
+		return (
+			<div>
+				<input
+					type="datetime-local"
+					value={localDateTime}
+					onChange={(e) => handleDateChange(e.target.value)}
+					min={computeMinIso()}
+					className={`w-full rounded border px-2 py-1 text-xs ${
+						displayError
+							? "border-red-500 focus:border-red-500 focus:ring-red-500"
+							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+					}`}
+				/>
+				{formatted && unixPreview && (
+					<p className="mt-0.5 text-[11px] text-neutral-600 dark:text-neutral-400">
+						Seçilen: <span className="font-medium">{formatted}</span>{" "}
+						<span className="mx-1">•</span>
+						Unix: <code className="font-mono">{unixPreview}</code>
+					</p>
+				)}
+				{displayError && (
+					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
+				)}
+			</div>
+		);
+	}
+
 	if (param.type === "uint256" || param.type === "uint96") {
 		const { info: paymentTokenInfo } = usePaymentToken();
 		const [humanReadable, setHumanReadable] = useState<string>("");
