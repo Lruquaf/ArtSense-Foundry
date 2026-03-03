@@ -4,19 +4,13 @@
 export const dynamic = "force-dynamic";
 
 import { useState, useEffect, useRef } from "react";
-import Link from "next/link";
 
 import { useActiveWalletChain } from "thirdweb/react";
-import {
-	getArtSenseV3Contract,
-	SEPOLIA_CHAIN_ID,
-} from "@fragmented-art/contracts";
+import { SEPOLIA_CHAIN_ID } from "@fragmented-art/contracts";
 
-import { getClient, getAlchemyApiKey } from "@/lib/web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { ContractLabel } from "@/components/ContractLabel";
 import { StatCard } from "@/components/StatCard";
-import { Skeleton } from "@/components/Skeleton";
 import {
 	shortenAddress,
 	formatBool,
@@ -24,28 +18,30 @@ import {
 	secondsToHuman,
 	formatToken,
 } from "@/lib/format";
-import { useContractStates, type ContractStates } from "@/lib/hooks/useContractStates";
-import { useTokenInfoByTokenId } from "@/lib/hooks";
-import { useExcludedWallets } from "@/lib/hooks/useExcludedWallets";
+import {
+	useContractStates,
+	type ContractStates,
+} from "@/lib/hooks/useContractStates";
+import { useTokenDetails } from "@/lib/hooks/useTokenDetails";
 import {
 	exportContractStatesToCSV,
 	exportContractStatesToJSON,
 } from "@/lib/utils/export";
 
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+const ETHERSCAN_BASE = {
+	sepolia: "https://sepolia.etherscan.io",
+	mainnet: "https://etherscan.io",
+};
 
 function nowSec() {
 	return Math.floor(Date.now() / 1000);
 }
 
-function SkeletonGrid({ count = 9 }: { count?: number }) {
-	return (
-		<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-			{Array.from({ length: count }).map((_, i) => (
-				<Skeleton key={i} className="h-32 rounded-2xl" />
-			))}
-		</div>
-	);
+function resolveUri(uri?: string | null) {
+	if (!uri) return null;
+	if (uri.startsWith("ipfs://")) return `https://ipfs.io/ipfs/${uri.slice(7)}`;
+	if (uri.startsWith("https://") || uri.startsWith("http://")) return uri;
+	return null; // desteklenmeyen (data:, ar:// vb.) formatlarda render denemiyoruz
 }
 
 function ChainGuard({ children }: { children: React.ReactNode }) {
@@ -54,12 +50,17 @@ function ChainGuard({ children }: { children: React.ReactNode }) {
 	// Wallet bağlı değilse (read-only) bloklamıyoruz
 	if (!chain) return <>{children}</>;
 
-	if (chain.id !== SEPOLIA_CHAIN_ID) {
+	const allowed =
+		chain.id === SEPOLIA_CHAIN_ID ||
+		chain.id === 1;
+
+	if (!allowed) {
 		return (
 			<div className="mt-8 rounded-2xl border border-red-500 bg-red-50 p-6 text-red-800 dark:bg-red-950/30 dark:text-red-200">
 				<h2 className="text-lg font-semibold">Wrong Network</h2>
 				<p className="mt-2 text-sm">
-					Lütfen wallet'ını <b>Sepolia</b> ağına geçir.
+					Lütfen wallet'ını <b>Ethereum Sepolia</b> veya <b>Ethereum Mainnet</b>{" "}
+					ağına geçir.
 				</p>
 			</div>
 		);
@@ -71,21 +72,12 @@ function ChainGuard({ children }: { children: React.ReactNode }) {
 export default function Page() {
 	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
-	// Token info by tokenId
-	const [tokenIdInput, setTokenIdInput] = useState("");
-	const [submittedTokenId, setSubmittedTokenId] = useState<string | null>(null);
+const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 
-	const client = getClient();
-	const alchemyKey = getAlchemyApiKey();
 	const { selectedContract } = useSelectedContract();
-
-	const artsense = selectedContract?.address
-		? getArtSenseV3Contract({
-				client,
-				alchemyApiKey: alchemyKey,
-				address: selectedContract.address,
-			})
-		: null;
+	const chain = useActiveWalletChain();
+	const activeNetwork =
+		!chain || chain.id === SEPOLIA_CHAIN_ID ? "sepolia" : chain.id === 1 ? "mainnet" : "sepolia";
 
 	// Multicall ile tüm state'leri tek seferde oku
 	const {
@@ -97,17 +89,11 @@ export default function Page() {
 	} = useContractStates();
 
 	const {
-		data: tokenInfoData,
-		isLoading: tokenInfoLoading,
-		error: tokenInfoError,
-	} = useTokenInfoByTokenId(submittedTokenId);
-
-	const {
-		data: excludedWallets,
-		isLoading: excludedWalletsLoading,
-		error: excludedWalletsError,
-	} = useExcludedWallets();
-
+		data: tokenDetails,
+		isLoading: tokenDetailsLoading,
+		error: tokenDetailsError,
+		refetch: refetchTokenDetails,
+	} = useTokenDetails(selectedTokenId);
 
 	// Export menu'yu dışarı tıklandığında kapat
 	useEffect(() => {
@@ -129,21 +115,29 @@ export default function Page() {
 		};
 	}, [exportMenuOpen]);
 
+	// Ağ veya kontrat değiştiğinde açık token modalını kapat
+	useEffect(() => {
+		setSelectedTokenId(null);
+	}, [activeNetwork, selectedContract?.address]);
+
 	if (!selectedContract) {
 		return (
 			<main className="mx-auto max-w-6xl px-4 py-10">
 				<header className="mb-6">
 					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Admin Dashboard (MVP-1) • Sepolia
+						ArtSenseV3 • Status Dashboard
 					</div>
 					<h1 className="mt-2 text-3xl font-semibold">
 						Overview / Status
 					</h1>
 				</header>
 				<div className="rounded-2xl border border-amber-500 bg-amber-50 p-6 text-amber-800 dark:border-amber-600 dark:bg-amber-950/30 dark:text-amber-200">
-					<p className="font-medium">Lütfen navbar'dan kontrat seçin.</p>
+					<p className="font-medium">
+						Lütfen navbar'dan kontrat seçin.
+					</p>
 					<p className="mt-2 text-sm opacity-90">
-						Kontrat listesi yükleniyor veya henüz bir kontrat seçilmedi.
+						Kontrat listesi yükleniyor veya henüz bir kontrat
+						seçilmedi.
 					</p>
 				</div>
 			</main>
@@ -155,13 +149,12 @@ export default function Page() {
 			<main className="mx-auto max-w-6xl px-4 py-10">
 				<header className="mb-6">
 					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Admin Dashboard (MVP-1) • Sepolia
+						ArtSenseV3 • Admin Dashboard • Sepolia
 					</div>
 					<h1 className="mt-2 text-3xl font-semibold">
 						Overview / Status
 					</h1>
 				</header>
-				<SkeletonGrid count={9} />
 			</main>
 		);
 	}
@@ -171,16 +164,22 @@ export default function Page() {
 			<main className="mx-auto max-w-6xl px-4 py-10">
 				<header className="mb-6">
 					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Admin Dashboard (MVP-1) • Sepolia
+						ArtSenseV3 • Admin Dashboard • Sepolia
 					</div>
 					<h1 className="mt-2 text-3xl font-semibold">
 						Overview / Status
 					</h1>
 				</header>
 				<div className="mt-8 rounded-2xl border border-red-500 bg-red-50 p-6 text-red-800 dark:bg-red-950/30 dark:text-red-200">
-					<h2 className="text-lg font-semibold">Error Loading Contract States</h2>
+					<h2 className="text-lg font-semibold">
+						Error Loading Contract States
+					</h2>
 					<p className="mt-2 text-sm">
-						{typeof error === "object" && error !== null && "message" in error ? String((error as Error).message) : "Failed to read contract states"}
+						{typeof error === "object" &&
+						error !== null &&
+						"message" in error
+							? String((error as Error).message)
+							: "Failed to read contract states"}
 					</p>
 					<div className="mt-4 flex gap-2">
 						<button
@@ -205,7 +204,8 @@ export default function Page() {
 		return null;
 	}
 
-	const s = states as unknown as ContractStates;
+	const s = states as ContractStates;
+	const excludedWallets = s.excludedWallets ?? [];
 	const dueSec = s.dueDate ? Number(s.dueDate) : undefined;
 	const refundOpen = dueSec !== undefined ? nowSec() < dueSec : undefined;
 	const remaining =
@@ -213,6 +213,15 @@ export default function Page() {
 
 	const dec = s.tokenDecimals ?? 18;
 	const sym = s.tokenSymbol;
+	const etherscanBase = ETHERSCAN_BASE[activeNetwork as "sepolia" | "mainnet"];
+	const totalMinted = Number(s.totalSupply ?? 0n);
+	const MAX_TOKEN_DISPLAY = 500;
+	const displayTokenIds = Array.from(
+		{ length: Math.min(totalMinted, MAX_TOKEN_DISPLAY) },
+		(_, i) => i,
+	);
+	const tokensTruncated = totalMinted > MAX_TOKEN_DISPLAY;
+	const tokenPreviewSrc = resolveUri(tokenDetails?.tokenURI ?? null);
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -220,9 +229,11 @@ export default function Page() {
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV3 • Admin Dashboard (MVP-1) • Sepolia
+							ArtSenseV3 • Status Dashboard
 						</div>
-						<h1 className="text-3xl font-semibold">Overview / Status</h1>
+						<h1 className="text-3xl font-semibold">
+							Overview / Status
+						</h1>
 					</div>
 					<div className="flex items-center gap-2">
 						{isRefetching && (
@@ -238,7 +249,9 @@ export default function Page() {
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
-								className={`h-4 w-4 ${isRefetching ? "animate-spin" : ""}`}
+								className={`h-4 w-4 ${
+									isRefetching ? "animate-spin" : ""
+								}`}
 								fill="none"
 								viewBox="0 0 24 24"
 								stroke="currentColor"
@@ -254,7 +267,9 @@ export default function Page() {
 						</button>
 						<div className="relative" ref={exportMenuRef}>
 							<button
-								onClick={() => setExportMenuOpen(!exportMenuOpen)}
+								onClick={() =>
+									setExportMenuOpen(!exportMenuOpen)
+								}
 								className="flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
 								title="Export contract states"
 							>
@@ -319,10 +334,6 @@ export default function Page() {
 				</div>
 
 				<div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-					<span className="rounded-full border border-neutral-200 bg-white px-3 py-1 dark:border-neutral-800 dark:bg-neutral-950">
-						Network: <b>Sepolia</b>
-					</span>
-
 					<div className="rounded-full border border-neutral-200 bg-white px-3 py-1 dark:border-neutral-800 dark:bg-neutral-950">
 						<ContractLabel
 							address={selectedContract.address}
@@ -331,12 +342,8 @@ export default function Page() {
 						/>
 					</div>
 
-					<span className="rounded-full border border-neutral-200 bg-white px-3 py-1 dark:border-neutral-800 dark:bg-neutral-950">
-						RPC: <b>Alchemy</b> • <b>Multicall</b>
-					</span>
 				</div>
 			</header>
-
 
 			<ChainGuard>
 				<section className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -363,8 +370,8 @@ export default function Page() {
 							refundOpen === undefined
 								? "-"
 								: refundOpen
-								? "OPEN"
-								: "CLOSED"
+									? "OPEN"
+									: "CLOSED"
 						}
 						error={error}
 						onRetry={() => refetch()}
@@ -376,7 +383,7 @@ export default function Page() {
 									dueDate:{" "}
 									<b>
 										{new Date(
-											dueSec * 1000
+											dueSec * 1000,
 										).toLocaleString()}
 									</b>{" "}
 									• remaining:{" "}
@@ -396,21 +403,26 @@ export default function Page() {
 							s.refundedTokens.length > 0 ? (
 								<div className="mt-2 text-xs">
 									<div className="font-medium mb-1">
-										Refunded Token IDs ({s.refundedTokens.length}):
+										Refunded Token IDs (
+										{s.refundedTokens.length}):
 									</div>
 									<div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-										{s.refundedTokens.map((tokenId, idx) => (
-											<a
-												key={idx}
-												href={`${ETHERSCAN_BASE}/token/${selectedContract.address}?a=${tokenId.toString()}`}
-												target="_blank"
-												rel="noreferrer"
-												className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
-												title={`View token #${tokenId.toString()} on Etherscan`}
-											>
-												#{tokenId.toString()}
-											</a>
-										))}
+											{s.refundedTokens.map(
+												(tokenId, idx) => (
+													<a
+														key={idx}
+														href={`${etherscanBase}/token/${
+															selectedContract.address
+														}?a=${tokenId.toString()}`}
+													target="_blank"
+													rel="noreferrer"
+													className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
+													title={`View token #${tokenId.toString()} on Etherscan`}
+												>
+													#{tokenId.toString()}
+												</a>
+											),
+										)}
 									</div>
 								</div>
 							) : (
@@ -423,23 +435,24 @@ export default function Page() {
 
 					<StatCard
 						title="Excluded Wallets"
-						loading={excludedWalletsLoading}
+						loading={isLoading}
 						value={excludedWallets?.length.toString() ?? "0"}
-						error={excludedWalletsError}
-						onRetry={() => {}}
+						error={error}
+						onRetry={() => refetch()}
 						subValue={
 							excludedWallets && excludedWallets.length > 0 ? (
 								<div className="mt-2 text-xs">
 									<div className="font-medium mb-1">
-										Wallet Limit Excluded Addresses ({excludedWallets.length}):
+										Wallet Limit Excluded Addresses (
+										{excludedWallets.length}):
 									</div>
 									<div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-										{excludedWallets.map((address, idx) => (
-											<a
-												key={idx}
-												href={`${ETHERSCAN_BASE}/address/${address}`}
-												target="_blank"
-												rel="noreferrer"
+											{excludedWallets.map((address, idx) => (
+												<a
+													key={idx}
+													href={`${etherscanBase}/address/${address}`}
+													target="_blank"
+													rel="noreferrer"
 												className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] hover:bg-emerald-200 dark:bg-emerald-900/50 dark:hover:bg-emerald-800/50 transition-colors font-mono"
 												title={`View ${address} on Etherscan`}
 											>
@@ -483,7 +496,8 @@ export default function Page() {
 						subValue={
 							<>
 								PUBLIC_SUPPLY:{" "}
-								<b>{s.PUBLIC_SUPPLY.toString()}</b> • RESERVE_SUPPLY:{" "}
+								<b>{s.PUBLIC_SUPPLY.toString()}</b> •
+								RESERVE_SUPPLY:{" "}
 								<b>{s.RESERVE_SUPPLY.toString()}</b>
 							</>
 						}
@@ -497,13 +511,23 @@ export default function Page() {
 								<div>
 									Pre:{" "}
 									<b>
-										{formatToken(s.preSalePrice, dec, sym, 6)}
+										{formatToken(
+											s.preSalePrice,
+											dec,
+											sym,
+											6,
+										)}
 									</b>
 								</div>
 								<div>
 									Open:{" "}
 									<b>
-										{formatToken(s.openSalePrice, dec, sym, 6)}
+										{formatToken(
+											s.openSalePrice,
+											dec,
+											sym,
+											6,
+										)}
 									</b>
 								</div>
 							</div>
@@ -518,7 +542,7 @@ export default function Page() {
 									"0x0000000000000000000000000000000000000000" ? (
 									<a
 										className="underline underline-offset-2"
-										href={`${ETHERSCAN_BASE}/address/${s.paymentToken}`}
+										href={`${etherscanBase}/address/${s.paymentToken}`}
 										target="_blank"
 										rel="noreferrer"
 									>
@@ -537,11 +561,15 @@ export default function Page() {
 						value={
 							<div className="leading-6">
 								<div>
-									preQty: <b>{s.preSaleQuantity.toString()}</b> • openQty:{" "}
+									preQty:{" "}
+									<b>{s.preSaleQuantity.toString()}</b> •
+									openQty:{" "}
 									<b>{s.openSaleQuantity.toString()}</b>
 								</div>
 								<div>
-									maxPerWallet: <b>{s.maxPerWallet.toString()}</b> • refundFee:{" "}
+									maxPerWallet:{" "}
+									<b>{s.maxPerWallet.toString()}</b> •
+									refundFee:{" "}
 									<b>{formatBps(s.refundFeeBps)}</b>
 								</div>
 							</div>
@@ -557,7 +585,7 @@ export default function Page() {
 							s.auctionProceedsPerToken,
 							dec,
 							sym,
-							6
+							6,
 						)}
 						error={error}
 						onRetry={() => refetch()}
@@ -567,14 +595,7 @@ export default function Page() {
 						title="Treasury (ERC20)"
 						loading={isLoading}
 						value={
-							<b>
-								{formatToken(
-									s.treasuryBalance,
-									dec,
-									sym,
-									6
-								)}
-							</b>
+							<b>{formatToken(s.treasuryBalance, dec, sym, 6)}</b>
 						}
 						error={error}
 						onRetry={() => refetch()}
@@ -586,7 +607,7 @@ export default function Page() {
 									"0x0000000000000000000000000000000000000000" ? (
 									<a
 										className="underline underline-offset-2"
-										href={`${ETHERSCAN_BASE}/address/${s.paymentToken}`}
+										href={`${etherscanBase}/address/${s.paymentToken}`}
 										target="_blank"
 										rel="noreferrer"
 									>
@@ -598,95 +619,179 @@ export default function Page() {
 							</span>
 						}
 					/>
+				</section>
+				<section className="mt-8">
+					<div className="flex items-center justify-between">
+						<h2 className="text-lg font-semibold">Tokens</h2>
+						<div className="text-sm text-neutral-500 dark:text-neutral-400">
+							Minted: <b>{totalMinted}</b>
+							{tokensTruncated && (
+								<span className="ml-2 text-xs">
+									(ilk {MAX_TOKEN_DISPLAY} gösteriliyor)
+								</span>
+							)}
+						</div>
+					</div>
+					<div className="mt-3 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
+						{totalMinted === 0 ? (
+							<div className="text-sm text-neutral-500 dark:text-neutral-400">
+								Henüz mint edilmiş token yok.
+							</div>
+						) : (
+							<div className="flex flex-wrap gap-1 max-h-64 overflow-y-auto">
+								{displayTokenIds.map((id) => (
+									<button
+										key={id}
+										type="button"
+										onClick={() => setSelectedTokenId(id)}
+										className="inline-flex min-w-[48px] items-center justify-center rounded bg-neutral-100 px-2 py-1 text-xs font-mono hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
+										title={`Token #${id} detayını aç`}
+									>
+										#{id}
+									</button>
+								))}
+							</div>
+						)}
+						{tokensTruncated && (
+							<div className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+								Toplam {totalMinted} token var, {MAX_TOKEN_DISPLAY} tanesi listeleniyor.
+							</div>
+						)}
+					</div>
+				</section>
+			</ChainGuard>
 
-					<StatCard
-						title="Token Info by ID"
-						loading={tokenInfoLoading}
-						value={
-							submittedTokenId && tokenInfoData ? (
-								<div className="space-y-2 text-sm">
+			{selectedTokenId !== null && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+					onClick={() => setSelectedTokenId(null)}
+				>
+					<div
+						className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+						onClick={(e) => e.stopPropagation()}
+					>
+						<div className="flex items-center justify-between">
+							<div>
+								<div className="text-sm text-neutral-500 dark:text-neutral-400">
+									Token #{selectedTokenId}
+								</div>
+								<h3 className="text-lg font-semibold">Token Details</h3>
+							</div>
+							<button
+								type="button"
+								onClick={() => setSelectedTokenId(null)}
+								className="rounded-full p-1 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+							>
+								✕
+							</button>
+						</div>
+
+						<div className="mt-3 space-y-2 text-sm">
+							{tokenDetailsLoading ? (
+								<div className="text-neutral-500 dark:text-neutral-400">
+									Loading token data...
+								</div>
+							) : tokenDetailsError ? (
+								<div className="text-red-600 dark:text-red-400">
+									{tokenDetailsError.message}
+								</div>
+							) : tokenDetails ? (
+								<>
 									<div className="flex justify-between gap-2">
-										<span className="text-neutral-500 dark:text-neutral-400">salePrice:</span>
+										<span className="text-neutral-500 dark:text-neutral-400">
+											Owner
+										</span>
+										<a
+											href={`${etherscanBase}/address/${tokenDetails.owner}`}
+											target="_blank"
+											rel="noreferrer"
+											className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+										>
+											{shortenAddress(tokenDetails.owner)}
+										</a>
+									</div>
+									<div className="flex justify-between gap-2">
+										<span className="text-neutral-500 dark:text-neutral-400">
+											salePrice
+										</span>
 										<span className="font-mono font-semibold">
-											{tokenInfoData.salePrice.toString()}
-											{s.tokenDecimals != null && s.tokenSymbol && (
-												<span className="ml-1 text-neutral-500">
-													({formatToken(tokenInfoData.salePrice, s.tokenDecimals, s.tokenSymbol, 6)})
-												</span>
+											{tokenDetails.tokenInfo.salePrice.toString()}
+											{s.tokenSymbol ? ` ${s.tokenSymbol}` : ""}
+										</span>
+									</div>
+									<div className="flex justify-between gap-2">
+										<span className="text-neutral-500 dark:text-neutral-400">
+											proceedStatus
+										</span>
+										<span className="font-medium">
+											{formatBool(
+												tokenDetails.tokenInfo.proceedStatus,
 											)}
 										</span>
 									</div>
-									<div className="flex justify-between gap-2">
-										<span className="text-neutral-500 dark:text-neutral-400">proceedStatus:</span>
-										<span className="font-medium">
-											{formatBool(tokenInfoData.proceedStatus)}
-										</span>
+									<div>
+										<div className="text-xs text-neutral-500 dark:text-neutral-400">
+											tokenURI
+										</div>
+										{tokenDetails.tokenURI ? (
+											<a
+												href={tokenDetails.tokenURI}
+												target="_blank"
+												rel="noreferrer"
+												className="break-all text-blue-600 hover:underline dark:text-blue-400"
+											>
+												{tokenDetails.tokenURI}
+											</a>
+										) : (
+											<span className="text-neutral-500 dark:text-neutral-400">
+												-
+											</span>
+										)}
 									</div>
-								</div>
-							) : (
-								<div className="flex flex-wrap items-center gap-2">
-									<input
-										type="text"
-										inputMode="numeric"
-										placeholder="Token ID"
-										value={tokenIdInput}
-										onChange={(e) => setTokenIdInput(e.target.value)}
-										onKeyDown={(e) => {
-											if (e.key === "Enter" && tokenIdInput.trim()) {
-												setSubmittedTokenId(tokenIdInput.trim() || null);
-											}
-										}}
-										className="w-32 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
-									/>
-									<button
-										type="button"
-										onClick={() => setSubmittedTokenId(tokenIdInput.trim() || null)}
-										disabled={!tokenIdInput.trim()}
-										className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-									>
-										Query
-									</button>
-								</div>
-							)
-						}
-						error={tokenInfoError}
-						onRetry={() => submittedTokenId && setSubmittedTokenId(submittedTokenId)}
-						subValue={
-							submittedTokenId ? (
-								<span className="text-xs text-neutral-500">
-									Token ID: <b>{submittedTokenId}</b>
-									{tokenInfoData && (
-										<a
-											href={`${ETHERSCAN_BASE}/token/${selectedContract.address}?a=${submittedTokenId}`}
-											target="_blank"
-											rel="noreferrer"
-											className="ml-2 text-blue-600 hover:underline dark:text-blue-400"
-										>
-											View on Etherscan
-										</a>
+									{tokenPreviewSrc && (
+										<div className="mt-2">
+											<div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">
+												Render
+											</div>
+											<img
+												src={tokenPreviewSrc}
+												alt={`Token ${selectedTokenId} preview`}
+												className="w-full rounded-lg border border-neutral-200 dark:border-neutral-800"
+												onError={(e) => {
+													(e.currentTarget as HTMLImageElement).style.display =
+														"none";
+												}}
+											/>
+										</div>
 									)}
-								</span>
+								</>
 							) : (
-								<span className="text-xs text-neutral-500">
-									Enter a token ID to query salePrice and proceedStatus
-								</span>
-							)
-						}
-					/>
-				</section>
-
-				<footer className="mt-10 flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-					<div>
-						Live on-chain reads via multicall (viem) + Alchemy RPC. Auto-refresh every 30s.
-					</div>
-					{isRefetching && (
-						<div className="flex items-center gap-1">
-							<div className="h-2 w-2 animate-pulse rounded-full bg-green-500"></div>
-							<span>Refreshing...</span>
+								<div className="text-neutral-500 dark:text-neutral-400">
+									Token bilgisi için listeden bir ID seç.
+								</div>
+							)}
 						</div>
-					)}
-				</footer>
-			</ChainGuard>
+
+						<div className="mt-4 flex justify-end gap-2">
+							<button
+							type="button"
+							onClick={() => refetchTokenDetails()}
+							className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+							disabled={tokenDetailsLoading || selectedTokenId === null}
+						>
+							Refetch
+						</button>
+							<button
+								type="button"
+								onClick={() => setSelectedTokenId(null)}
+								className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900"
+							>
+								Kapat
+							</button>
+						</div>
+					</div>
+				</div>
+			)}
 		</main>
 	);
 }

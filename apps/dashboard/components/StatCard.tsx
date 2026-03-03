@@ -1,5 +1,3 @@
-import { Skeleton } from "./Skeleton";
-
 export function StatCard({
 	title,
 	value,
@@ -86,7 +84,7 @@ export function StatCard({
 
 			<div className="mt-2">
 				{loading ? (
-					<Skeleton className="h-8 w-2/3" />
+					<div></div>
 				) : (
 					<div className="text-2xl font-semibold text-neutral-900 dark:text-neutral-50">
 						{value}

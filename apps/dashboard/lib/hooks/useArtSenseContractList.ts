@@ -4,10 +4,7 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
-import {
-	getArtSenseFactoryAddress,
-	type HexAddress,
-} from "@fragmented-art/contracts";
+import { getArtSenseFactoryAddress, type HexAddress } from "@fragmented-art/contracts";
 import { getAlchemyApiKey } from "@/lib/web3";
 
 export interface ArtSenseContractItem {
@@ -40,9 +37,7 @@ const FACTORY_ABI = [
 ] as const;
 
 function getFactoryAddress(): HexAddress | null {
-	const envAddr = process.env.NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS as
-		| HexAddress
-		| undefined;
+	const envAddr = process.env.NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS as HexAddress | undefined;
 	if (envAddr) return envAddr;
 	return getArtSenseFactoryAddress("sepolia");
 }
@@ -93,12 +88,19 @@ async function fetchKnownContractsFromApi(): Promise<ArtSenseContractItem[] | nu
 		const data = await res.json();
 		const contracts = data?.contracts ?? [];
 		if (!Array.isArray(contracts)) return null;
-		const list: ArtSenseContractItem[] = contracts.map((c: { artsense: string; name?: string; symbol?: string; deployedAt?: number }) => ({
-			artsense: c.artsense as HexAddress,
-			name: c.name ?? "",
-			symbol: c.symbol ?? "",
-			deployedAt: c.deployedAt ?? 0,
-		}));
+		const list: ArtSenseContractItem[] = contracts.map(
+			(c: {
+				artsense: string;
+				name?: string;
+				symbol?: string;
+				deployedAt?: number;
+			}) => ({
+				artsense: c.artsense as HexAddress,
+				name: c.name ?? "",
+				symbol: c.symbol ?? "",
+				deployedAt: c.deployedAt ?? 0,
+			}),
+		);
 		list.sort((a, b) => b.deployedAt - a.deployedAt);
 		return list;
 	} catch {
@@ -127,20 +129,26 @@ export function useArtSenseContractList() {
 	const lastContract = list.length > 0 ? list[0] : null;
 
 	// ArtSenseCreated eventi veya artsense_created alert'i geldiğinde kontrat listesini yenile
-	const sseRef = useRef<EventSource | null>(null);
+	const alertSseRef = useRef<EventSource | null>(null);
+	const eventSseRef = useRef<EventSource | null>(null);
 	useEffect(() => {
 		const apiBase = getApiBase();
 		if (!apiBase || typeof window === "undefined") return;
 
 		const url = `${apiBase.replace(/\/$/, "")}/api/alerts/stream`;
 		const eventSource = new EventSource(url);
-		sseRef.current = eventSource;
+		alertSseRef.current = eventSource;
 
 		eventSource.onmessage = (e) => {
 			try {
 				const data = JSON.parse(e.data);
-				if (data.type === "newAlert" && data.alert?.code === "artsense_created") {
-					queryClient.invalidateQueries({ queryKey: ["artsense-contract-list"] });
+				if (
+					data.type === "newAlert" &&
+					data.alert?.code === "artsense_created"
+				) {
+					queryClient.invalidateQueries({
+						queryKey: ["artsense-contract-list"],
+					});
 				}
 			} catch {
 				// ignore
@@ -149,7 +157,38 @@ export function useArtSenseContractList() {
 
 		return () => {
 			eventSource.close();
-			sseRef.current = null;
+			alertSseRef.current = null;
+		};
+	}, [queryClient]);
+
+	// Factory ArtSenseCreated eventleri için SSE (contracts stream)
+	useEffect(() => {
+		const apiBase = getApiBase();
+		if (!apiBase || typeof window === "undefined") return;
+
+		const url = `${apiBase.replace(/\/$/, "")}/api/events/stream`;
+		const eventSource = new EventSource(url);
+		eventSseRef.current = eventSource;
+
+		eventSource.onmessage = (e) => {
+			try {
+				const data = JSON.parse(e.data);
+				if (data.type === "newEvent" && data.event) {
+					const evType = data.event.type || data.event.eventType;
+					if (evType === "ArtSenseCreated") {
+						queryClient.invalidateQueries({
+							queryKey: ["artsense-contract-list"],
+						});
+					}
+				}
+			} catch {
+				// ignore
+			}
+		};
+
+		return () => {
+			eventSource.close();
+			eventSseRef.current = null;
 		};
 	}, [queryClient]);
 
