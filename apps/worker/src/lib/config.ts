@@ -47,3 +47,88 @@ export function getRpcUrl(): string {
 	}
 	return `https://eth-sepolia.g.alchemy.com/v2/${key}`;
 }
+
+// --- Backfill rate limit parametreleri (Alchemy Free tier için) ---
+
+/** getLogs başına blok sayısı. Alchemy Free: max 10. PAYG: 100–1000. */
+export function getChunkSize(): number {
+	const raw = process.env.ALCHEMY_GETLOGS_BLOCK_RANGE;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 1) return Math.min(n, 10_000);
+	}
+	return 10;
+}
+
+/** Chunk'lar arası bekleme (ms). 200–400 önerilir. */
+export function getChunkDelayMs(): number {
+	const raw = process.env.BACKFILL_CHUNK_DELAY_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 250;
+}
+
+/** getBlock paralel batch boyutu. */
+export function getBlockBatchSize(): number {
+	const raw = process.env.BACKFILL_BLOCK_BATCH_SIZE;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 1) return Math.min(n, 50);
+	}
+	return 5;
+}
+
+/** getBlock batch'leri arası bekleme (ms). */
+export function getBlockDelayMs(): number {
+	const raw = process.env.BACKFILL_BLOCK_DELAY_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 120;
+}
+
+/** Kontratlar arası bekleme (ms). */
+export function getEntityDelayMs(): number {
+	const raw = process.env.BACKFILL_ENTITY_DELAY_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 300;
+}
+
+/** 429 durumunda tekrar deneme sayısı. */
+export function getRetryCount(): number {
+	const raw = process.env.BACKFILL_RETRY_COUNT;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 4;
+}
+
+/** Exponential backoff başlangıç (ms). */
+export function getRetryInitialMs(): number {
+	const raw = process.env.BACKFILL_RETRY_INITIAL_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 1000;
+}
+
+/**
+ * Kontratın deploy edildiği blok numarası.
+ * CONTRACT_DEPLOYMENT_BLOCK env yoksa foundry/broadcast run-latest'ten bilinen değer kullanılır.
+ */
+export function getDeploymentBlock(): number {
+	const raw = process.env.CONTRACT_DEPLOYMENT_BLOCK;
+	if (raw) {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 10_131_453; // Sepolia deploy from foundry/broadcast
+}

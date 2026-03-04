@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { processArtsenseWebhook } from "../lib/webhook.js";
 import { processFactoryWebhook } from "../lib/factory-webhook-handler.js";
-import { performGapBackfill } from "../lib/gap-backfill.js";
+import { runBackfill } from "../lib/backfill.js";
+import { acquireBackfillLock, releaseBackfillLock } from "../lib/backfill-lock.js";
 import { setWebhookError, clearWebhookError, getSystemStatus } from "@fragmented-art/db";
 import { createAlert } from "../lib/alert.js";
 
@@ -102,6 +103,12 @@ router.post("/artsense", async (req: Request, res: Response) => {
 							code: "webhook_recovered",
 							message: "ArtSense webhook başarılı, önceki hata temizlendi",
 						}).catch((err) => console.error("[webhook/artsense] Alert error:", err));
+						// Webhook recovery: backfill tetikle (fire-and-forget)
+						if (acquireBackfillLock()) {
+							runBackfill({ trigger: "webhook_recovery" })
+								.catch((err) => console.error("[webhook/artsense] Backfill error:", err))
+								.finally(() => releaseBackfillLock());
+						}
 					}
 					console.log(`[webhook/artsense] ✅ ${result.eventsProcessed} events in ${Date.now() - startTime}ms`);
 					return res.json({
@@ -128,23 +135,27 @@ router.post("/artsense", async (req: Request, res: Response) => {
 			type: "operational",
 			severity: "high",
 			code: "webhook_fail",
-			message: "ArtSense webhook tüm retry'lardan sonra başarısız, Gap Backfill tetiklendi",
+			message: "ArtSense webhook tüm retry'lardan sonra başarısız, Backfill tetiklendi",
 			metadata: { attempts: MAX_RETRIES + 1, lastError: lastError ?? "Unknown" },
 		}).catch(() => {});
 
-		performGapBackfill()
-			.then((added) => {
-				if (added !== null) console.log(`[webhook/artsense] 🔄 Gap backfill: ${added} events`);
-				else console.error("[webhook/artsense] ❌ Gap backfill failed");
-			})
-			.catch((err) => console.error("[webhook/artsense] Gap backfill error:", err));
+		if (acquireBackfillLock()) {
+			runBackfill({ trigger: "manual" })
+				.then(({ processed, eventsAdded }) => {
+					console.log(`[webhook/artsense] 🔄 Backfill: ${processed} entities, ${eventsAdded} events`);
+				})
+				.catch((err) => console.error("[webhook/artsense] Backfill error:", err))
+				.finally(() => releaseBackfillLock());
+		} else {
+			console.log("[webhook/artsense] ⏭️ Backfill already in progress, skipping");
+		}
 
 		return res.status(500).json({
 			error: "Webhook processing failed after retries",
 			message: lastError ?? "Unknown error",
 			requestId,
 			retries: MAX_RETRIES + 1,
-			gapBackfillTriggered: true,
+			backfillTriggered: true,
 			timestamp: new Date().toISOString(),
 		});
 	} catch (error) {

@@ -1,13 +1,10 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { triggerGapBackfill, triggerStatsBackfill, triggerIncrementalBackfill, type IncrementalBackfillResponse } from "@/lib/api";
+import { useState, useMemo } from "react";
 import { useEventStats, useEventStream } from "@/lib/hooks";
 import { EventGroups } from "./EventGroups";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { ContractLabel } from "@/components/ContractLabel";
-
-const BACKFILL_STORAGE_KEY = "incremental_backfill_state";
 
 function formatEventType(type: string): string {
 	return type.replace(/([A-Z])/g, " $1").trim();
@@ -28,94 +25,6 @@ export default function EventsPage() {
 	const [filterTokenId, setFilterTokenId] = useState<string>("");
 	const [filterUser, setFilterUser] = useState<string>("");
 	const [showAdvanced, setShowAdvanced] = useState(false);
-	const [gapBackfillLoading, setGapBackfillLoading] = useState(false);
-	const [gapBackfillError, setGapBackfillError] = useState<string | null>(null);
-	const [statsBackfillLoading, setStatsBackfillLoading] = useState(false);
-	const [statsBackfillError, setStatsBackfillError] = useState<string | null>(null);
-	const [incrementalBackfillLoading, setIncrementalBackfillLoading] = useState(false);
-	const [incrementalBackfillError, setIncrementalBackfillError] = useState<string | null>(null);
-	const [incrementalBackfillProgress, setIncrementalBackfillProgress] = useState<{
-		fromBlock: number;
-		toBlock: number;
-		currentBlock: number;
-		added: number;
-		total: number;
-		targetBlock?: number;
-	} | null>(null);
-
-	// Sayfa yüklendiğinde localStorage'dan backfill state'ini kontrol et
-	useEffect(() => {
-		if (typeof window === "undefined") return;
-
-		// Error state'ini temizle (sayfa yenilendiğinde veya geri dönüldüğünde)
-		setIncrementalBackfillError(null);
-
-		const savedState = localStorage.getItem(BACKFILL_STORAGE_KEY);
-		if (savedState) {
-			try {
-				const state = JSON.parse(savedState);
-				if (state.loading && state.nextFromBlock !== null && state.nextFromBlock !== undefined) {
-					// Devam eden bir backfill var, devam ettir
-					setIncrementalBackfillLoading(true);
-					setIncrementalBackfillProgress({
-						fromBlock: state.fromBlock || 0,
-						toBlock: state.toBlock || 0,
-						currentBlock: state.currentBlock || 0,
-						added: state.added || 0,
-						total: state.total || 0,
-						targetBlock: state.targetBlock,
-					});
-					// Otomatik olarak devam ettir (async wrapper)
-					handleIncrementalBackfillContinue(state.nextFromBlock, state.added || 0, state.total || 0).catch((err) => {
-						console.error("[events] Failed to continue backfill:", err);
-						setIncrementalBackfillLoading(false);
-						setIncrementalBackfillError("Sayfa yenilendi, devam ederken hata oluştu");
-						localStorage.removeItem(BACKFILL_STORAGE_KEY);
-					});
-				} else {
-					// Loading false ama progress varsa, sadece progress'i göster (tamamlanmış)
-					if (state.fromBlock !== undefined || state.toBlock !== undefined) {
-						setIncrementalBackfillProgress({
-							fromBlock: state.fromBlock || 0,
-							toBlock: state.toBlock || 0,
-							currentBlock: state.currentBlock || state.toBlock || 0,
-							added: state.added || 0,
-							total: state.total || 0,
-							targetBlock: state.targetBlock,
-						});
-						// Birkaç saniye sonra temizle
-						setTimeout(() => {
-							setIncrementalBackfillProgress(null);
-							localStorage.removeItem(BACKFILL_STORAGE_KEY);
-						}, 5000);
-					}
-				}
-			} catch (e) {
-				console.error("[events] Failed to restore backfill state:", e);
-				localStorage.removeItem(BACKFILL_STORAGE_KEY);
-			}
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []); // Sadece mount'ta çalışmalı
-
-	// Backfill state'ini localStorage'a kaydet
-	const saveBackfillState = (state: {
-		loading: boolean;
-		nextFromBlock: number | null;
-		fromBlock?: number;
-		toBlock?: number;
-		currentBlock?: number;
-		added?: number;
-		total?: number;
-		targetBlock?: number;
-	}) => {
-		if (typeof window === "undefined") return;
-		if (state.loading) {
-			localStorage.setItem(BACKFILL_STORAGE_KEY, JSON.stringify(state));
-		} else {
-			localStorage.removeItem(BACKFILL_STORAGE_KEY);
-		}
-	};
 
 	const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useEventStats({
 		address: filterAddress.trim() || undefined,
@@ -154,165 +63,6 @@ export default function EventsPage() {
 		[events],
 	);
 
-	const handleIncrementalBackfillContinue = async (
-		startFromBlock: number | undefined,
-		initialAdded: number = 0,
-		initialProcessed: number = 0,
-	) => {
-		setIncrementalBackfillError(null);
-		setIncrementalBackfillLoading(true);
-		
-		let nextFromBlock: number | undefined = startFromBlock;
-		let totalAdded = initialAdded;
-		let totalProcessed = initialProcessed;
-		let lastResult: IncrementalBackfillResponse | null = null;
-		
-		try {
-			// Chunk'ları işle
-			let result: IncrementalBackfillResponse;
-			
-			do {
-				result = await triggerIncrementalBackfill({
-					fromBlock: nextFromBlock,
-					maxBlocks: 1000, // Her chunk'ta 1000 blok işle
-				});
-				
-				lastResult = result;
-				totalAdded += result.added;
-				totalProcessed += result.processedBlocks;
-				
-				// Progress'i güncelle
-				const progress = {
-					fromBlock: result.fromBlock,
-					toBlock: result.toBlock,
-					currentBlock: result.toBlock,
-					added: totalAdded,
-					total: totalProcessed,
-					targetBlock: result.targetBlock,
-				};
-				setIncrementalBackfillProgress(progress);
-				
-				// State'i localStorage'a kaydet
-				saveBackfillState({
-					loading: result.hasMore,
-					nextFromBlock: result.nextFromBlock,
-					fromBlock: result.fromBlock,
-					toBlock: result.toBlock,
-					currentBlock: result.toBlock,
-					added: totalAdded,
-					total: totalProcessed,
-					targetBlock: result.targetBlock,
-				});
-				
-				// Event'leri yenile (her chunk'tan sonra)
-				await fetchEvents();
-				
-				// Eğer daha fazla varsa devam et
-				if (result.hasMore && result.nextFromBlock !== null) {
-					nextFromBlock = result.nextFromBlock;
-					// Rate limit için kısa bir bekleme
-					await new Promise((resolve) => setTimeout(resolve, 500));
-				} else {
-					break;
-				}
-			} while (result.hasMore);
-			
-			// İstatistikleri yenile
-			refetchStats();
-			
-			// Başarı - state'i temizle
-			if (lastResult) {
-				setIncrementalBackfillProgress({
-					fromBlock: lastResult.fromBlock,
-					toBlock: lastResult.toBlock,
-					currentBlock: lastResult.toBlock,
-					added: totalAdded,
-					total: totalProcessed,
-					targetBlock: lastResult.targetBlock,
-				});
-			}
-			saveBackfillState({ loading: false, nextFromBlock: null });
-		} catch (err) {
-			const errorMessage = (typeof err === "object" && err !== null && "message" in err 
-				? String((err as Error).message) 
-				: "Failed to load history incrementally");
-			
-			// 429 hatası durumunda state'i koru (tekrar denemek için)
-			// Ancak error'ı localStorage'a kaydetme, sadece loading state'ini koru
-			if (errorMessage.includes("429") || errorMessage.includes("rate limit") || errorMessage.includes("already in progress")) {
-				// Rate limit veya lock hatası durumunda state'i koru, ama error'ı kaydetme
-				saveBackfillState({
-					loading: true,
-					nextFromBlock: nextFromBlock ?? null,
-					added: totalAdded,
-					total: totalProcessed,
-					fromBlock: lastResult?.fromBlock,
-					toBlock: lastResult?.toBlock,
-					currentBlock: lastResult?.toBlock,
-					targetBlock: lastResult?.targetBlock,
-				});
-			} else {
-				// Diğer hatalar için state'i temizle
-				saveBackfillState({ loading: false, nextFromBlock: null });
-			}
-			
-			setIncrementalBackfillError(errorMessage);
-			console.error("[events] Incremental backfill error:", err);
-		} finally {
-			setIncrementalBackfillLoading(false);
-			// Progress'i birkaç saniye sonra temizle (sadece tamamlandıysa)
-			if (!incrementalBackfillError) {
-				setTimeout(() => {
-					setIncrementalBackfillProgress(null);
-				}, 5000);
-			}
-		}
-	};
-
-	const handleIncrementalBackfill = async () => {
-		// Eğer zaten devam eden bir backfill varsa, devam ettir
-		const savedState = localStorage.getItem(BACKFILL_STORAGE_KEY);
-		if (savedState) {
-			try {
-				const state = JSON.parse(savedState);
-				if (state.loading && state.nextFromBlock !== null) {
-					await handleIncrementalBackfillContinue(
-						state.nextFromBlock,
-						state.added || 0,
-						state.total || 0,
-					);
-					return;
-				}
-			} catch (e) {
-				console.error("[events] Failed to parse saved state:", e);
-			}
-		}
-		
-		// Yeni backfill başlat
-		await handleIncrementalBackfillContinue(undefined, 0, 0);
-	};
-
-	const handleGapBackfill = async () => {
-		setGapBackfillError(null);
-		setGapBackfillLoading(true);
-		try {
-			const data = await triggerGapBackfill();
-			if (data.success) {
-				await fetchEvents();
-				refetchStats();
-			} else {
-				throw new Error(data.error || "Gap backfill failed");
-			}
-		} catch (err) {
-			setGapBackfillError(
-				(typeof err === "object" && err !== null && "message" in err ? String((err as Error).message) : "Failed to fill gap"),
-			);
-			console.error("[events] Gap backfill error:", err);
-		} finally {
-			setGapBackfillLoading(false);
-		}
-	};
-
 	const handleClearFilters = () => {
 		setFilterType("all");
 		setFilterAllContracts(false);
@@ -323,22 +73,6 @@ export default function EventsPage() {
 		setFilterTxHash("");
 		setFilterTokenId("");
 		setFilterUser("");
-	};
-
-	const handleStatsBackfill = async () => {
-		setStatsBackfillError(null);
-		setStatsBackfillLoading(true);
-		try {
-			await triggerStatsBackfill();
-			refetchStats();
-		} catch (err) {
-			setStatsBackfillError(
-				(typeof err === "object" && err !== null && "message" in err ? String((err as Error).message) : "Stats backfill failed"),
-			);
-			console.error("[events] Stats backfill error:", err);
-		} finally {
-			setStatsBackfillLoading(false);
-		}
 	};
 
 	const eventTypes = [
@@ -385,103 +119,14 @@ export default function EventsPage() {
 				</div>
 			</header>
 
-			{/* Incremental Backfill Progress Banner - Sayfanın üst kısmında kalıcı gösterim */}
-			{(incrementalBackfillLoading || incrementalBackfillProgress || incrementalBackfillError) && (
-				<div className={`mb-6 rounded-xl border p-4 ${
-					incrementalBackfillError 
-						? "border-red-500 bg-red-50 dark:border-red-600 dark:bg-red-950/40"
-						: "border-emerald-500 bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-950/40"
-				}`}>
-					<div className="flex items-start justify-between gap-4">
-						<div className="flex items-start gap-3 flex-1">
-							{incrementalBackfillLoading && (
-								<div className="mt-0.5 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent dark:border-emerald-400" />
-							)}
-							<div className="flex-1">
-								<div className={`font-semibold ${
-									incrementalBackfillError
-										? "text-red-900 dark:text-red-100"
-										: "text-emerald-900 dark:text-emerald-100"
-								}`}>
-									{incrementalBackfillError 
-										? "Geçmiş yükleme hatası" 
-										: incrementalBackfillLoading 
-											? "Geçmiş yükleniyor..." 
-											: "Geçmiş yükleme tamamlandı"}
-								</div>
-								{incrementalBackfillProgress && !incrementalBackfillError && (
-									<div className="mt-1 text-sm text-emerald-700 dark:text-emerald-300">
-										Block {incrementalBackfillProgress.currentBlock.toLocaleString()} → {incrementalBackfillProgress.fromBlock.toLocaleString()}
-										{incrementalBackfillProgress.targetBlock && (
-											<span> (hedef: {incrementalBackfillProgress.targetBlock.toLocaleString()})</span>
-										)}
-										{" • "}
-										{incrementalBackfillProgress.added.toLocaleString()} event eklendi
-										{incrementalBackfillProgress.total > 0 && (
-											<span> ({incrementalBackfillProgress.total.toLocaleString()} blok işlendi)</span>
-										)}
-									</div>
-								)}
-								{incrementalBackfillError && (
-									<div className="mt-1 text-sm text-red-700 dark:text-red-300">
-										{incrementalBackfillError}
-										{incrementalBackfillProgress && (
-											<span className="ml-2">
-												• {incrementalBackfillProgress.added.toLocaleString()} event eklendi
-											</span>
-										)}
-									</div>
-								)}
-							</div>
-						</div>
-						{incrementalBackfillError && (
-							<button
-								onClick={() => {
-									setIncrementalBackfillError(null);
-									if (incrementalBackfillProgress) {
-										const savedState = localStorage.getItem(BACKFILL_STORAGE_KEY);
-										if (savedState) {
-											try {
-												const state = JSON.parse(savedState);
-												if (state.nextFromBlock !== null) {
-													handleIncrementalBackfillContinue(state.nextFromBlock, state.added || 0, state.total || 0);
-												}
-											} catch (e) {
-												console.error("[events] Failed to retry:", e);
-											}
-										}
-									}
-								}}
-								className="shrink-0 rounded-full border border-red-600 bg-red-100 px-3 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-200 dark:border-red-500 dark:bg-red-900/50 dark:text-red-300 dark:hover:bg-red-900/70"
-							>
-								Tekrar Dene
-							</button>
-						)}
-					</div>
-				</div>
-			)}
-
 			{/* Stats summary */}
 			{!statsLoading && stats && (
 				<div className="mb-6 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
-					<div className="mb-2 flex items-center justify-between">
+					<div className="mb-2">
 						<h2 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
 							Event İstatistikleri
 						</h2>
-						<button
-							onClick={handleStatsBackfill}
-							disabled={statsBackfillLoading}
-							className="rounded-full border border-amber-500 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50"
-							title="Mevcut event'lerden EventStats tablosunu doldur"
-						>
-							{statsBackfillLoading ? "Yükleniyor…" : "Stats Backfill"}
-						</button>
 					</div>
-					{statsBackfillError && (
-						<p className="mb-2 text-xs text-red-600 dark:text-red-400">
-							{statsBackfillError}
-						</p>
-					)}
 					<div className="flex flex-wrap gap-4 text-sm">
 						<span className="rounded-full bg-neutral-100 px-3 py-1 dark:bg-neutral-800">
 							Toplam: <b>{stats.total}</b>
@@ -499,8 +144,7 @@ export default function EventsPage() {
 					</div>
 					{Object.keys(stats.byType).length === 0 && stats.total === 0 && (
 						<p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-							Henüz istatistik yok. Event eklendikçe veya &quot;Stats Backfill&quot;
-							ile mevcut event'lerden oluşturulur.
+							Henüz istatistik yok. Event eklendikçe otomatik oluşturulur.
 						</p>
 					)}
 				</div>
@@ -567,28 +211,7 @@ export default function EventsPage() {
 					>
 						Filtreleri sıfırla
 					</button>
-				<button
-					onClick={handleIncrementalBackfill}
-					disabled={incrementalBackfillLoading}
-					className="rounded-full border border-emerald-500 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
-					title="Rate limit'lere takılmadan peyderpey tüm geçmişi yükle"
-				>
-					{incrementalBackfillLoading ? "Yükleniyor…" : "Tüm geçmişi yükle"}
-				</button>
-				<button
-					onClick={handleGapBackfill}
-					disabled={gapBackfillLoading}
-					className="rounded-full border border-blue-500 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-600 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
-					title="Eksik event'leri doldur (DB'deki son block'tan güncel block'a kadar)"
-				>
-					{gapBackfillLoading ? "Yükleniyor…" : "Gap Backfill"}
-				</button>
-				{gapBackfillError && (
-					<span className="text-sm text-red-600 dark:text-red-400">
-						{gapBackfillError}
-					</span>
-				)}
-					<span className="ml-2 h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700" />
+					<span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-neutral-700" />
 					{eventTypes.map((type) => (
 						<button
 							key={type}
@@ -695,9 +318,7 @@ export default function EventsPage() {
 			{!loading && filteredEvents.length === 0 && (
 				<div className="rounded-xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
 					<p className="text-neutral-500 dark:text-neutral-400">
-						Henüz event yok. Kontrattan event yayıldıkça burada görünecek; creation
-						anından itibaren tüm geçmişi görmek için &quot;Tüm geçmişi yükle&quot;
-						butonuna tıklayın.
+						Henüz event yok. Kontrattan event yayıldıkça burada görünecek.
 					</p>
 				</div>
 			)}

@@ -2,13 +2,13 @@
 /**
  * Contract adreslerini LatestDeployment.json'dan alır.
  * Faz 5: Dashboard kontrat listesi için Factory kullanır; bu adresler sadece
- * getArtSenseV3Contract fallback ve worker gap-backfill için kullanılır.
+ * getArtSenseV3Contract fallback için kullanılır.
  */
 import { getArtSenseV3Address, getChainId, type NetworkName } from "./deployment.js";
 
 /**
  * ArtSenseV3 Sepolia adresini LatestDeployment.json'dan alır.
- * @deprecated Faz 5: Dashboard artık Factory'den liste alır; sadece fallback/gap-backfill için.
+ * @deprecated Faz 5: Dashboard artık Factory'den liste alır; sadece fallback için.
  */
 export const ARTSENSE_V3_SEPOLIA_ADDRESS: `0x${string}` =
 	(getArtSenseV3Address("sepolia") ??

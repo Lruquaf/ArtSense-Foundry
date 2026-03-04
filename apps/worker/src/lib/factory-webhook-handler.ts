@@ -13,7 +13,8 @@ import { addKnownContract, addEvent, type ParsedEvent, type EventType } from "@f
 import { verifyAlchemySignature, parseFactoryWebhook } from "./webhook.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { createAlert } from "./alert.js";
-import { performBackfillForNewContract } from "./gap-backfill.js";
+import { runBackfill } from "./backfill.js";
+import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
 import { emitNewEvents } from "./sse-emitter.js";
 import { getRpcUrl } from "./config.js";
 
@@ -163,14 +164,17 @@ export async function processFactoryWebhook(
 		}).catch((err) => console.error("[factory-webhook] createAlert error:", err));
 	}
 
-	// Creation block'tan current block'a backfill – yanıtı beklemeden arka planda
-	performBackfillForNewContract(addr, result.blockNumber)
-		.then((added) => {
-			if (added !== null && added > 0) {
-				console.log(`[factory-webhook] ✅ New contract backfill: ${added} events for ${addr}`);
-			}
-		})
-		.catch((err) => console.error("[factory-webhook] performBackfillForNewContract error:", err));
+	// Yeni kontrat: runBackfill entity listesinde (backfill_state yok → createdAtBlock - 1)
+	if (acquireBackfillLock()) {
+		runBackfill({ trigger: "manual" })
+			.then(({ processed, eventsAdded }) => {
+				if (eventsAdded > 0) {
+					console.log(`[factory-webhook] ✅ Backfill: ${processed} entities, ${eventsAdded} events`);
+				}
+			})
+			.catch((err) => console.error("[factory-webhook] Backfill error:", err))
+			.finally(() => releaseBackfillLock());
+	}
 
 	return { success: true, newContractAddress: addr };
 }

@@ -64,8 +64,7 @@ npm start
 - `GET /api/events` - Query events
 - `GET /api/events/stream` - SSE stream of new events
 - `GET /api/events/stats` - Event statistics
-- `POST /api/events/backfill-incremental` - Manual incremental backfill
-- `POST /api/events/gap-backfill` - Manual gap backfill
+- `POST /api/events/backfill` - Birleşik backfill motoru (tüm entity'ler: ArtSense + Factory)
 - `GET /api/alerts` - Query alerts
 - `GET /api/alerts/stream` - SSE stream of new alerts
 - `GET /api/health` - Health check

@@ -94,6 +94,62 @@ function ContractDropdown() {
 	);
 }
 
+/** Backfill durumu: ok / running / error – Navbar'da kompakt gösterim */
+function BackfillStatus() {
+	const { data: status, isLoading, error } = useSystemStatus();
+
+	if (isLoading || error || !status) return null;
+
+	const { backfill } = status;
+	const isRunning = backfill?.isRunning ?? false;
+	const hasError = backfill?.lastErrorAt !== null;
+	const lastRunAt = backfill?.lastRunAt;
+	const lastRunSummary = backfill?.lastRunSummary;
+
+	if (isRunning) {
+		return (
+			<span className="flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+				<span className="h-2 w-2 animate-pulse rounded-full bg-blue-500" />
+				Backfill çalışıyor
+			</span>
+		);
+	}
+
+	if (hasError) {
+		return (
+			<span className="flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300" title={backfill?.lastError ?? undefined}>
+				<span className="h-2 w-2 rounded-full bg-red-500" />
+				Backfill: Hata
+			</span>
+		);
+	}
+
+	// OK – son çalışma bilgisi
+	if (lastRunAt && lastRunSummary) {
+		const ago = formatTimeAgo(new Date(lastRunAt));
+		return (
+			<span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" title={`Son: ${lastRunSummary.processed} entity, ${lastRunSummary.eventsAdded} event`}>
+				<span className="h-2 w-2 rounded-full bg-emerald-500" />
+				Backfill: OK ({ago})
+			</span>
+		);
+	}
+
+	return (
+		<span className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+			Backfill: —
+		</span>
+	);
+}
+
+function formatTimeAgo(date: Date): string {
+	const sec = Math.floor((Date.now() - date.getTime()) / 1000);
+	if (sec < 60) return "az önce";
+	if (sec < 3600) return `${Math.floor(sec / 60)} dk önce`;
+	if (sec < 86400) return `${Math.floor(sec / 3600)} sa önce`;
+	return `${Math.floor(sec / 86400)} gün önce`;
+}
+
 function SystemStatusBanner() {
 	const { data: status, isLoading, error } = useSystemStatus();
 
@@ -186,6 +242,7 @@ export function Navigation() {
 		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
 			<SystemStatusBanner />
 			<div className="flex flex-wrap items-center gap-4 py-2">
+				<BackfillStatus />
 				<div className="flex items-center gap-1">
 					{navItems.map((item) => {
 						const isActive = pathname === item.href;

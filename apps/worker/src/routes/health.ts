@@ -1,16 +1,18 @@
 import { Router, type Request, type Response } from "express";
 import { getSystemStatus } from "@fragmented-art/db";
+import { getBackfillStatus } from "../lib/backfill.js";
 
 const router = Router();
 
 /**
  * GET /api/health - System health ve status bilgisi
- * Webhook ve backfill hata durumlarını döndürür
+ * Webhook ve backfill hata durumlarını, backfill son çalışma bilgisini döndürür
  */
 router.get("/", async (_req: Request, res: Response) => {
 	try {
 		const status = await getSystemStatus();
-		
+		const backfill = getBackfillStatus();
+
 		// Status belirleme: Her iki alan da null ise "ok", en az biri dolu ise "degraded"
 		const isHealthy = !status.webhookLastErrorAt && !status.backfillLastErrorAt;
 		const systemStatus = isHealthy ? "ok" : "degraded";
@@ -24,6 +26,9 @@ router.get("/", async (_req: Request, res: Response) => {
 			backfill: {
 				lastErrorAt: status.backfillLastErrorAt?.toISOString() ?? null,
 				lastError: status.backfillLastError ?? null,
+				lastRunAt: backfill.lastRunAt,
+				lastRunSummary: backfill.lastRunSummary,
+				isRunning: backfill.isRunning,
 			},
 			timestamp: new Date().toISOString(),
 		});

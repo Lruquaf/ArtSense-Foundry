@@ -69,6 +69,16 @@ model Alert {
 	@@map("alerts")
 }
 
+/// Backfill motorunun işlediği son blok – her kontrat/Factory için ayrı
+/// MAX(blockNumber) kullanılamaz: Webhook backfill'den önce event ekleyebilir; ara bloklar eksik kalır.
+model BackfillState {
+	contractAddress   String   @id // lowercase
+	lastBackfillBlock BigInt   // Backfill'in işlediği en yüksek blok
+	updatedAt         DateTime @updatedAt
+
+	@@map("backfill_state")
+}
+
 /// Bilinen ArtSense kontratları (Factory'den oluşturulan)
 /// 4.2C: name/symbol alert metadata için; subgraph veya Factory ile senkron edilir
 model KnownContract {

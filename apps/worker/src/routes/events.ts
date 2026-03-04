@@ -3,25 +3,13 @@ import {
 	getEvents,
 	getEventsByTxHashes,
 	getEventStats,
-	backfillEventStats,
-	addBatchFromBackfill,
-	getMinBlockNumber,
 	serializeEventArgs,
 	type EventType,
 	type ParsedEvent,
 } from "@fragmented-art/db";
-import {
-	fetchHistoricalEventsIncremental,
-	getDeploymentBlock,
-} from "../lib/historical-events.js";
-import { getBlockNumber } from "viem/actions";
-import { createPublicClient, http } from "viem";
-import { sepolia } from "viem/chains";
-import { getRpcUrl } from "../lib/config.js";
-import { performGapBackfill } from "../lib/gap-backfill.js";
+import { runBackfill } from "../lib/backfill.js";
 import { eventEmitter } from "../lib/sse-emitter.js";
 import { acquireBackfillLock, releaseBackfillLock } from "../lib/backfill-lock.js";
-import { backfillFactoryArtSenseCreatedEvents } from "../lib/backfill-factory-events.js";
 
 const router = Router();
 
@@ -172,207 +160,36 @@ router.get("/", async (req: Request, res: Response) => {
 	}
 });
 
-/**
- * POST /api/events/backfill-incremental - Incremental backfill with progress tracking
- * Rate limit'lere takılmadan peyderpey event geçmişini yükler
- * Query params:
- *   - fromBlock: Başlangıç block numarası (opsiyonel, DB'deki en düşük veya deployment block kullanılır)
- *   - maxBlocks: Her çağrıda maksimum kaç blok işlenecek (default: 1000)
- */
-router.post("/backfill-incremental", async (req: Request, res: Response) => {
-	// Lock kontrolü - aynı anda birden fazla backfill çalışmasını engelle
+/** Birleşik backfill handler - tüm entity'ler (ArtSense + Factory) için lastBackfillBlock → currentBlock */
+async function handleBackfill(_req: Request, res: Response): Promise<void> {
 	if (!acquireBackfillLock()) {
-		return res.status(429).json({
+		res.status(429).json({
 			error: "Backfill already in progress",
-			message: "Another backfill operation is currently running. Please wait for it to complete.",
+			message: "Another backfill is running. Please wait.",
 			timestamp: new Date().toISOString(),
 		});
+		return;
 	}
-
 	try {
-		const deploymentBlock = getDeploymentBlock();
-		
-		// Başlangıç block'unu belirle (geriye doğru backfill için)
-		let startBlock: number; // Geriye doğru giderken başlangıç noktası (büyük block)
-		const requestedFromBlock = req.query.fromBlock 
-			? parseInt(String(req.query.fromBlock), 10) 
-			: undefined;
-		
-		if (requestedFromBlock !== undefined && !isNaN(requestedFromBlock)) {
-			startBlock = requestedFromBlock;
-		} else {
-			// DB'deki en düşük block'u bul
-			const minBlock = await getMinBlockNumber();
-			if (minBlock !== null) {
-				// DB'de event var, en düşük block'tan bir önceki block'tan başla (geriye doğru backfill)
-				startBlock = minBlock - 1;
-			} else {
-				// DB'de event yok, güncel block'tan başla
-				const client = createPublicClient({
-					chain: sepolia,
-					transport: http(getRpcUrl()),
-				});
-				const currentBlock = Number(await getBlockNumber(client));
-				startBlock = currentBlock;
-			}
-		}
-
-		// Hedef: deployment block (geriye doğru backfill için hedef)
-		const targetBlock = deploymentBlock;
-
-		const maxBlocks = req.query.maxBlocks 
-			? parseInt(String(req.query.maxBlocks), 10) 
-			: 1000;
-
-		// Geriye doğru backfill: startBlock'tan targetBlock'a kadar
-		// startBlock <= targetBlock ise zaten tamamlanmış demektir
-		if (startBlock <= targetBlock) {
-			return res.json({
-				success: true,
-				added: 0,
-				processedBlocks: 0,
-				fromBlock: startBlock,
-				toBlock: targetBlock,
-				hasMore: false,
-				message: "Already up to date (all blocks processed down to deployment block)",
-				timestamp: new Date().toISOString(),
-			});
-		}
-
-		// Bu chunk'ta işlenecek block range'i: startBlock'tan başla, maxBlocks kadar geriye git
-		const chunkEndBlock = Math.max(targetBlock, startBlock - maxBlocks + 1);
-		const hasMore = chunkEndBlock > targetBlock;
-
-		// Incremental backfill yap (chunkEndBlock'tan startBlock'a kadar - ileriye doğru)
-		const result = await fetchHistoricalEventsIncremental({
-			fromBlock: chunkEndBlock, // Başlangıç: daha küçük block (geriye gittiğimiz için)
-			toBlock: startBlock, // Bitiş: daha büyük block
-			maxBlocksPerChunk: maxBlocks,
-		});
-
-		// Event'leri DB'ye ekle
-		const added = await addBatchFromBackfill(result.events, {
-			onInserted: (e: ParsedEvent) => eventEmitter.emit("newEvent", e),
-		});
-
-		// Sonraki chunk için başlangıç block'u: bu chunk'ın bitiş block'undan bir önceki block
-		const nextStartBlock = hasMore ? chunkEndBlock - 1 : null;
-
-		return res.json({
-			success: true,
-			added,
-			total: result.events.length,
-			processedBlocks: result.processedBlocks,
-			fromBlock: result.fromBlock, // İşlenen range'in başlangıcı
-			toBlock: result.toBlock, // İşlenen range'in bitişi
-			hasMore,
-			nextFromBlock: nextStartBlock, // Sonraki chunk için başlangıç (geriye doğru)
-			targetBlock, // Deployment block (hedef)
-			timestamp: new Date().toISOString(),
-		});
-	} catch (error) {
-		console.error("[events/backfill-incremental] Error:", error);
-		return res.status(500).json({
-			error: "Incremental backfill failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		});
-	} finally {
-		// Lock'u her durumda serbest bırak
-		releaseBackfillLock();
-	}
-});
-
-/**
- * POST /api/events/stats/backfill - Populate EventStats from existing Event rows
- * (Migration sonrası mevcut event'lerden stats tablosunu doldurur)
- */
-router.post("/stats/backfill", async (_req: Request, res: Response) => {
-	try {
-		const processed = await backfillEventStats();
-		return res.json({
+		const { processed, eventsAdded } = await runBackfill({ trigger: "manual" });
+		res.json({
 			success: true,
 			processed,
+			added: eventsAdded,
 			timestamp: new Date().toISOString(),
 		});
 	} catch (error) {
-		console.error("[events/stats/backfill] Error:", error);
-		return res.status(500).json({
-			error: "Stats backfill failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-		});
-	}
-});
-
-/**
- * POST /api/events/gap-backfill - Gap backfill: Fill missing events from last DB block to current
- * (Gap backfill: DB'deki son block'tan güncel block'a kadar eksik event'leri doldurur)
- */
-router.post("/gap-backfill", async (_req: Request, res: Response) => {
-	if (!acquireBackfillLock()) {
-		return res.status(429).json({
-			error: "Backfill already in progress",
-			message: "Another backfill (gap or incremental) is running. Please wait.",
-			timestamp: new Date().toISOString(),
-		});
-	}
-	try {
-		const added = await performGapBackfill();
-		if (added === null) {
-			return res.status(500).json({
-				success: false,
-				error: "Gap backfill failed",
-				timestamp: new Date().toISOString(),
-			});
-		}
-		return res.json({
-			success: true,
-			added,
-			timestamp: new Date().toISOString(),
-		});
-	} catch (error) {
-		console.error("[events/gap-backfill] Error:", error);
-		return res.status(500).json({
-			error: "Gap backfill failed",
+		console.error("[events/backfill] Error:", error);
+		res.status(500).json({
+			error: "Backfill failed",
 			message: error instanceof Error ? error.message : "Unknown error",
 		});
 	} finally {
 		releaseBackfillLock();
 	}
-});
+}
 
-/**
- * POST /api/events/backfill-factory - Factory ArtSenseCreated event'lerini zincirden çekip DB'ye yazar.
- * Factory sekmesinde event'lerin görünmesi için webhook tetiklenmese bile kullanılabilir.
- */
-router.post("/backfill-factory", async (_req: Request, res: Response) => {
-	console.log("[events/backfill-factory] 📥 POST /api/events/backfill-factory requested (zincirden yükle)");
-	try {
-		const result = await backfillFactoryArtSenseCreatedEvents();
-		if (result === null) {
-			console.warn("[events/backfill-factory] ⚠️ Factory not configured, returning 400");
-			return res.status(400).json({
-				success: false,
-				error: "Factory not configured",
-				timestamp: new Date().toISOString(),
-			});
-		}
-		console.log(
-			`[events/backfill-factory] ✅ Done: added=${result.added}, totalInChain=${result.totalInChain}`,
-		);
-		return res.json({
-			success: true,
-			added: result.added,
-			totalInChain: result.totalInChain,
-			timestamp: new Date().toISOString(),
-		});
-	} catch (error) {
-		console.error("[events/backfill-factory] ❌ Error:", error);
-		return res.status(500).json({
-			error: "Backfill factory failed",
-			message: error instanceof Error ? error.message : "Unknown error",
-			timestamp: new Date().toISOString(),
-		});
-	}
-});
+/** POST /api/events/backfill - Birleşik backfill motoru (runBackfill) */
+router.post("/backfill", handleBackfill);
 
 export default router;

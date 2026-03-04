@@ -10,9 +10,10 @@ import { sepolia } from "viem/chains";
 import { getArtSenseFactoryAddress, getArtSenseFactoryABI, type HexAddress } from "@fragmented-art/contracts";
 import { addKnownContract, addEvent, getKnownContracts } from "@fragmented-art/db";
 import type { ParsedEvent } from "@fragmented-art/db";
-import { getDeploymentBlock } from "./historical-events.js";
+import { getDeploymentBlock } from "./config.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
-import { performBackfillForNewContract } from "./gap-backfill.js";
+import { runBackfill } from "./backfill.js";
+import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
 import { emitNewEvents } from "./sse-emitter.js";
 
 function getFactoryAddress(): HexAddress | null {
@@ -150,6 +151,7 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 			}
 			const rowByAddress = new Map(rows.map((r) => [r.artsense.toLowerCase(), r]));
 			const factoryAddrLower = factoryAddress.toLowerCase();
+			let recoveredCount = 0;
 			for (const addr of missing) {
 				const info = creationInfoByAddress.get(addr);
 				if (info === undefined) continue;
@@ -194,9 +196,17 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 				} catch (e) {
 					console.warn("[sync-known-contracts] Recovered contract but variable update failed:", addr, e);
 				}
-				await performBackfillForNewContract(addr, info.blockNumber);
 				knownSet.add(addr);
+				recoveredCount++;
 				console.log("[sync-known-contracts] Recovered missed ArtSense:", addr, "block", info.blockNumber);
+			}
+			if (recoveredCount > 0 && acquireBackfillLock()) {
+				runBackfill({ trigger: "manual" })
+					.then(({ processed, eventsAdded }) => {
+						console.log(`[sync-known-contracts] ✅ Backfill: ${processed} entities, ${eventsAdded} events`);
+					})
+					.catch((e) => console.error("[sync-known-contracts] Backfill error:", e))
+					.finally(() => releaseBackfillLock());
 			}
 		}
 	}

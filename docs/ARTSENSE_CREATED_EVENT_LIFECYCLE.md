@@ -196,7 +196,7 @@ Alchemy aynı event’i birden fazla kez gönderebilir; duplicate insert yapılm
 
 ## 10. Yeni Kontrat İçin Backfill
 
-**Dosya:** `apps/worker/src/lib/factory-webhook-handler.ts` → `performBackfillForNewContract(addr, result.blockNumber)`
+**Dosya:** `apps/worker/src/lib/factory-webhook-handler.ts` → `runBackfill({ trigger: "manual" })`
 
 - Yeni ArtSense kontratının creation block’undan güncel block’a kadar zincirden event’ler çekilir ve DB’ye eklenir (ArtSense event’leri, ArtSenseCreated değil). Yanıt beklenmez; arka planda çalışır.
 
@@ -249,7 +249,8 @@ Tablo sütunları: Date (formatTimestamp), Contract (name, symbol, artsense link
 
 Butonlar:
 - **Yenile:** `fetchEvents()` — aynı GET /api/events çağrısını tekrarlar.
-- **Zincirden yükle:** `POST /api/events/backfill-factory` → worker zincirden ArtSenseCreated’ları çekip DB’ye yazar, ardından `fetchEvents()`.
+
+Backfill: Birleşik backfill motoru (`POST /api/events/backfill`) worker tarafında otomatik tetiklenir; manuel "Zincirden yükle" butonu kaldırıldı.
 
 ---
 
@@ -267,7 +268,7 @@ Alchemy (Factory event)
   → GET /api/events/stream dinleyenlere  → data: {"type":"newEvent","event":{...}}\n\n
   → updateCustomWebhookVariable(...)     → Alchemy ArtSense webhook addresses
   → createAlert(artsense_created)        → alerts tablosu
-  → performBackfillForNewContract(...)   → arka planda yeni kontrat event’leri
+  → runBackfill(...)   → arka planda yeni kontrat event’leri
 
 Dashboard (Factory sekmesi):
   → useEventStream({ filterType: "ArtSenseCreated", filterAddress: "" })

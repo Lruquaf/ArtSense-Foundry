@@ -11,6 +11,9 @@ export interface SystemStatus {
 	backfill: {
 		lastErrorAt: string | null;
 		lastError: string | null;
+		lastRunAt: string | null;
+		lastRunSummary: { processed: number; eventsAdded: number; trigger: string } | null;
+		isRunning: boolean;
 	};
 	timestamp: string;
 }
@@ -205,32 +208,6 @@ export async function fetchEventStats(params?: {
 }
 
 /**
- * Trigger stats backfill (populate EventStats from existing events)
- */
-export async function triggerStatsBackfill(): Promise<{
-	success: boolean;
-	processed?: number;
-	error?: string;
-	timestamp: string;
-}> {
-	const apiBase = getApiBaseUrl();
-
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
-	}
-
-	const url = `${apiBase.replace(/\/$/, "")}/api/events/stats/backfill`;
-	const response = await fetch(url, { method: "POST" });
-	const data = await response.json();
-
-	if (!response.ok) {
-		throw new Error(data.message || data.error || "Stats backfill failed");
-	}
-
-	return data;
-}
-
-/**
  * Fetch alerts from worker API
  */
 export async function fetchAlerts(params?: {
@@ -266,97 +243,3 @@ export async function fetchAlerts(params?: {
 	return response.json();
 }
 
-/**
- * Trigger gap backfill manually
- */
-export async function triggerGapBackfill(): Promise<{
-	success: boolean;
-	added?: number;
-	error?: string;
-	timestamp: string;
-}> {
-	const apiBase = getApiBaseUrl();
-	
-	// SSR sırasında veya API URL yoksa hata fırlatma
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
-	}
-
-	try {
-		const url = `${apiBase.replace(/\/$/, "")}/api/events/gap-backfill`;
-		const response = await fetch(url, {
-			method: "POST",
-		});
-
-		const data = await response.json();
-
-		if (!response.ok) {
-			throw new Error(data.message || data.error || "Gap backfill failed");
-		}
-
-		return data;
-	} catch (error) {
-		// Network errors veya diğer hatalar için
-		if (error instanceof TypeError && error.message.includes("fetch")) {
-			throw new Error("Worker API is not available");
-		}
-		throw error;
-	}
-}
-
-/**
- * Incremental backfill response
- */
-export interface IncrementalBackfillResponse {
-	success: boolean;
-	added: number;
-	total: number;
-	processedBlocks: number;
-	fromBlock: number;
-	toBlock: number;
-	hasMore: boolean;
-	nextFromBlock: number | null;
-	targetBlock?: number; // Deployment block (hedef)
-	message?: string;
-	timestamp: string;
-}
-
-/**
- * Trigger incremental backfill - Rate limit'lere takılmadan peyderpey event geçmişini yükler
- */
-export async function triggerIncrementalBackfill(params?: {
-	fromBlock?: number;
-	maxBlocks?: number;
-}): Promise<IncrementalBackfillResponse> {
-	const apiBase = getApiBaseUrl();
-	
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
-	}
-
-	const search = new URLSearchParams();
-	if (params?.fromBlock !== undefined) search.set("fromBlock", String(params.fromBlock));
-	if (params?.maxBlocks !== undefined) search.set("maxBlocks", String(params.maxBlocks));
-
-	const qs = search.toString();
-	const url = `${apiBase.replace(/\/$/, "")}/api/events/backfill-incremental${qs ? `?${qs}` : ""}`;
-	
-	try {
-		const response = await fetch(url, {
-			method: "POST",
-		});
-
-		const data = await response.json();
-
-		if (!response.ok) {
-			throw new Error(data.message || data.error || "Incremental backfill failed");
-		}
-
-		return data;
-	} catch (error) {
-		if (error instanceof TypeError && error.message.includes("fetch")) {
-			throw new Error("Worker API is not available");
-		}
-		throw error;
-	}
-}

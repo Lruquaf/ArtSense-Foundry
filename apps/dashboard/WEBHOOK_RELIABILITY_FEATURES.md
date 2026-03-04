@@ -19,20 +19,13 @@ Bu dokümanda webhook güvenilirlik özelliklerinin frontend entegrasyonu açık
 - Hata tipi (Webhook/Backfill) ve mesajı
 - Hata zamanı (Türkçe format)
 
-### 2. Gap Backfill Butonu
+### 2. Backfill Durumu (Navigation)
 
-**Konum:** Events sayfası (`/events`)
+**Konum:** Navigation component'inde (SystemStatusBanner ile birlikte)
 
 **Özellikler:**
-- DB'deki son block'tan güncel block'a kadar eksik event'leri doldurur
-- "Tüm geçmişi yükle" butonunun yanında yer alır
-- Başarılı olduğunda event listesi otomatik yenilenir
-
-**Kullanım:**
-1. Events sayfasına gidin
-2. "Gap Backfill" butonuna tıklayın
-3. İşlem tamamlanana kadar bekleyin
-4. Event listesi otomatik olarak güncellenir
+- Birleşik backfill motoru durumu (son çalışma, özet) gösterilir
+- Backfill otomatik tetiklenir (startup, cron, webhook recovery); manuel buton yok
 
 ### 3. Health API Entegrasyonu
 
@@ -59,7 +52,6 @@ Bu dokümanda webhook güvenilirlik özelliklerinin frontend entegrasyonu açık
 ### API Client (`lib/api.ts`)
 
 - `fetchSystemStatus()`: Health endpoint'inden sistem durumunu çeker
-- `triggerGapBackfill()`: Gap backfill'i manuel olarak tetikler
 
 ### Hook (`lib/hooks/useSystemStatus.ts`)
 
@@ -76,9 +68,7 @@ Bu dokümanda webhook güvenilirlik özelliklerinin frontend entegrasyonu açık
 - Hata mesajlarını kısaltılmış formatta gösterir
 
 **Events Page:**
-- Gap backfill butonu eklendi
-- Loading ve error state'leri yönetilir
-- Başarılı olduğunda event listesi yenilenir
+- Event listesi ve filtreler; backfill otomatik (worker tarafında)
 
 ## Environment Variables
 
@@ -101,16 +91,9 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 4. Gap backfill otomatik tetiklenir
 5. Sorun çözüldüğünde banner otomatik kaybolur
 
-### Senaryo 2: Manuel Gap Backfill
+### Senaryo 2: Backfill Hatası
 
-1. Events sayfasına gidin
-2. "Gap Backfill" butonuna tıklayın
-3. İşlem tamamlanana kadar bekleyin
-4. Event listesi otomatik güncellenir
-
-### Senaryo 3: Backfill Hatası
-
-1. Gap backfill başarısız olduğunda
+1. Birleşik backfill motoru başarısız olduğunda
 2. Navigation'da amber banner görünür
 3. Banner'da backfill hatası ve zamanı gösterilir
 4. Günlük cron job bir sonraki gün tekrar dener
@@ -137,11 +120,11 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 2. Worker API'nin çalıştığını kontrol edin (`http://localhost:3000/api/health`)
 3. Browser console'da hata olup olmadığını kontrol edin
 
-### Gap Backfill Çalışmıyor
+### Backfill Çalışmıyor
 
 1. Worker API'nin çalıştığını kontrol edin
-2. Network tab'da API çağrısını kontrol edin
-3. Worker loglarını kontrol edin
+2. Worker loglarını kontrol edin (`runBackfill`, `BackfillState`)
+3. `POST /api/events/backfill` endpoint'ini manuel tetikleyebilirsiniz
 
 ### Health Endpoint Hata Veriyor
 
@@ -154,4 +137,4 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 - `lib/api.ts` - API client fonksiyonları
 - `lib/hooks/useSystemStatus.ts` - SystemStatus hook
 - `components/Navigation.tsx` - Navigation ve SystemStatusBanner
-- `app/events/page.tsx` - Events sayfası ve gap backfill butonu
+- `app/events/page.tsx` - Events sayfası

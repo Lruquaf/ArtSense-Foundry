@@ -18,6 +18,7 @@ export {
 	getLastProcessedBlock,
 	updateLastProcessedBlock,
 } from "./contracts.js";
+export { getLastBackfillBlock, setLastBackfillBlock } from "./backfill-state.js";
 export type {
 	GetEventsFilters,
 	GetEventsResult,
