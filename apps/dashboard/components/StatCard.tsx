@@ -84,7 +84,7 @@ export function StatCard({
 
 			<div className="mt-2">
 				{loading ? (
-					<div></div>
+					<div className="h-7 w-24 rounded-md bg-neutral-200 animate-pulse dark:bg-neutral-800" />
 				) : (
 					<div className="text-2xl font-semibold text-neutral-900 dark:text-neutral-50">
 						{value}

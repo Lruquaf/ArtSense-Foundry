@@ -6,7 +6,6 @@ export const dynamic = "force-dynamic";
 import { useState, useEffect, useRef } from "react";
 
 import { useActiveWalletChain } from "thirdweb/react";
-import { SEPOLIA_CHAIN_ID } from "@fragmented-art/contracts";
 
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { ContractLabel } from "@/components/ContractLabel";
@@ -27,11 +26,7 @@ import {
 	exportContractStatesToCSV,
 	exportContractStatesToJSON,
 } from "@/lib/utils/export";
-
-const ETHERSCAN_BASE = {
-	sepolia: "https://sepolia.etherscan.io",
-	mainnet: "https://etherscan.io",
-};
+import { getNetworkByChainId, getDefaultNetwork } from "@/lib/config/network";
 
 function nowSec() {
 	return Math.floor(Date.now() / 1000);
@@ -47,12 +42,12 @@ function resolveUri(uri?: string | null) {
 function ChainGuard({ children }: { children: React.ReactNode }) {
 	const chain = useActiveWalletChain();
 
+	const network = getNetworkByChainId(chain?.id);
+
 	// Wallet bağlı değilse (read-only) bloklamıyoruz
 	if (!chain) return <>{children}</>;
 
-	const allowed =
-		chain.id === SEPOLIA_CHAIN_ID ||
-		chain.id === 1;
+	const allowed = network.id === "sepolia" || network.id === "mainnet";
 
 	if (!allowed) {
 		return (
@@ -72,12 +67,11 @@ function ChainGuard({ children }: { children: React.ReactNode }) {
 export default function Page() {
 	const [exportMenuOpen, setExportMenuOpen] = useState(false);
 	const exportMenuRef = useRef<HTMLDivElement>(null);
-const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
+	const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 
 	const { selectedContract } = useSelectedContract();
 	const chain = useActiveWalletChain();
-	const activeNetwork =
-		!chain || chain.id === SEPOLIA_CHAIN_ID ? "sepolia" : chain.id === 1 ? "mainnet" : "sepolia";
+	const activeNetwork = chain ? getNetworkByChainId(chain.id) : getDefaultNetwork();
 
 	// Multicall ile tüm state'leri tek seferde oku
 	const {
@@ -120,6 +114,22 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 		setSelectedTokenId(null);
 	}, [activeNetwork, selectedContract?.address]);
 
+	// Escape ile token modalını kapat
+	useEffect(() => {
+		if (selectedTokenId === null) return;
+
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") {
+				setSelectedTokenId(null);
+			}
+		}
+
+		window.addEventListener("keydown", handleKeyDown);
+		return () => {
+			window.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [selectedTokenId]);
+
 	if (!selectedContract) {
 		return (
 			<main className="mx-auto max-w-6xl px-4 py-10">
@@ -140,21 +150,6 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 						seçilmedi.
 					</p>
 				</div>
-			</main>
-		);
-	}
-
-	if (isLoading) {
-		return (
-			<main className="mx-auto max-w-6xl px-4 py-10">
-				<header className="mb-6">
-					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Admin Dashboard • Sepolia
-					</div>
-					<h1 className="mt-2 text-3xl font-semibold">
-						Overview / Status
-					</h1>
-				</header>
 			</main>
 		);
 	}
@@ -213,7 +208,7 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 
 	const dec = s.tokenDecimals ?? 18;
 	const sym = s.tokenSymbol;
-	const etherscanBase = ETHERSCAN_BASE[activeNetwork as "sepolia" | "mainnet"];
+	const etherscanBase = activeNetwork.etherscanBaseUrl;
 	const totalMinted = Number(s.totalSupply ?? 0n);
 	const MAX_TOKEN_DISPLAY = 500;
 	const displayTokenIds = Array.from(
@@ -664,6 +659,9 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 				<div
 					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
 					onClick={() => setSelectedTokenId(null)}
+					role="dialog"
+					aria-modal="true"
+					aria-labelledby="token-details-title"
 				>
 					<div
 						className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
@@ -674,7 +672,12 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 								<div className="text-sm text-neutral-500 dark:text-neutral-400">
 									Token #{selectedTokenId}
 								</div>
-								<h3 className="text-lg font-semibold">Token Details</h3>
+								<h3
+									id="token-details-title"
+									className="text-lg font-semibold"
+								>
+									Token Details
+								</h3>
 							</div>
 							<button
 								type="button"
@@ -732,26 +735,24 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 											)}
 										</span>
 									</div>
-									<div>
-										<div className="flex justify-between gap-2">
-											<span className="text-xs text-neutral-500 dark:text-neutral-400">
-												tokenURI
+									<div className="flex justify-between gap-2">
+										<span className="text-neutral-500 dark:text-neutral-400">
+											tokenURI
+										</span>
+										{tokenDetails.tokenURI ? (
+											<a
+												href={tokenDetails.tokenURI}
+												target="_blank"
+												rel="noreferrer"
+												className="font-mono text-blue-600 hover:underline dark:text-blue-400 break-all text-right"
+											>
+												{tokenDetails.tokenURI}
+											</a>
+										) : (
+											<span className="text-neutral-500 dark:text-neutral-400 text-right">
+												-
 											</span>
-											{tokenDetails.tokenURI ? (
-												<a
-													href={tokenDetails.tokenURI}
-													target="_blank"
-													rel="noreferrer"
-													className="break-all text-right text-blue-600 hover:underline dark:text-blue-400"
-												>
-													{tokenDetails.tokenURI}
-												</a>
-											) : (
-												<span className="text-neutral-500 dark:text-neutral-400 text-right">
-													-
-												</span>
-											)}
-										</div>
+										)}
 									</div>
 									{tokenPreviewSrc && (
 										<div className="mt-2">
@@ -777,21 +778,14 @@ const [selectedTokenId, setSelectedTokenId] = useState<number | null>(null);
 							)}
 						</div>
 
-						<div className="mt-4 flex justify-end gap-2">
-							<button
-							type="button"
-							onClick={() => refetchTokenDetails()}
-							className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
-							disabled={tokenDetailsLoading || selectedTokenId === null}
-						>
-							Refetch
-						</button>
+						<div className="mt-4 flex justify-end">
 							<button
 								type="button"
-								onClick={() => setSelectedTokenId(null)}
-								className="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900"
+								onClick={() => refetchTokenDetails()}
+								className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+								disabled={tokenDetailsLoading || selectedTokenId === null}
 							>
-								Kapat
+								Refetch
 							</button>
 						</div>
 					</div>

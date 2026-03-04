@@ -3,13 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { HexAddress } from "@fragmented-art/contracts";
 import { ERC20_MIN_ABI } from "@fragmented-art/contracts";
-import { getAlchemyApiKey } from "@/lib/web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import {
 	createViemPublicClient,
 	batchReadContractStates,
 	batchReadErc20States,
 } from "@/lib/utils/multicall";
+import { getDefaultNetwork } from "@/lib/config/network";
 
 /**
  * Tüm contract state'lerini içeren interface
@@ -48,12 +48,6 @@ export interface ContractStates {
 
 	// NEW: excluded wallets
 	excludedWallets: HexAddress[];
-
-	// NEW: tokenInfo(tokenId) (optional)
-	tokenInfo?: {
-		salePrice: bigint;
-		proceedStatus: boolean;
-	};
 }
 
 export type UseContractStatesOptions = {
@@ -61,58 +55,30 @@ export type UseContractStatesOptions = {
 	 * Opsiyonel; verilmezse context'teki seçili kontrat kullanılır
 	 */
 	address?: HexAddress;
-
-	/**
-	 * tokenInfo(tokenId) okumak istersen ver.
-	 * - string: "12" gibi
-	 * - bigint: 12n gibi
-	 * - null/undefined: okunmaz
-	 */
-	tokenId?: string | bigint | null;
 };
 
 /**
  * Tüm ArtSenseV3 contract state'lerini multicall ile okur.
- * Opsiyonel olarak tokenInfo(tokenId) alanını da aynı query içinde getirir.
  * Excluded wallet listesi her zaman dahil edilir.
  */
 export function useContractStates(options?: UseContractStatesOptions) {
 	const { selectedContract } = useSelectedContract();
 
 	const contractAddress = options?.address ?? selectedContract?.address;
-	const alchemyKey = getAlchemyApiKey();
-	const rpcUrl = `https://eth-sepolia.g.alchemy.com/v2/${alchemyKey}`;
-
-	// tokenId normalize (string/bigint -> bigint | null)
-	const normalizedTokenId: bigint | null =
-		typeof options?.tokenId === "bigint"
-			? options.tokenId
-			: typeof options?.tokenId === "string" &&
-			  options.tokenId.trim() !== ""
-			? (() => {
-					const n = Number.parseInt(options.tokenId, 10);
-					return Number.isInteger(n) && n >= 0 ? BigInt(n) : null;
-			  })()
-			: null;
-
-	const includeTokenInfo = normalizedTokenId !== null;
+	const network = getDefaultNetwork();
+	const rpcUrl = network.rpcUrl;
 
 	return useQuery<ContractStates, Error>({
 		queryKey: [
 			"contract",
 			"states",
 			contractAddress ?? "none",
-			{
-				tokenId: includeTokenInfo
-					? normalizedTokenId!.toString()
-					: null,
-			},
+			network.id,
 		],
-		enabled: !!contractAddress && !!alchemyKey,
+		enabled: !!contractAddress,
 		queryFn: async (): Promise<ContractStates> => {
 			if (!contractAddress)
 				throw new Error("Contract address is required");
-			if (!alchemyKey) throw new Error("Alchemy API key is required");
 
 			const publicClient = createViemPublicClient(rpcUrl);
 
@@ -149,10 +115,6 @@ export function useContractStates(options?: UseContractStatesOptions) {
 					params: [],
 				},
 
-				// Optional: tokenInfo(tokenId)
-				...(includeTokenInfo
-					? [{ method: "tokenInfo", params: [normalizedTokenId] }]
-					: []),
 			];
 
 			const results = await batchReadContractStates(
@@ -189,14 +151,6 @@ export function useContractStates(options?: UseContractStatesOptions) {
 				[]) as bigint[];
 
 			const excludedWallets = ((results[i++] as HexAddress[]) ?? []) as HexAddress[];
-
-			const tokenInfoRaw = includeTokenInfo
-				? (results[i++] as [bigint, boolean])
-				: undefined;
-
-			const tokenInfo = tokenInfoRaw
-				? { salePrice: tokenInfoRaw[0], proceedStatus: tokenInfoRaw[1] }
-				: undefined;
 
 			// ERC20 token bilgileri (paymentToken varsa)
 			let tokenSymbol: string | undefined;
@@ -245,7 +199,6 @@ export function useContractStates(options?: UseContractStatesOptions) {
 				tokenDecimals,
 				treasuryBalance,
 				excludedWallets,
-				tokenInfo,
 			};
 		},
 		staleTime: 10_000, // 10s cache

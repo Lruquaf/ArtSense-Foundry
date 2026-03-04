@@ -1,8 +1,7 @@
 "use client";
 
 import type { HexAddress } from "@fragmented-art/contracts";
-
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+import { getDefaultNetwork } from "@/lib/config/network";
 
 export interface ContractLabelProps {
 	address: HexAddress;
@@ -11,6 +10,7 @@ export interface ContractLabelProps {
 	/** Küçük font (adres linki) için */
 	compact?: boolean;
 	className?: string;
+	etherscanBaseUrl?: string;
 }
 
 /**
@@ -22,7 +22,9 @@ export function ContractLabel({
 	symbol,
 	compact = false,
 	className = "",
+	etherscanBaseUrl,
 }: ContractLabelProps) {
+	const network = getDefaultNetwork();
 	const primary =
 		name != null && symbol != null
 			? `${name} (${symbol})`
@@ -31,7 +33,7 @@ export function ContractLabel({
 				: address;
 	const short =
 		address.slice(0, 6) + "…" + address.slice(-4);
-	const href = `${ETHERSCAN_BASE}/address/${address}`;
+	const href = `${etherscanBaseUrl ?? network.etherscanBaseUrl}/address/${address}`;
 
 	if (compact) {
 		return (

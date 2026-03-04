@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { shortenAddress } from "@/lib/format";
-import { type ParsedEvent } from "@/lib/events";
 import { triggerGapBackfill, triggerStatsBackfill, triggerIncrementalBackfill, type IncrementalBackfillResponse } from "@/lib/api";
 import { useEventStats, useEventStream } from "@/lib/hooks";
 import { EventGroups } from "./EventGroups";
@@ -11,22 +9,8 @@ import { ContractLabel } from "@/components/ContractLabel";
 
 const BACKFILL_STORAGE_KEY = "incremental_backfill_state";
 
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
-
 function formatEventType(type: string): string {
 	return type.replace(/([A-Z])/g, " $1").trim();
-}
-
-function formatTimestamp(timestamp: number): string {
-	const date = new Date(timestamp * 1000);
-	return date.toLocaleString("tr-TR", {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-	});
 }
 
 

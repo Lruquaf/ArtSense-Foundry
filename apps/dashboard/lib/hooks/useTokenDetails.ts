@@ -3,8 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { HexAddress } from "@fragmented-art/contracts";
 import { createViemPublicClient, batchReadContractStates } from "@/lib/utils/multicall";
-import { getAlchemyApiKey } from "@/lib/web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { getDefaultNetwork } from "@/lib/config/network";
 
 type TokenIdInput = string | number | bigint | null;
 
@@ -30,8 +30,8 @@ export interface TokenDetails {
 export function useTokenDetails(tokenId: TokenIdInput, opts?: { address?: HexAddress }) {
 	const { selectedContract } = useSelectedContract();
 	const contractAddress = opts?.address ?? selectedContract?.address;
-	const alchemyKey = getAlchemyApiKey();
-	const rpcUrl = `https://eth-sepolia.g.alchemy.com/v2/${alchemyKey}`;
+	const network = getDefaultNetwork();
+	const rpcUrl = network.rpcUrl;
 	const normalizedTokenId = normalizeTokenId(tokenId);
 	const enabled = !!contractAddress && normalizedTokenId !== null;
 
