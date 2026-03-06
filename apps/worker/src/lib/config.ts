@@ -120,6 +120,16 @@ export function getRetryInitialMs(): number {
 	return 1000;
 }
 
+/** Backfill ile recover edilen event'ler için per-event alert eşiği (saat). Bu süreden eski event'ler için alert oluşturulmaz. */
+export function getBackfillAlertStaleThresholdHours(): number {
+	const raw = process.env.BACKFILL_ALERT_STALE_THRESHOLD_HOURS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 24;
+}
+
 /**
  * Kontratın deploy edildiği blok numarası.
  * CONTRACT_DEPLOYMENT_BLOCK env yoksa foundry/broadcast run-latest'ten bilinen değer kullanılır.

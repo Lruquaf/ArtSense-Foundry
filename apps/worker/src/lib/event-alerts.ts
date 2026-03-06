@@ -42,11 +42,31 @@ function formatAmountUSDC(raw: string | number | undefined): string {
 	return `${Number(n) / 1_000_000} USDC`;
 }
 
+export interface CheckEventAlertOptions {
+	/** Backfill kaynaklı event ise true. Stale threshold uygulanır. */
+	fromBackfill?: boolean;
+	/** Stale eşiği (saat). Varsayılan 24. */
+	staleThresholdHours?: number;
+}
+
 /**
  * Her yeni event (webhook veya gap backfill'den) için alert koşullarını kontrol eder.
  * 4.2C: contractName/contractSymbol DB'den (KnownContract) okunur.
+ * Backfill event'leri: staleThresholdHours'tan eski event'ler için per-event alert oluşturulmaz.
  */
-export async function checkEventAlert(event: ParsedEvent): Promise<void> {
+export async function checkEventAlert(
+	event: ParsedEvent,
+	options?: CheckEventAlertOptions,
+): Promise<void> {
+	const { fromBackfill, staleThresholdHours = 24 } = options ?? {};
+	if (fromBackfill && staleThresholdHours > 0) {
+		const blockTs = event.blockTimestamp ?? 0;
+		const ageSeconds = Math.floor(Date.now() / 1000) - blockTs;
+		if (ageSeconds > staleThresholdHours * 3600) {
+			return; // Stale event – per-event alert oluşturma
+		}
+	}
+
 	const { type, args, transactionHash, contractAddress } = event;
 	const txHash = typeof transactionHash === "string" ? transactionHash : String(transactionHash);
 

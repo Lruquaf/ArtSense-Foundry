@@ -17,6 +17,7 @@ import {
 	getLastBackfillBlock,
 	getKnownContracts,
 	getKnownContract,
+	getKnownContractsList,
 	addKnownContract,
 	getSystemStatus,
 	setBackfillError,
@@ -33,6 +34,7 @@ import {
 	getEntityDelayMs,
 	getRetryCount,
 	getRetryInitialMs,
+	getBackfillAlertStaleThresholdHours,
 } from "./config.js";
 import { getDeploymentBlock } from "./config.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
@@ -301,6 +303,11 @@ export async function fetchEventsForEntity(
 	return { events: parsed, recoveredFromFactory };
 }
 
+export interface ProcessAndPersistChunkOptions {
+	/** Özel onInserted callback (staleness + summary için). Yoksa varsayılan kullanılır. */
+	onInserted?: (event: ParsedEvent) => void;
+}
+
 /**
  * Tek chunk işler: zincirden çek, DB'ye yaz, setLastBackfillBlock, SSE emit.
  * Başarılı chunk sonunda lastBackfillBlock güncellenir; 429/timeout durumunda güncellenmez.
@@ -311,10 +318,17 @@ export async function processAndPersistChunk(
 	fromBlock: number,
 	toBlock: number,
 	isFactory: boolean,
+	chunkOptions?: ProcessAndPersistChunkOptions,
 ): Promise<{ added: number; recovered: number }> {
 	const addr = entityAddress.toLowerCase().startsWith("0x")
 		? (entityAddress as `0x${string}`)
 		: (`0x${entityAddress}` as `0x${string}`);
+
+	const defaultOnInserted = (e: ParsedEvent) => {
+		emitNewEvents([e]);
+		checkEventAlert(e).catch((err) => console.error("[backfill] Event alert error:", err));
+	};
+	const onInserted = chunkOptions?.onInserted ?? defaultOnInserted;
 
 	const { events, recoveredFromFactory } = await fetchEventsForEntity(
 		client,
@@ -326,12 +340,7 @@ export async function processAndPersistChunk(
 
 	let added = 0;
 	if (events.length > 0) {
-		added = await addBatchFromBackfill(events, {
-			onInserted: (e: ParsedEvent) => {
-				emitNewEvents([e]);
-				checkEventAlert(e).catch((err) => console.error("[backfill] Event alert error:", err));
-			},
-		});
+		added = await addBatchFromBackfill(events, { onInserted });
 	}
 
 	// Başarılı chunk sonunda lastBackfillBlock güncellenir
@@ -369,6 +378,71 @@ function shortAddr(addr: string): string {
 	return `${a.slice(0, 6)}...${a.slice(-4)}`;
 }
 
+/** Backfill özet alert için kontrat bazlı event sayacı */
+interface BackfillSummaryEntry {
+	contractAddress: string;
+	name: string;
+	symbol: string | null;
+	blockMin: number;
+	blockMax: number;
+	eventsByType: Record<string, number>;
+}
+
+function createBackfillSummaryAccumulator() {
+	const pending: Array<{ event: ParsedEvent; fromBlock: number; toBlock: number }> = [];
+
+	function add(event: ParsedEvent, fromBlock: number, toBlock: number): void {
+		pending.push({ event, fromBlock, toBlock });
+	}
+
+	async function getEntries(): Promise<BackfillSummaryEntry[]> {
+		const byContract = new Map<string, BackfillSummaryEntry>();
+		const factoryAddr = getArtSenseFactoryAddress("sepolia")?.toLowerCase();
+		for (const { event, fromBlock, toBlock } of pending) {
+			const addr = event.contractAddress.toLowerCase();
+			const known = await getKnownContract(addr);
+			const name = known?.name ?? (addr === factoryAddr ? "Factory" : "ArtSense");
+			const symbol = known?.symbol ?? null;
+			let entry = byContract.get(addr);
+			if (!entry) {
+				entry = {
+					contractAddress: addr,
+					name,
+					symbol,
+					blockMin: fromBlock,
+					blockMax: toBlock,
+					eventsByType: {},
+				};
+				byContract.set(addr, entry);
+			} else {
+				entry.blockMin = Math.min(entry.blockMin, fromBlock);
+				entry.blockMax = Math.max(entry.blockMax, toBlock);
+			}
+			const t = event.type;
+			entry.eventsByType[t] = (entry.eventsByType[t] ?? 0) + 1;
+		}
+		return [...byContract.values()];
+	}
+
+	function isEmpty(): boolean {
+		return pending.length === 0;
+	}
+
+	return { add, getEntries, isEmpty };
+}
+
+function formatBackfillSummaryMessage(entries: BackfillSummaryEntry[]): string {
+	const parts = entries.map((e) => {
+		const label = e.symbol ? `${e.name} (${e.symbol})` : e.name;
+		const typeStrs = Object.entries(e.eventsByType)
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([t, c]) => `${c} ${t}`)
+			.join(", ");
+		return `${label}: ${typeStrs} [blocks ${e.blockMin}–${e.blockMax}]`;
+	});
+	return `${parts.join(" | ")} — backfill ile recover edildi`;
+}
+
 /**
  * Ana backfill döngüsü.
  * Her entity için: lastBackfillBlock + 1 → currentBlock aralığını chunk'lar halinde işler.
@@ -384,12 +458,16 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 	});
 
 	const currentBlock = Number(await getBlockNumber(client));
-	const knownAddresses = await getKnownContracts();
+	// Factory + kontratlar için işleme sırası:
+	// 1) Factory
+	// 2) ArtSense kontratları: createdAtBlock DESC (en güncel önce)
+	const knownList = await getKnownContractsList();
+	const sortedKnown = [...knownList].sort((a, b) => b.createdAtBlock - a.createdAtBlock);
 	const factoryAddr = getArtSenseFactoryAddress("sepolia");
 
 	const entities: Array<{ address: string; isFactory: boolean }> = [
-		...knownAddresses.map((a) => ({ address: a, isFactory: false })),
 		...(factoryAddr ? [{ address: factoryAddr.toLowerCase(), isFactory: true }] : []),
+		...sortedKnown.map((k) => ({ address: k.address.toLowerCase(), isFactory: false })),
 	];
 
 	// Factory + known contracts'te unique olabilir (Factory aynı zamanda known olabilir)
@@ -408,6 +486,8 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 	backfillStatus.isRunning = true;
 	let processed = 0;
 	let eventsAdded = 0;
+	const summaryAccumulator = createBackfillSummaryAccumulator();
+	const staleThresholdHours = getBackfillAlertStaleThresholdHours();
 
 	try {
 		const chunkSize = getChunkSize();
@@ -446,6 +526,16 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 							start,
 							end,
 							entity.isFactory,
+							{
+								onInserted: (e) => {
+									emitNewEvents([e]);
+									checkEventAlert(e, {
+										fromBackfill: true,
+										staleThresholdHours,
+									}).catch((err) => console.error("[backfill] Event alert error:", err));
+									summaryAccumulator.add(e, start, end);
+								},
+							},
 						);
 						entityAdded += result.added;
 						if (result.added > 0) {
@@ -500,6 +590,29 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 				message: `Backfill iyileşti: ${eventsAdded} event eklendi`,
 				metadata: { processed, eventsAdded },
 			}).catch((e) => console.error("[backfill] Alert error:", e));
+		}
+
+		// Özet alert: recover edilen event'ler (name+symbol, block aralığı, tip sayıları)
+		if (!summaryAccumulator.isEmpty()) {
+			const entries = await summaryAccumulator.getEntries();
+			const message = formatBackfillSummaryMessage(entries);
+			await createAlert({
+				type: "operational",
+				severity: "low",
+				code: "backfill_summary",
+				message,
+				metadata: {
+					processed,
+					eventsAdded,
+					contracts: entries.map((e) => ({
+						address: e.contractAddress,
+						name: e.name,
+						symbol: e.symbol,
+						blockRange: `${e.blockMin}–${e.blockMax}`,
+						eventsByType: e.eventsByType,
+					})),
+				},
+			}).catch((e) => console.error("[backfill] Summary alert error:", e));
 		}
 
 		console.log(`[backfill] ✅ Run complete | ${processed} processed, ${eventsAdded} events added`);
