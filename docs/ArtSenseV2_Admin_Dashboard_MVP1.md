@@ -2,6 +2,8 @@
 # ArtSenseV2 – Admin Dashboard & Monitoring  
 ## Proje Özeti ve MVP-1 Geliştirme Dokümanı
 
+> Not: Bu doküman ArtSenseV2 bağlamı içindir. Buradaki `Minted` ve `BoughtRefunded` referansları tarihsel/V2 davranışını anlatır; ArtSenseV3'te bu eventler yoktur.
+
 ---
 
 ## 1️⃣ PROJE BAĞLAMI – TEK PARÇA AKTARIM ÖZETİ

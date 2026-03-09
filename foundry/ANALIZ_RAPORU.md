@@ -62,9 +62,10 @@ Bu rapor, ArtSenseV2'den ArtSenseV3'e yapılan değişikliklerin kapsamlı anali
 
 ### 1.4 Event Parametre Değişiklikleri
 
+**Not:** Bu bölüm önceki ara sürüm analizi içindir. Güncel ArtSenseV3 akışında `BoughtRefunded` tamamen kaldırılmıştır.
+
 **Değişiklik:**
 - **Satır 75:** `Purchased` event'inde `amount` → `quantity` olarak değiştirildi
-- **Satır 76:** `BoughtRefunded` event'inde `amount` → `quantity` olarak değiştirildi
 
 **✅ İYİ:** Parametre isimleri daha tutarlı hale geldi.
 

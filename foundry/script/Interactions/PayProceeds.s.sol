@@ -45,11 +45,11 @@ contract PayProceeds is Script {
         console.log("holder:", holder);
 
         // token info before
-        try ArtSenseV3(nft).tokenInfo(tokenId) returns (uint256 salePrice, bool proceedsPaid) {
+        try ArtSenseV3(nft).getTokenDetails(tokenId) returns (uint256 salePrice, bool proceedStatus, string memory, address) {
             console.log("tokenInfo.salePrice:", salePrice);
-            console.log("tokenInfo.proceedsPaid:", proceedsPaid);
+            console.log("tokenInfo.proceedStatus:", proceedStatus);
         } catch {
-            console.log("tokenInfo() revert");
+            console.log("getTokenDetails() revert");
         }
 
         // balances BEFORE
@@ -74,8 +74,8 @@ contract PayProceeds is Script {
         console.log("Holder delta:", int256(holderAfter) - int256(holderBefore));
         console.log("Contract delta:", int256(contractAfter) - int256(contractBefore));
 
-        (, bool proceedsPaidAfter) = ArtSenseV3(nft).tokenInfo(tokenId);
-        console.log("proceedsPaid now:", proceedsPaidAfter);
+        (, bool proceedStatusAfter,,) = ArtSenseV3(nft).getTokenDetails(tokenId);
+        console.log("proceedStatus now:", proceedStatusAfter);
 
         console.log("--------------------------------------------------");
     }

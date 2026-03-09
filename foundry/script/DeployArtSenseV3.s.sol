@@ -26,6 +26,8 @@ contract DeployArtSenseV3 is Script {
         ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
             name: "Istanbul Manzarasi",
             symbol: "MU PILE",
+            baseTokenURI: "ipfs://base-token-uri/",
+            finalTokenURI: "ipfs://final-token-uri/",
             multisigAdmin: config.multisigAdmin,
             operators: operators,
             paymentToken: config.paymentToken,

@@ -116,7 +116,7 @@ contract ArtSenseV3RefundFlow is Test {
     }
 
     function _readSalePrice(uint256 tokenId) internal view returns (uint256) {
-        (uint256 salePrice, bool proceedStatus) = nft.tokenInfo(tokenId);
+        (uint256 salePrice, bool proceedStatus,,) = nft.getTokenDetails(tokenId);
         proceedStatus; // silence warning
         return salePrice;
     }

@@ -149,13 +149,13 @@ contract Status is Script {
             uint256 limit = maxTokenUri < ts ? maxTokenUri : ts;
 
             for (uint256 tid = 0; tid < limit; tid++) {
-                try nft.tokenInfo(tid) returns (uint256 salePrice, bool proceedStatus) {
+                try nft.getTokenDetails(tid) returns (uint256 salePrice, bool proceedStatus, string memory, address) {
                     console.log(" tokenId:", tid);
                     console.log("   salePrice:", salePrice);
                     console.log("   proceedStatus:", proceedStatus);
                 } catch {
                     console.log(" tokenId:", tid);
-                    console.log("   tokenInfo: <revert>");
+                    console.log("   getTokenDetails: <revert>");
                 }
 
                 try nft.tokenURI(tid) returns (string memory tUri) {

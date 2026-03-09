@@ -1,13 +1,44 @@
-# ArtSenseV2 – NFT Satış, İade ve Envanter Yönetim Protokolü
+# ArtSenseV3 – NFT Satış, İade ve Envanter Yönetim Protokolü
 
 ## Genel Bakış
 
-ArtSenseV2, ERC721A tabanlı bir NFT satış protokolüdür. Protokol; iki kademeli fiyatlandırma (preSale / openSale), zaman sınırlı iade (refund) mekanizması ve iade edilen NFT’lerin yakılmak yerine sözleşme envanterinde tutulup tekrar satılması prensibi üzerine kuruludur.
+ArtSenseV3, ERC721A tabanlı bir NFT satış protokolüdür. Protokol; iki kademeli fiyatlandırma (preSale / openSale), zaman sınırlı iade (refund) mekanizması ve iade edilen NFT'lerin yakılmak yerine sözleşme envanterinde tutulup tekrar satılması prensibi üzerine kuruludur.
 
 Bu yapı sayesinde:
-- Kullanıcılar, belirlenen süre boyunca satın aldıkları NFT’leri iade edebilir.
-- Proje, iade edilen NFT’leri tekrar satışa sunarak arzı verimli şekilde yönetir.
+- Kullanıcılar, belirlenen süre boyunca satın aldıkları NFT'leri iade edebilir.
+- Proje, iade edilen NFT'leri tekrar satışa sunarak arzı verimli şekilde yönetir.
 - Satış, iade ve nihai ödeme (proceeds) süreçleri hem **on-chain (Web3)** hem de **off-chain (Web2)** akışlara uyumlu şekilde izlenebilir.
+
+---
+
+## Access Control (Rol Tabanlı Yetkilendirme)
+
+ArtSenseV3, OpenZeppelin `AccessControl` kullanır. Tek bir "owner" yerine iki rol tanımlıdır:
+
+- **DEFAULT_ADMIN_ROLE**: Kritik yönetim fonksiyonları
+  - `withdraw`, `deposit`, `setPaymentToken`, `setDueDate`, `setAuctionProceeds`, `unpause`
+  - Genellikle Safe multisig adresine verilir
+
+- **OPERATOR_ROLE**: Operasyonel fonksiyonlar
+  - `ownerMint`, `purchaseForWeb2User`, `refundForWeb2User`, `payProceeds`
+  - `setSaleEnabled`, `setMaxPerWallet`, `setTokenURIs`, `setBaseContractURI`, `pause`
+  - Genellikle operasyonel EOA'lara verilir
+
+Rol yönetimi `grantRole` / `revokeRole` ile `DEFAULT_ADMIN_ROLE` sahibi tarafından yapılır.
+
+---
+
+## Factory & InitParams
+
+Yeni ArtSenseV3 koleksiyonları **ArtSenseFactory** üzerinden deploy edilir:
+
+- `ArtSenseFactory.createArtSense(ArtSenseV3.InitParams)` fonksiyonu tek çağrıda yeni kontrat oluşturur.
+- **InitParams** struct'ı tüm kurulum parametrelerini içerir:
+  - **Metadata**: `name`, `symbol`, `baseTokenURI`, `finalTokenURI`
+  - **Roles**: `multisigAdmin`, `operators[]`
+  - **Payment / Supply**: `paymentToken`, `maxSupply`, `reserveSupply`, `publicSupply`
+  - **Timing / Refund**: `dueDate`, `refundFeeBps`
+  - **Limits / Tranches**: `maxPerWallet`, `preSaleQty`, `openSaleQty`, `preSalePrice`, `openSalePrice`
 
 ---
 
@@ -17,12 +48,12 @@ Bu yapı sayesinde:
 
 Toplam arz üç ana bileşenden oluşur:
 
-- **MAX_SUPPLY**: Koleksiyonun toplam token limiti  
-- **RESERVE_SUPPLY**: Owner tarafından mint edilebilecek rezerv tokenlar  
-- **PUBLIC_SUPPLY**: Public satış için ayrılan tokenlar  
+- **MAX_SUPPLY**: Koleksiyonun toplam token limiti
+- **RESERVE_SUPPLY**: OPERATOR_ROLE sahibi tarafından mint edilebilecek rezerv tokenlar
+- **PUBLIC_SUPPLY**: Public satış için ayrılan tokenlar
 
 > `MAX_SUPPLY = RESERVE_SUPPLY + PUBLIC_SUPPLY`  
-Bu ilişki sözleşme seviyesinde garanti altına alınır.
+> Bu ilişki sözleşme seviyesinde garanti altına alınır.
 
 ---
 
@@ -46,12 +77,12 @@ Hangi fiyatın geçerli olduğu, public olarak mint edilmiş toplam token sayıs
 
 ## Envanter (Refunded Token) Mantığı
 
-Protokolde iade edilen NFT’ler **yakılmaz**. Bunun yerine:
+Protokolde iade edilen NFT'ler **yakılmaz**. Bunun yerine:
 
 - NFT, sözleşmenin adresine transfer edilir
 - `refundedTokens` listesine eklenir
 - Daha sonraki satın alma işlemlerinde:
-  - Önce bu envanterdeki NFT’ler satılır
+  - Önce bu envanterdeki NFT'ler satılır
   - Envanter yetmezse yeni NFT mint edilir
 
 Envanter satışları **LIFO (Last In – First Out)** mantığıyla yapılır.
@@ -68,15 +99,15 @@ Envanter satışları **LIFO (Last In – First Out)** mantığıyla yapılır.
 - Kullanıcı `purchase` fonksiyonunu çağırır
 - Ödeme ERC20 (ör. USDC) ile on-chain yapılır
 - Token fiyatı ve ödeme bilgisi sözleşmede kaydedilir
-- Event’lerde işlem `ONCHAIN` olarak işaretlenir
+- Event'lerde işlem `ONCHAIN` olarak işaretlenir
 
 ### Web2 (Off-chain) Satın Alma
 
 - Ödeme zincir dışında alınır
-- Owner, kullanıcı adına mint/satış işlemini başlatır
+- OPERATOR_ROLE sahibi, kullanıcı adına mint/satış işlemini başlatır (`purchaseForWeb2User`)
 - Ödeme on-chain yapılmaz
 - Tokenın satış fiyatı yine sözleşmede kaydedilir
-- Event’lerde işlem `OFFCHAIN` olarak işaretlenir
+- Event'lerde işlem `OFFCHAIN` olarak işaretlenir
 
 Bu yapı sayesinde Web2 ve Web3 satışlar aynı muhasebe ve iade kurallarına tabi olur.
 
@@ -95,13 +126,13 @@ Refund işlemleri yalnızca `dueDate` zamanına kadar mümkündür.
 
 ### Refund Koşulları
 
-Bir NFT’nin iade edilebilir olması için:
+Bir NFT'nin iade edilebilir olması için:
 
 - Token daha önce satılmış olmalıdır
 - Token için kayıtlı bir `salePrice` bulunmalıdır
 - Token daha önce refund edilmemiş olmalıdır
 
-Owner tarafından mint edilen (reserve) tokenlar otomatik olarak refund kapsamı dışındadır.
+OPERATOR_ROLE sahibi tarafından mint edilen (reserve) tokenlar otomatik olarak refund kapsamı dışındadır.
 
 ### Refund İşleyişi
 
@@ -128,10 +159,10 @@ Bu kurallar, sözleşme içi transfer kontrolleri ile enforce edilir.
 
 ## Proceeds (Nihai Ödeme) Mekanizması
 
-`dueDate` sonrasında owner:
+`dueDate` sonrasında OPERATOR_ROLE sahibi:
 
-- Token başına sabit bir nihai ödeme tutarı (`auctionProceedsPerToken`) belirler
-- Her token için proceeds işlemi başlatabilir
+- Token başına sabit bir nihai ödeme tutarı (`auctionProceedsPerToken`) belirlenir (DEFAULT_ADMIN_ROLE)
+- Her token için proceeds işlemi başlatabilir (`payProceeds`)
 
 Proceeds iki şekilde işlenebilir:
 
@@ -140,7 +171,7 @@ Proceeds iki şekilde işlenebilir:
 
 Bir token için proceeds yalnızca **bir kez** işlenebilir.
 
-Proceeds işlenen tokenların metadata URI’ı otomatik olarak **final URI**’a yönlendirilir.
+Proceeds işlenen tokenların metadata URI'ı otomatik olarak **final URI**'a yönlendirilir.
 
 ---
 
@@ -148,33 +179,48 @@ Proceeds işlenen tokenların metadata URI’ı otomatik olarak **final URI**’
 
 - Protokol ERC20 tabanlı bir ödeme tokenı kullanır
 - Tokenın 6 decimal olması beklenir (USDC / USDT uyumlu)
-- Owner, ödeme tokenını değiştirebilir
+- DEFAULT_ADMIN_ROLE sahibi, ödeme tokenını değiştirebilir (`setPaymentToken`)
 - Decimal kontrolü sözleşme seviyesinde yapılır
 
 ---
 
-## Yönetim (Admin) Yetkileri
+## Yönetim Yetkileri
 
-Owner aşağıdaki işlemleri yapabilir:
+### DEFAULT_ADMIN_ROLE
 
-- Satışı açma / kapama
-- Reserve mint
-- Fiyat ve tranche ayarlarını güncelleme
-- Refund parametrelerini değiştirme
-- DueDate güncelleme
-- Proceeds tutarını belirleme
-- Ödeme tokenı değiştirme
-- Sözleşmeyi pause / unpause etme
-- Sözleşmedeki ERC20 bakiyeyi çekme
+- `withdraw`, `deposit`
+- `setPaymentToken`, `setDueDate`, `setAuctionProceeds`
+- `unpause`
+
+### OPERATOR_ROLE
+
+- Satış açma / kapama (`setSaleEnabled`)
+- Reserve mint (`ownerMint`)
+- Fiyat ve tranche ayarları (`setSalePrices`, `setSaleQuantities`)
+- Refund parametreleri (`setRefundParams`)
+- `maxPerWallet`, wallet limit exclusion
+- `setTokenURIs`, `setBaseContractURI`
+- `pause`
+- `purchaseForWeb2User`, `refundForWeb2User`, `payProceeds`
+
+> **withdraw**: Zaman kısıtı yoktur; DEFAULT_ADMIN_ROLE sahibi her an çekim yapabilir. Refund döneminde bakiye çekilirse refund talepleri yetersiz bakiye nedeniyle başarısız olabilir; bu risk yönetim sorumluluğundadır.
 
 ---
 
 ## Metadata Yönetimi
 
-- Base token URI ve final token URI ayrı ayrı tanımlanır
-- Proceeds sonrası tokenlar final URI’a geçer
+- `baseTokenURI` ve `finalTokenURI` InitParams ile deploy anında set edilir; `setTokenURIs` ile güncellenebilir
+- Proceeds sonrası tokenlar final URI'a geçer
 - EIP-4906 standardı desteklenir
-- Toplu metadata güncellemeleri için `BatchMetadataUpdate` event’i kullanılır
+- Toplu metadata güncellemeleri için `BatchMetadataUpdate` event'i kullanılır
+
+---
+
+## View Helpers
+
+- **`getTokenDetails(tokenId)`**: Tek çağrıda `salePrice`, `proceedStatus`, `tokenURI`, `owner` döndürür. Frontend ve indexer için önerilen sorgu yöntemidir.
+- **`tokenURI(tokenId)`**: ERC721 standardına uygun metadata URI döndürür.
+- Token state bilgisi (`tokenInfo` mapping) private'dır; dış erişim için `getTokenDetails` kullanılır.
 
 ---
 
@@ -193,12 +239,14 @@ için tasarlanmıştır.
 
 ## Sonuç
 
-ArtSenseV2, klasik NFT satış sözleşmelerinin ötesine geçerek:
+ArtSenseV3, klasik NFT satış sözleşmelerinin ötesine geçerek:
 
+- Rol tabanlı access control (DEFAULT_ADMIN_ROLE / OPERATOR_ROLE)
 - Kullanıcı dostu iade mekanizması
 - Verimli arz ve envanter yönetimi
 - On-chain ve off-chain satış uyumu
 - Net zaman bazlı süreçler
+- Factory ve InitParams ile modüler deploy
 
 sunan, modüler ve genişletilebilir bir satış protokolüdür.
 
@@ -208,7 +256,7 @@ sunan, modüler ve genişletilebilir bir satış protokolüdür.
 
 ### Security Contact
 
-If you discover a security vulnerability, unexpected behavior, or potential exploit in the ArtSenseV2 protocol, **please report it responsibly**.
+If you discover a security vulnerability, unexpected behavior, or potential exploit in the ArtSenseV3 protocol, **please report it responsibly**.
 
 **Security Contact Email:**  
 📧 `security@artsense.xyz`
@@ -222,7 +270,7 @@ If you discover a security vulnerability, unexpected behavior, or potential expl
 
 ### 🐞 Bug Bounty & Responsible Disclosure
 
-ArtSenseV2 welcomes responsible disclosure from security researchers and auditors.
+ArtSenseV3 welcomes responsible disclosure from security researchers and auditors.
 
 Please report issues related to (but not limited to):
 
@@ -252,22 +300,22 @@ For non-security-related inquiries (integrations, partnerships, documentation qu
 
 ### 🚀 Deployed Contracts
 
-Below are the official deployment addresses of the ArtSenseV2 protocol.
+Below are the official deployment addresses of the ArtSenseV3 protocol.
 
 > ⚠️ Always verify contract addresses from this repository before interacting.
 
 #### Mainnet
 | Contract            | Address |
 | ------------------- | ------- |
-| ArtSenseV2Optimized | `0x...` |
+| ArtSenseV3          | `0x...` |
+| ArtSenseFactory     | `0x...` |
 
 #### Testnets
 | Network | Contract            | Address |
 | ------- | ------------------- | ------- |
-| Sepolia | ArtSenseV2Optimized | `0x...` |
+| Sepolia | ArtSenseV3          | `0x...` |
+| Sepolia | ArtSenseFactory     | `0x...` |
 
 Additional deployments will be added as the protocol expands to new networks.
 
 ---
-
-

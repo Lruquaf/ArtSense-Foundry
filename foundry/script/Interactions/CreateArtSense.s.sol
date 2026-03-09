@@ -32,6 +32,8 @@ contract CreateArtSense is Script {
         ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
             name: "Girl with a Pearl Earring",
             symbol: "Johannes Vermeer",
+            baseTokenURI: "ipfs://base-token-uri/",
+            finalTokenURI: "ipfs://final-token-uri/",
             multisigAdmin: config.multisigAdmin,
             operators: operators,
             paymentToken: config.paymentToken,

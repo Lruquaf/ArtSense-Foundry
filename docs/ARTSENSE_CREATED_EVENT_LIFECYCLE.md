@@ -190,7 +190,7 @@ Alchemy aynı event’i birden fazla kez gönderebilir; duplicate insert yapılm
 
 **Dosya:** `apps/worker/src/lib/factory-webhook-handler.ts` → `updateCustomWebhookVariable(getCustomWebhookVariableName(), { add: [addr] })`
 
-- ArtSense Custom GraphQL webhook’un “addresses” listesine yeni kontrat adresi eklenir; böylece bu kontratın Purchased, Minted vb. event’leri de ArtSense webhook’tan gelmeye başlar.
+- ArtSense Custom GraphQL webhook’un “addresses” listesine yeni kontrat adresi eklenir; böylece bu kontratın Purchased, Transfer vb. event’leri de ArtSense webhook’tan gelmeye başlar.
 
 ---
 

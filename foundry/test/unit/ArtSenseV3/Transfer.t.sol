@@ -265,7 +265,7 @@ contract ArtSenseV3TransferRestrictionsSuite is Test {
     // ============================================================
 
     function _readSalePrice(uint256 tokenId) internal view returns (uint256) {
-        (uint256 salePrice,) = nft.tokenInfo(tokenId);
+        (uint256 salePrice,,,) = nft.getTokenDetails(tokenId);
         return salePrice;
     }
 

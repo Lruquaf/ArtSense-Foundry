@@ -260,7 +260,7 @@ contract ArtSenseV3Handler is Test {
         uint256 tokenId = _pickOwnedToken(user, tokenPick);
         if (tokenId == type(uint256).max) return;
 
-        (uint256 salePrice,) = nft.tokenInfo(tokenId);
+        (uint256 salePrice,,,) = nft.getTokenDetails(tokenId);
         if (salePrice == 0) return;
 
         uint256 feeBps = nft.refundFeeBps();
@@ -290,7 +290,7 @@ contract ArtSenseV3Handler is Test {
             _trackToken(tokenId, address(nft));
             inventory.push(tokenId);
 
-            (uint256 salePriceAfter,) = nft.tokenInfo(tokenId);
+            (uint256 salePriceAfter,,,) = nft.getTokenDetails(tokenId);
             assertEq(salePriceAfter, 0, "refund: salePrice must be zeroed");
         } catch {
             vm.stopPrank();
@@ -308,7 +308,7 @@ contract ArtSenseV3Handler is Test {
         uint256 tokenId = _pickOwnedToken(user, tokenPick);
         if (tokenId == type(uint256).max) return;
 
-        (uint256 salePrice,) = nft.tokenInfo(tokenId);
+        (uint256 salePrice,,,) = nft.getTokenDetails(tokenId);
         if (salePrice == 0) return;
 
         vm.prank(operator);
@@ -316,7 +316,7 @@ contract ArtSenseV3Handler is Test {
             _trackToken(tokenId, address(nft));
             inventory.push(tokenId);
 
-            (uint256 salePriceAfter,) = nft.tokenInfo(tokenId);
+            (uint256 salePriceAfter,,,) = nft.getTokenDetails(tokenId);
             assertEq(salePriceAfter, 0, "refundWeb2: salePrice must be zeroed");
         } catch {}
     }
@@ -332,7 +332,7 @@ contract ArtSenseV3Handler is Test {
         uint256 tokenId = _pickAnyTrackedToken(tokenPick);
         if (tokenId == type(uint256).max) return;
 
-        (, bool status) = nft.tokenInfo(tokenId);
+        (, bool status,,) = nft.getTokenDetails(tokenId);
         if (status) return;
 
         // contract sahipli token'a proceeds ödemiyoruz (ownerOf(address(this)) yine döner ama pratikte anlamsız)
@@ -365,7 +365,7 @@ contract ArtSenseV3Handler is Test {
                 assertEq(contractAfter, contractBefore, "proceeds offchain: contract USDC must not change");
             }
 
-            (, bool statusAfter) = nft.tokenInfo(tokenId);
+            (, bool statusAfter,,) = nft.getTokenDetails(tokenId);
             assertTrue(statusAfter, "proceeds: proceedStatus must be true after");
 
             _markProceedsPaid(tokenId);

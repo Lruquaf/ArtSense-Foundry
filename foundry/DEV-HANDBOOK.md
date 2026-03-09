@@ -1,6 +1,6 @@
-# ArtSenseV2 Makefile El Kitabı (Developer Handbook)
+# ArtSenseV3 Makefile El Kitabı (Developer Handbook)
 
-Bu doküman, **Fragmented Art / ArtSenseV2 - Makefile (network-agnostic)** dosyasını geliştirici gözüyle “kolay okunur + kolay uygulanır” bir el kitabına çevirir.  
+Bu doküman, **Fragmented Art / ArtSenseV3 - Makefile (network-agnostic)** dosyasını geliştirici gözüyle “kolay okunur + kolay uygulanır” bir el kitabına çevirir.  
 Amaç: **komutları hızlı çalıştırmak, doğru network’te güvenli şekilde deploy/admin/interaction yapmak, doğrulama (verify) ve parametreleri hatasız yönetmek**.
 
 > Bu Makefile özellikle **mainnet** için “kazayı önleyen” güvenlik kilitleri içerir. Lütfen “Mainnet Güvenlik” bölümünü okumadan mainnet’e dokunmayın.
@@ -22,6 +22,7 @@ Amaç: **komutları hızlı çalıştırmak, doğru network’te güvenli şekil
    - [Admin](#admin)
    - [Interactions](#interactions)
    - [Status / Snapshot](#status--snapshot)
+   - [Factory](#factory)
    - [E2E Happy Path (Anvil)](#e2e-happy-path-anvil)
    - [Time Travel / Fast-forward (Anvil)](#time-travel--fast-forward-anvil)
    - [Dev / Test / Format](#dev--test--format)
@@ -47,8 +48,8 @@ make deploy NET=anvil
 ### 3) Sepolia deploy (keystore account ile)
 ```bash
 export ETH_SEPOLIA_RPC_URL="https://sepolia.infura.io/v3/...."   # veya alchemy vb.
-export ETH_SEPOLIA_ACCOUNT="artsense-eth-sepolia-deployer"
-make deploy NET=eth-sepolia
+export SEPOLIA_ADMIN_ACCOUNT="artsense-eth-sepolia-deployer"
+make deploy NET=eth-sepolia ROLE=admin
 ```
 
 ### 4) Sepolia deploy + verify
@@ -59,13 +60,13 @@ make deploy NET=eth-sepolia VERIFY=true
 
 ### 5) Admin örneği (sale aç/kapa)
 ```bash
-make admin NET=eth-sepolia ACTION=sale ENABLE=true
-make admin NET=eth-sepolia ACTION=sale ENABLE=false
+make admin NET=eth-sepolia ROLE=op ACTION=sale ENABLE=true
+make admin NET=eth-sepolia ROLE=op ACTION=sale ENABLE=false
 ```
 
 ### 6) Web2 purchase örneği
 ```bash
-make web2purchase NET=eth-sepolia TO=0xAbc... QTY=3
+make web2purchase NET=eth-sepolia ROLE=op TO=0xAbc... QTY=3
 ```
 
 ---
@@ -97,10 +98,13 @@ ETH_SEPOLIA_RPC_URL=https://sepolia.<provider>/<key>
 # ETH_MAINNET_RPC_URL=...   # ileride
 
 # ===== Signing (Önerilen: keystore account) =====
-# Sepolia için:
-ETH_SEPOLIA_ACCOUNT=artsense-eth-sepolia-deployer
-# Alternatif:
-# ETH_SEPOLIA_PRIVATE_KEY=0x....
+# Sepolia için (ROLE=admin için):
+SEPOLIA_ADMIN_ACCOUNT=artsense-eth-sepolia-deployer
+# ROLE=op için:
+SEPOLIA_OP_ACCOUNT=artsense-eth-sepolia-operator
+# Alternatif: private key
+# SEPOLIA_ADMIN_PRIVATE_KEY=0x....
+# SEPOLIA_OP_PRIVATE_KEY=0x....
 
 # ===== Verify =====
 ETHERSCAN_API_KEY=...
@@ -141,9 +145,9 @@ Makefile içinde `NET` baz alınarak şunlar türetilir:
   - anvil → boş
   - sepolia → `--chain-id 11155111`
   - mainnet → `--chain-id 1`
-- `FORGE_AUTH` (signing):
-  - anvil → `--private-key $(ANVIL_PRIVATE_KEY)`
-  - sepolia → `--account $(ETH_SEPOLIA_ACCOUNT)` **veya** `--private-key $(ETH_SEPOLIA_PRIVATE_KEY)`
+- `FORGE_AUTH` (signing): `ROLE` değişkenine göre seçilir
+  - anvil → `--private-key $(ANVIL_ADMIN_PRIVATE_KEY)` veya `$(ANVIL_OP_PRIVATE_KEY)`
+  - sepolia → `--account $(SEPOLIA_ADMIN_ACCOUNT)` veya `$(SEPOLIA_OP_ACCOUNT)` (ROLE'a göre)
   - mainnet → `--account $(ETH_MAINNET_ACCOUNT)` **veya** `--private-key $(ETH_MAINNET_PRIVATE_KEY)`
 
 ---
@@ -203,16 +207,16 @@ Sepolia ve Mainnet için signing zorunlu:
 
 ### Sepolia
 Aşağıdakilerden biri gerekli:
-- `ETH_SEPOLIA_ACCOUNT` (önerilen)  
+- `SEPOLIA_ADMIN_ACCOUNT` (önerilen)  
   Foundry keystore account kullanımı:
   ```bash
   cast wallet import artsense-eth-sepolia-deployer --interactive
-  export ETH_SEPOLIA_ACCOUNT=artsense-eth-sepolia-deployer
+  export SEPOLIA_ADMIN_ACCOUNT=artsense-eth-sepolia-deployer
   ```
-- veya `ETH_SEPOLIA_PRIVATE_KEY`
+- veya `SEPOLIA_ADMIN_PRIVATE_KEY`
 
 Eğer ikisi de yoksa:
-> “Missing ETH_SEPOLIA_ACCOUNT or ETH_SEPOLIA_PRIVATE_KEY for NET=eth-sepolia”
+> “Missing SEPOLIA_ADMIN_ACCOUNT or SEPOLIA_ADMIN_PRIVATE_KEY for NET=eth-sepolia”
 
 ### Mainnet
 Benzer şekilde:
@@ -266,16 +270,15 @@ make deploy NET=eth-mainnet CONFIRM_MAINNET=true VERIFY=true
 ```
 
 Deploy script değişkeni:
-- `DEPLOY_SCRIPT_V2_5` varsayılan:
-  - `script/DeployArtSenseV2Optimized.s.sol:DeployArtSenseV2Optimized`
+- `DEPLOY_SCRIPT_V3` varsayılan:
+  - `script/DeployArtSenseV3.s.sol:DeployArtSenseV3`
 
 > İsterseniz farklı bir script entrypoint ile override edebilirsiniz:
 ```bash
-make deploy NET=eth-sepolia DEPLOY_SCRIPT_V2_5=script/Your.s.sol:Your
+make deploy NET=eth-sepolia DEPLOY_SCRIPT_V3=script/Your.s.sol:Your
 ```
 
-#### Backwards compatible deploy aliases
-Eski kullanım alışkanlıklarını korumak için:
+#### Deploy alias'ları
 ```bash
 make deploy-anvil
 make deploy-eth-sepolia
@@ -328,22 +331,28 @@ Gerekli:
 make admin NET=eth-sepolia ACTION=maxperwallet LIMIT=3
 ```
 
-3) **exclude** — address’i excluded listesine al/çıkar  
+3) **exclude-add** — address'i excluded listesine ekle  
 Gerekli:
 - `WHO=0x...`
-- `EXCLUDED=true|false`
 ```bash
-make admin NET=eth-sepolia ACTION=exclude WHO=0xAbc... EXCLUDED=true
+make admin NET=eth-sepolia ROLE=op ACTION=exclude-add WHO=0xAbc...
 ```
 
-4) **paymenttoken** — ödeme token’ı ayarla  
+4) **exclude-remove** — address'i excluded listesinden çıkar  
+Gerekli:
+- `WHO=0x...`
+```bash
+make admin NET=eth-sepolia ROLE=op ACTION=exclude-remove WHO=0xAbc...
+```
+
+5) **paymenttoken** — ödeme token’ı ayarla  
 Gerekli:
 - `TOKEN=0x...`
 ```bash
 make admin NET=eth-sepolia ACTION=paymenttoken TOKEN=0xA0b86991...
 ```
 
-5) **saleqty** — satış miktarları  
+6) **saleqty** — satış miktarları  
 Gerekli:
 - `Q1=n`
 - `Q2=n`
@@ -351,7 +360,7 @@ Gerekli:
 make admin NET=eth-sepolia ACTION=saleqty Q1=100 Q2=50
 ```
 
-6) **saleprices** — satış fiyatları (USDC)  
+7) **saleprices** — satış fiyatları (USDC)  
 Gerekli:
 - `P1=decimal` (örn 3.5)
 - `P2=decimal` (örn 5)
@@ -361,35 +370,35 @@ Makefile **otomatik USDC base unit** dönüşümü yapar (`USDC_DECIMALS=6`).
 make admin NET=eth-sepolia ACTION=saleprices P1=3.5 P2=5
 ```
 
-7) **refundparams** — refund parametreleri  
+8) **refundparams** — refund parametreleri  
 Gerekli:
 - `BPS=integer`
 ```bash
 make admin NET=eth-sepolia ACTION=refundparams BPS=250
 ```
 
-8) **duedate** — due date timestamp  
+9) **duedate** — due date timestamp  
 Gerekli:
 - `DUE=timestamp`
 ```bash
 make admin NET=eth-sepolia ACTION=duedate DUE=1735689600
 ```
 
-9) **auctionproceeds** — proceeds (USDC)  
+10) **auctionproceeds** — proceeds (USDC)  
 Gerekli:
 - `PROCEEDS=decimal`
 ```bash
 make admin NET=eth-sepolia ACTION=auctionproceeds PROCEEDS=3.5
 ```
 
-10) **contracturi** — contract-level URI  
+11) **contracturi** — contract-level URI  
 Gerekli:
 - `CONTRACT_URI='ipfs://...'`
 ```bash
 make admin NET=eth-sepolia ACTION=contracturi CONTRACT_URI='ipfs://Qm...'
 ```
 
-11) **tokenuris** — base/final token URI  
+12) **tokenuris** — base/final token URI  
 Gerekli:
 - `BASE_URI='ipfs://base/'`
 - `FINAL_URI='ipfs://final/'`
@@ -397,14 +406,14 @@ Gerekli:
 make admin NET=eth-sepolia ACTION=tokenuris BASE_URI='ipfs://base/' FINAL_URI='ipfs://final/'
 ```
 
-12) **pause** — pause/unpause  
+13) **pause** — pause/unpause  
 Gerekli:
 - `PAUSED=true|false`
 ```bash
 make admin NET=eth-sepolia ACTION=pause PAUSED=true
 ```
 
-#### Backwards compatible admin aliases
+#### Admin alias'ları
 ```bash
 make admin-anvil ACTION=...
 make admin-eth-sepolia ACTION=...
@@ -511,7 +520,7 @@ Bu hedef **read-only** kabul edilir: **broadcast yok**, **auth yok**.
 Opsiyonel env parametreleri (script destekliyorsa):
 - `NFT=0x...` (default: en son deployment)
 - `WHO=0x...` (tokensOfOwner)
-- `TOKEN_ID=n` (tokenInfo + tokenURI)
+- `TOKEN_ID=n` (getTokenDetails + tokenURI)
 - `DUMP_OWNERS=true|false` (getAllOwners)
 
 Örnekler:
@@ -529,6 +538,23 @@ Alias:
 make status-anvil
 make status-eth-sepolia
 ```
+
+---
+
+## Factory
+
+### create-artsense
+ArtSenseFactory üzerinden yeni ArtSenseV3 koleksiyonu deploy eder.
+
+Gerekli:
+- `ROLE=admin` (Factory owner olarak imzalanır)
+- HelperConfig ve CreateArtSense script'i `InitParams` (name, symbol, baseTokenURI, finalTokenURI, operators, payment, supply, tranches vb.) ile yapılandırılır
+
+```bash
+make create-artsense NET=eth-sepolia ROLE=admin
+```
+
+> Factory deploy edilmiş olmalıdır (`make deploy-factory`). CreateArtSense script'i `script/Interactions/CreateArtSense.s.sol` kullanır.
 
 ---
 
@@ -593,13 +619,13 @@ make test
 ### test-unit
 ```bash
 make test-unit
-# forge test --match-path "test/unit/ArtSenseV2Optimized/*.t.sol"
+# forge test --match-path "test/unit/ArtSenseV3Optimized/*.t.sol"
 ```
 
 ### test-invariant
 ```bash
 make test-invariant
-# forge test --match-path "test/invariant/ArtSenseV2Optimized/Invariant.t.sol"
+# forge test --match-path "test/invariant/ArtSenseV3Optimized/Invariant.t.sol"
 ```
 
 ### fmt
@@ -635,7 +661,7 @@ make status NET=anvil WHO=0xAbc...
 ### Akış B — Sepolia deploy + verify + admin ayarları
 ```bash
 export ETH_SEPOLIA_RPC_URL="https://sepolia.<provider>/<key>"
-export ETH_SEPOLIA_ACCOUNT="artsense-eth-sepolia-deployer"
+export SEPOLIA_ADMIN_ACCOUNT="artsense-eth-sepolia-deployer"
 export ETHERSCAN_API_KEY="..."
 
 # 1) deploy + verify
@@ -678,17 +704,17 @@ make deploy NET=eth-mainnet CONFIRM_MAINNET=true VERIFY=true
 
 ---
 
-### 2) “Missing ETH_SEPOLIA_ACCOUNT or ETH_SEPOLIA_PRIVATE_KEY”
+### 2) “Missing SEPOLIA_ADMIN_ACCOUNT or SEPOLIA_ADMIN_PRIVATE_KEY”
 **Sebep:** Sepolia’da signing yok.  
 **Çözüm:**
 - Ya keystore account:
   ```bash
   cast wallet import artsense-eth-sepolia-deployer --interactive
-  export ETH_SEPOLIA_ACCOUNT=artsense-eth-sepolia-deployer
+  export SEPOLIA_ADMIN_ACCOUNT=artsense-eth-sepolia-deployer
   ```
 - Ya da private key:
   ```bash
-  export ETH_SEPOLIA_PRIVATE_KEY=0x...
+  export SEPOLIA_ADMIN_PRIVATE_KEY=0x...
   ```
 
 ---

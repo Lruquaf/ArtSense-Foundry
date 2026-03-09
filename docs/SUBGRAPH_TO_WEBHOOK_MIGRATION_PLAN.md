@@ -28,7 +28,7 @@ Bu doküman, mevcut Subgraph tabanlı event akışından **Factory Webhook + Cus
 - Tek kontrat adresi (`getContractAddress()`) ile sınırlı
 
 ### Hedef Çözüm
-1. **Mevcut Webhook Dönüşümü**: Şu anda kullanılmayan webhook, ArtSense kontratlarının tüm eventlerini (`Purchased`, `Minted`, `Withdraw`, vb.) dinlemek için Custom GraphQL webhook'a dönüştürülecek
+1. **Mevcut Webhook Dönüşümü**: Şu anda kullanılmayan webhook, ArtSense kontratlarının tüm eventlerini (`Purchased`, `Transfer`, `Withdraw`, vb.) dinlemek için Custom GraphQL webhook'a dönüştürülecek
 2. **Factory Webhook (Yeni)**: `ArtSenseCreated` eventini real-time takip eder, tek bir critical alert gönderir
 3. **Dinamik Adres Yönetimi**: Factory webhook'tan gelen yeni adresler otomatik olarak Custom webhook variable'ına eklenir
 4. **Multi-address Support**: Tüm ArtSense kontratları tek bir Custom GraphQL webhook ile izlenir
@@ -128,7 +128,7 @@ Bu doküman, mevcut Subgraph tabanlı event akışından **Factory Webhook + Cus
 
 #### Event Tablosu
 - `id` - `${transactionHash}-${logIndex}` (unique)
-- `type` - Event tipi (`Purchased`, `Minted`, vb.)
+- `type` - Event tipi (`Purchased`, `Transfer`, vb.)
 - `contractAddress` - Hangi kontrat
 - `transactionHash`, `blockNumber`, `logIndex` - Blockchain bilgileri
 - `args` - Event parametreleri (JSON)
@@ -175,7 +175,7 @@ Bu doküman, mevcut Subgraph tabanlı event akışından **Factory Webhook + Cus
 - **Tip**: Custom GraphQL
 - **Query**: `block { logs(filter: { addresses: $artsenseAddresses }) { ... } }`
 - **Variable**: `$artsenseAddresses` - Array of ArtSense contract addresses
-- **Event Types**: Tüm ArtSense eventleri (`Purchased`, `Minted`, `Withdraw`, `Deposit`, vb.)
+- **Event Types**: Tüm ArtSense eventleri (`Purchased`, `Transfer`, `Withdraw`, `Deposit`, vb.)
 - **ABI Kaynağı**: LatestDeployment.json (`getArtSenseV3ABI()` - mevcut kullanım)
 
 **İşlemler**:
@@ -568,7 +568,7 @@ await createAlert({
 
 **Not**: 
 - Mevcut webhook'un yapılandırması güncellenecek (variable eklenmesi, query güncellenmesi)
-- Bu webhook ArtSense kontratlarının **tüm eventlerini** dinleyecek (`Purchased`, `Minted`, `Withdraw`, vb.)
+- Bu webhook ArtSense kontratlarının **tüm eventlerini** dinleyecek (`Purchased`, `Transfer`, `Withdraw`, vb.)
 
 ### 3. Variable Güncelleme API
 
@@ -730,7 +730,7 @@ Gap backfill ve historical backfill akışlarında **sadece bilinen ArtSense kon
 
 ### Neden Factory şu an dahil değil?
 - **ArtSenseCreated** zaten Factory webhook ile real-time işleniyor; yeni kontrat için `performBackfillForNewContract` ile creation→current backfill yapılıyor.
-- Gap/historical’ın amacı ArtSense kontratlarından **Purchased, Minted, Withdraw** vb. event’leri doldurmak; Factory tek seferlik deploy event’i.
+- Gap/historical’ın amacı ArtSense kontratlarından **Purchased, Transfer, Withdraw** vb. event’leri doldurmak; Factory tek seferlik deploy event’i.
 
 ### Factory’yi backfill’e dahil edersek
 

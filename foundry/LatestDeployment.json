@@ -24,6 +24,16 @@
 										"internalType": "string"
 									},
 									{
+										"name": "baseTokenURI",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "finalTokenURI",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
 										"name": "multisigAdmin",
 										"type": "address",
 										"internalType": "address"
@@ -1306,31 +1316,6 @@
 					},
 					{
 						"type": "event",
-						"name": "BoughtRefunded",
-						"inputs": [
-							{
-								"name": "buyer",
-								"type": "address",
-								"indexed": true,
-								"internalType": "address"
-							},
-							{
-								"name": "quantity",
-								"type": "uint256",
-								"indexed": false,
-								"internalType": "uint256"
-							},
-							{
-								"name": "pricePerToken",
-								"type": "uint256",
-								"indexed": false,
-								"internalType": "uint256"
-							}
-						],
-						"anonymous": false
-					},
-					{
-						"type": "event",
 						"name": "ConsecutiveTransfer",
 						"inputs": [
 							{
@@ -1430,31 +1415,6 @@
 						"inputs": [
 							{
 								"name": "_tokenId",
-								"type": "uint256",
-								"indexed": false,
-								"internalType": "uint256"
-							}
-						],
-						"anonymous": false
-					},
-					{
-						"type": "event",
-						"name": "Minted",
-						"inputs": [
-							{
-								"name": "buyer",
-								"type": "address",
-								"indexed": true,
-								"internalType": "address"
-							},
-							{
-								"name": "quantity",
-								"type": "uint256",
-								"indexed": false,
-								"internalType": "uint256"
-							},
-							{
-								"name": "totalPaid",
 								"type": "uint256",
 								"indexed": false,
 								"internalType": "uint256"
@@ -2113,6 +2073,16 @@
 									},
 									{
 										"name": "symbol",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "baseTokenURI",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "finalTokenURI",
 										"type": "string",
 										"internalType": "string"
 									},

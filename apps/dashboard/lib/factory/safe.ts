@@ -21,6 +21,8 @@ export function buildInitParams(values: FactoryInitFormValues) {
 	return {
 		name: values.name,
 		symbol: values.symbol,
+		baseTokenURI: values.baseTokenURI || "",
+		finalTokenURI: values.finalTokenURI || "",
 		multisigAdmin: values.multisigAdmin,
 		operators,
 		paymentToken: values.paymentToken,

@@ -5,6 +5,8 @@ import { useState, useEffect } from "react";
 export interface FactoryInitFormValues {
 	name: string;
 	symbol: string;
+	baseTokenURI: string;
+	finalTokenURI: string;
 	multisigAdmin: string;
 	operators: string;
 	paymentToken: string;
@@ -40,6 +42,8 @@ export function FactoryInitForm({
 	const [values, setValues] = useState<FactoryInitFormValues>({
 		name: defaultValues?.name ?? "",
 		symbol: defaultValues?.symbol ?? "",
+		baseTokenURI: defaultValues?.baseTokenURI ?? "",
+		finalTokenURI: defaultValues?.finalTokenURI ?? "",
 		multisigAdmin: defaultValues?.multisigAdmin ?? "",
 		operators: defaultValues?.operators ?? "",
 		paymentToken: defaultValues?.paymentToken ?? "",
@@ -214,6 +218,14 @@ export function FactoryInitForm({
 				})}
 				{renderInput("symbol", "Symbol", {
 					placeholder: "ART",
+				})}
+				{renderInput("baseTokenURI", "Base Token URI", {
+					placeholder: "ipfs://base-token-uri/",
+					helper: "Proceeds öncesi metadata URI; setTokenURIs ile sonradan güncellenebilir",
+				})}
+				{renderInput("finalTokenURI", "Final Token URI", {
+					placeholder: "ipfs://final-token-uri/",
+					helper: "Proceeds sonrası metadata URI; setTokenURIs ile sonradan güncellenebilir",
 				})}
 				{renderInput("multisigAdmin", "Multisig admin (Safe)", {
 					placeholder: "0x...",

@@ -50,23 +50,22 @@ export function useTokenDetails(tokenId: TokenIdInput, opts?: { address?: HexAdd
 				throw new Error("Contract address and tokenId are required");
 
 			const publicClient = createViemPublicClient(rpcUrl);
-			const calls = [
-				{ method: "tokenInfo", params: [normalizedTokenId] },
-				{ method: "ownerOf", params: [normalizedTokenId] },
-				{ method: "tokenURI", params: [normalizedTokenId] },
-			];
+			const calls = [{ method: "getTokenDetails", params: [normalizedTokenId] }];
 			const results = await batchReadContractStates(publicClient, contractAddress, calls);
 
-			const tokenInfoTuple = results[0] as [bigint, boolean];
-			const owner = results[1] as HexAddress;
-			const tokenURI = results[2] as string;
+			const [salePrice, proceedStatus, tokenURI, owner] = results[0] as [
+				bigint,
+				boolean,
+				string,
+				HexAddress,
+			];
 
 			return {
 				owner,
 				tokenURI,
 				tokenInfo: {
-					salePrice: tokenInfoTuple[0],
-					proceedStatus: tokenInfoTuple[1],
+					salePrice,
+					proceedStatus,
 				},
 			};
 		},

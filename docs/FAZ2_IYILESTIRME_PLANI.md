@@ -855,7 +855,7 @@ export function validateEvent(event: ParsedEvent): ValidationResult {
   
   // 1. Event type validation
   const validTypes: EventType[] = [
-    'Purchased', 'Minted', 'Refunded', 'BoughtRefunded',
+    'Purchased', 'Transfer', 'Refunded',
     'ProceedsPaid', 'Withdraw', 'Deposit', 'OwnerMinted',
     'ContractURIUpdated', 'SaleEnabledUpdated', ...
   ];

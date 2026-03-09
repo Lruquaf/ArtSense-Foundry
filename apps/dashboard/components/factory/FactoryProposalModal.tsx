@@ -27,6 +27,8 @@ interface FactoryProposalModalProps {
 const PARAM_LABELS: Record<keyof FactoryInitFormValues, string> = {
 	name: "Name",
 	symbol: "Symbol",
+	baseTokenURI: "Base Token URI",
+	finalTokenURI: "Final Token URI",
 	multisigAdmin: "Multisig Admin (DEFAULT_ADMIN_ROLE)",
 	operators: "Operators (OPERATOR_ROLE)",
 	paymentToken: "Payment Token (ERC20)",

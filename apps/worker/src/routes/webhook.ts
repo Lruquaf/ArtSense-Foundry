@@ -16,7 +16,7 @@ router.get("/", (_req: Request, res: Response) => {
 		timestamp: new Date().toISOString(),
 		endpoints: {
 			artsense: {
-				description: "Custom GraphQL – ArtSense kontrat eventleri (Purchased, Minted, Withdraw, vb.)",
+				description: "Custom GraphQL – ArtSense kontrat eventleri (Purchased, Transfer, Withdraw, vb.)",
 				methods: ["GET", "POST"],
 				path: "/api/webhook/artsense",
 			},
@@ -49,7 +49,7 @@ router.get("/factory", (_req: Request, res: Response) => {
 	});
 });
 
-/** Custom GraphQL Webhook Handler (Adım 5) – tüm ArtSense kontrat eventleri (Purchased, Minted, Withdraw, vb.) */
+/** Custom GraphQL Webhook Handler (Adım 5) – tüm ArtSense kontrat eventleri (Purchased, Transfer, Withdraw, vb.) */
 router.post("/artsense", async (req: Request, res: Response) => {
 	const startTime = Date.now();
 	const requestId = Math.random().toString(36).substring(7);

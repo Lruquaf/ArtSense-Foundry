@@ -137,12 +137,8 @@ templates:
       eventHandlers:
         - event: Purchased(indexed address,uint256,uint256,bool)
           handler: handlePurchased
-        - event: Minted(indexed address,uint256,uint256)
-          handler: handleMinted
         - event: Refunded(indexed address,uint256,uint256,bool)
           handler: handleRefunded
-        - event: BoughtRefunded(indexed address,uint256,uint256)
-          handler: handleBoughtRefunded
         - event: ProceedsPaid(indexed address,indexed uint256,uint256,bool)
           handler: handleProceedsPaid
         - event: Withdraw(indexed address,uint256)
@@ -177,6 +173,8 @@ templates:
           handler: handleTransfer
       file: ./src/artsense.ts
 ```
+
+Not: V3'te `Minted` ve `BoughtRefunded` emit edilmez; yeni mint ve inventory teslimleri `Purchased` ile aynı tx içindeki `Transfer` log'larından ayrıştırılır.
 
 #### 2.3 Handler Kodları
 

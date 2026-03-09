@@ -171,7 +171,7 @@ Alchemy'den gelen webhook'ları alır ve işler.
 Stored event'leri döner.
 
 **Query Parameters:**
-- `type`: Event type filter (örn: `Purchased`, `Minted`)
+- `type`: Event type filter (örn: `Purchased`, `Transfer`)
 - `address`: Contract address filter
 - `limit`: Result limit (default: 50, max: 1000)
 
@@ -194,7 +194,7 @@ curl "http://localhost:3000/api/events?type=Purchased&limit=10"
       "logIndex": 0,
       "args": {
         "buyer": "0x...",
-        "amount": "1",
+        "quantity": "1",
         "totalPaid": "1000000"
       }
     }
@@ -209,9 +209,8 @@ curl "http://localhost:3000/api/events?type=Purchased&limit=10"
 
 Desteklenen event tipleri:
 - `Purchased`
-- `Minted`
+- `Transfer`
 - `Refunded`
-- `BoughtRefunded`
 - `ProceedsPaid`
 - `Withdraw`
 - `Deposit`

@@ -78,9 +78,7 @@ export default function EventsPage() {
 	const eventTypes = [
 		"all",
 		"Purchased",
-		"Minted",
 		"Refunded",
-		"BoughtRefunded",
 		"ProceedsPaid",
 		"Withdraw",
 		"Deposit",

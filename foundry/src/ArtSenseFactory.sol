@@ -21,10 +21,15 @@ contract ArtSenseFactory is Ownable {
                                 TYPES
     //////////////////////////////////////////////////////////////*/
     /// @notice ArtSenseV3 constructor parametrelerinin tamamı (operators dahil).
+    /// @dev ArtSenseV3.InitParams ile birebir uyumlu tutulur; createArtSense(InitParams) kullanılır.
     struct ArtSenseV3Params {
         // ERC721
         string name;
         string symbol;
+
+        // Metadata URIs (deploy anında başlangıç değerleri; setTokenURIs ile sonradan güncellenebilir)
+        string baseTokenURI;
+        string finalTokenURI;
 
         // Roles
         address multisigAdmin;

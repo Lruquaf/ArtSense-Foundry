@@ -109,7 +109,7 @@ contract ArtSenseV3Invariant is StdInvariant, Test {
 
             assertEq(nft.ownerOf(tokenId), address(nft), "inventory token not owned by contract");
 
-            (uint256 salePrice,) = nft.tokenInfo(tokenId);
+            (uint256 salePrice,,,) = nft.getTokenDetails(tokenId);
             assertEq(salePrice, 0, "inventory token salePrice must be 0");
         }
     }
@@ -128,7 +128,7 @@ contract ArtSenseV3Invariant is StdInvariant, Test {
         uint256[] memory paid = handler.getProceedsPaidTokenIds();
         for (uint256 i = 0; i < paid.length; i++) {
             uint256 tokenId = paid[i];
-            (, bool proceedStatus) = nft.tokenInfo(tokenId);
+            (, bool proceedStatus,,) = nft.getTokenDetails(tokenId);
             assertTrue(proceedStatus, "ghost says proceeds paid but proceedStatus=false");
         }
     }

@@ -2,9 +2,12 @@
 
 import { useState } from "react";
 import { shortenAddress } from "@/lib/format";
-import { type ParsedEvent, type EventType } from "@/lib/events";
+import { type ParsedEvent } from "@/lib/events";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+const DEFAULT_ADMIN_ROLE =
+	"0x0000000000000000000000000000000000000000000000000000000000000000";
+const ADDRESS_ZERO = "0x0000000000000000000000000000000000000000";
 
 function formatEventType(type: string): string {
 	return type.replace(/([A-Z])/g, " $1").trim();
@@ -12,7 +15,6 @@ function formatEventType(type: string): string {
 
 function formatTimestamp(timestamp: number): string {
 	const ts = Number(timestamp);
-	// Eski kayıtlarda block number yanlışlıkla timestamp olarak saklanmış olabilir (1970 görünür)
 	if (ts >= 5e6 && ts <= 2e7) {
 		return `Block #${ts.toLocaleString()}`;
 	}
@@ -42,7 +44,6 @@ function formatArgs(args: Record<string, unknown>): string {
 	return entries.join(", ");
 }
 
-// Ana aksiyon eventleri (primary olabilirler)
 const PRIMARY_EVENTS = new Set([
 	"ArtSenseCreated",
 	"Purchased",
@@ -67,41 +68,52 @@ const PRIMARY_EVENTS = new Set([
 	"RoleAdminChanged",
 ]);
 
-// Internal eventler (her zaman alt kademede, asla primary olamazlar)
-const INTERNAL_EVENTS = new Set([
-	"Minted",
-	"BoughtRefunded",
-	"Transfer",
+const INTERNAL_EVENTS = new Set(["Transfer"]);
+
+const BATCH_PRIMARY_TYPES = new Set([
+	"Purchased",
+	"Refunded",
+	"ProceedsPaid",
+	"RoleRevoked",
 ]);
 
-// Event type öncelik sırası (primary event seçimi için)
-const EVENT_PRIORITY: Record<string, number> = {
-	ArtSenseCreated: 0,
-	Purchased: 1,
-	Refunded: 2,
-	ProceedsPaid: 3,
-	OwnerMinted: 4,
-	Withdraw: 5,
-	Deposit: 6,
-	ContractURIUpdated: 7,
-	SaleEnabledUpdated: 8,
-	MaxPerWalletUpdated: 9,
-	PaymentTokenUpdated: 10,
-	SaleQuantitiesUpdated: 11,
-	SalePricesUpdated: 12,
-	RefundParamsUpdated: 13,
-	DueDateUpdated: 14,
-	AuctionProceedsPerTokenUpdated: 15,
-	OwnershipTransferred: 16,
-	WalletLimitExclusionUpdated: 17,
-	RoleGranted: 18,
-	RoleRevoked: 19,
-	RoleAdminChanged: 20,
-	// Internal eventler (sadece primary event yoksa kullanılır)
-	Minted: 100,
-	BoughtRefunded: 101,
-	Transfer: 102,
-};
+function normalizeAddress(addr: unknown): string {
+	if (addr == null) return "";
+	return String(addr).toLowerCase().trim();
+}
+
+function normalizeUint(value: unknown): number | null {
+	if (typeof value === "bigint") {
+		return value > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(value);
+	}
+	if (typeof value === "number") {
+		return Number.isFinite(value) ? value : null;
+	}
+	if (typeof value === "string" && value.trim() !== "") {
+		const parsed = Number(value);
+		return Number.isFinite(parsed) ? parsed : null;
+	}
+	return null;
+}
+
+function getQuantity(event: ParsedEvent): number | null {
+	const quantity = normalizeUint((event.args as Record<string, unknown>).quantity);
+	if (quantity == null || quantity <= 0) return null;
+	return Math.floor(quantity);
+}
+
+function tokenIdMatches(event: ParsedEvent, tokenId: unknown): boolean {
+	if (tokenId == null) return true;
+	const eventTokenId = (event.args as Record<string, unknown>).tokenId;
+	if (eventTokenId == null) return false;
+	return String(eventTokenId) === String(tokenId);
+}
+
+function isDefaultAdminRole(role: unknown): boolean {
+	if (role == null) return false;
+	const value = String(role).toLowerCase();
+	return value === "0x00" || value === DEFAULT_ADMIN_ROLE;
+}
 
 interface NestedEvent {
 	event: ParsedEvent;
@@ -111,133 +123,296 @@ interface NestedEvent {
 interface GroupedEvent {
 	primary: ParsedEvent;
 	related: NestedEvent[];
+	groupOrder: number;
 }
 
-// Eventleri transaction hash'e göre grupla
-function groupEventsByTxHash(events: ParsedEvent[]): GroupedEvent[] {
-	const groups = new Map<string, ParsedEvent[]>();
-
-	// Eventleri tx hash'e göre grupla
-	for (const event of events) {
-		const txHash = event.transactionHash.toLowerCase();
-		if (!groups.has(txHash)) {
-			groups.set(txHash, []);
-		}
-		groups.get(txHash)!.push(event);
-	}
-
-	// Her grup için primary event seç ve nested yapı oluştur
-	const grouped: GroupedEvent[] = [];
-	for (const [txHash, groupEvents] of groups.entries()) {
-		// Tüm eventleri log index'e göre sırala (emit sırası)
-		const sortedEvents = [...groupEvents].sort((a, b) => a.logIndex - b.logIndex);
-
-		// Primary eventleri ve internal eventleri ayır
-		const primaryEvents = sortedEvents.filter((e) => PRIMARY_EVENTS.has(e.type));
-		const internalEvents = sortedEvents.filter((e) => INTERNAL_EVENTS.has(e.type));
-		const otherEvents = sortedEvents.filter(
-			(e) => !PRIMARY_EVENTS.has(e.type) && !INTERNAL_EVENTS.has(e.type),
-		);
-
-		// Primary event seç: önce primary eventlerden, yoksa internal eventlerden, yoksa diğerlerinden
-		let primary: ParsedEvent;
-		let relatedEvents: ParsedEvent[];
-
-		if (primaryEvents.length > 0) {
-			// En son emit edilen primary event'i seç (log index en yüksek)
-			primary = primaryEvents[primaryEvents.length - 1]!;
-			relatedEvents = sortedEvents.filter((e) => e.id !== primary.id);
-		} else if (internalEvents.length > 0) {
-			// Sadece internal eventler varsa (nadir durum), en son emit edileni primary yap
-			primary = internalEvents[internalEvents.length - 1]!;
-			relatedEvents = sortedEvents.filter((e) => e.id !== primary.id);
-		} else {
-			// Sadece diğer eventler varsa
-			primary = otherEvents[otherEvents.length - 1]!;
-			relatedEvents = sortedEvents.filter((e) => e.id !== primary.id);
-		}
-
-		// Nested yapı oluştur: Transfer eventlerini en yakın Minted/BoughtRefunded'e bağla
-		const nested = buildNestedStructure(relatedEvents);
-
-		grouped.push({ primary, related: nested });
-	}
-
-	// Grupları primary event'in timestamp'ine göre sırala (en yeni üstte)
-	grouped.sort((a, b) => {
-		const timeA = Number(a.primary.blockTimestamp);
-		const timeB = Number(b.primary.blockTimestamp);
-		return timeB - timeA;
-	});
-
-	return grouped;
+function sortNestedByLogIndexDesc(items: NestedEvent[]): NestedEvent[] {
+	return [...items].sort((a, b) => b.event.logIndex - a.event.logIndex);
 }
 
-// Nested yapı oluştur: Transfer eventlerini kendinden SONRAKİ en yakın Minted/BoughtRefunded'e bağla
-function buildNestedStructure(events: ParsedEvent[]): NestedEvent[] {
-	// Eventleri log index'e göre sırala (emit sırası)
-	const sortedEvents = [...events].sort((a, b) => a.logIndex - b.logIndex);
-	const nested: NestedEvent[] = [];
-	const usedTransferIds = new Set<string>();
+function identifyPrimaries(events: ParsedEvent[]): ParsedEvent[] {
+	const sorted = [...events].sort((a, b) => a.logIndex - b.logIndex);
+	const primaries: ParsedEvent[] = [];
 
-	// İlk geçiş: Transfer eventlerini bul ve kendilerinden SONRAKİ en yakın Minted/BoughtRefunded'e bağla
-	for (const event of sortedEvents) {
-		if (event.type === "Transfer" && !usedTransferIds.has(event.id)) {
-			// Bu Transfer'den SONRAKİ Minted/BoughtRefunded eventlerini bul
-			const nextMintedOrBoughtRefunded = sortedEvents.find(
-				(e) =>
-					(e.type === "Minted" || e.type === "BoughtRefunded") &&
-					e.logIndex > event.logIndex,
-			);
+	const roleGrantedEvents = sorted.filter((event) => event.type === "RoleGranted");
+	const defaultAdminGrant = roleGrantedEvents.find((event) =>
+		isDefaultAdminRole((event.args as Record<string, unknown>).role),
+	);
 
-			if (nextMintedOrBoughtRefunded) {
-				// Bu Minted/BoughtRefunded zaten nested'de var mı kontrol et
-				const existingNested = nested.find((n) => n.event.id === nextMintedOrBoughtRefunded.id);
-				if (existingNested) {
-					// Zaten varsa, Transfer'i children'a ekle
-					existingNested.children.push({ event, children: [] });
-					usedTransferIds.add(event.id);
-				} else {
-					// Yoksa yeni nested event oluştur
-					nested.push({
-						event: nextMintedOrBoughtRefunded,
-						children: [{ event, children: [] }],
-					});
-					usedTransferIds.add(event.id);
-				}
+	if (defaultAdminGrant) {
+		const sameContract = defaultAdminGrant.contractAddress.toLowerCase();
+		for (const event of roleGrantedEvents) {
+			if (event.id === defaultAdminGrant.id) {
+				primaries.push(event);
+			} else if (event.contractAddress.toLowerCase() !== sameContract) {
+				primaries.push(event);
 			}
 		}
 	}
 
-	// İkinci geçiş: Transfer'e bağlanmayan Minted/BoughtRefunded eventlerini ekle
-	for (const event of sortedEvents) {
-		if ((event.type === "Minted" || event.type === "BoughtRefunded") && !nested.some((n) => n.event.id === event.id)) {
-			nested.push({
+	for (const event of sorted) {
+		if (!PRIMARY_EVENTS.has(event.type)) continue;
+		if (event.type === "RoleGranted") {
+			if (!primaries.some((primary) => primary.id === event.id) && !defaultAdminGrant) {
+				primaries.push(event);
+			}
+			continue;
+		}
+
+		if (BATCH_PRIMARY_TYPES.has(event.type)) {
+			primaries.push(event);
+			continue;
+		}
+
+		primaries.push(event);
+	}
+
+	primaries.sort((a, b) => a.logIndex - b.logIndex);
+	return primaries;
+}
+
+function getMatchingTransfers(
+	primary: ParsedEvent,
+	available: Map<string, ParsedEvent>,
+	match: (event: ParsedEvent) => boolean,
+	limit?: number | null,
+): ParsedEvent[] {
+	const candidates = [...available.values()]
+		.filter(
+			(event) =>
+				event.type === "Transfer" &&
+				event.logIndex < primary.logIndex &&
+				match(event),
+		)
+		.sort((a, b) => b.logIndex - a.logIndex);
+
+	const selected = limit && limit > 0 ? candidates.slice(0, limit) : candidates;
+	return selected.sort((a, b) => a.logIndex - b.logIndex);
+}
+
+function findPurchasedTransfers(
+	primary: ParsedEvent,
+	available: Map<string, ParsedEvent>,
+): ParsedEvent[] {
+	const buyer = normalizeAddress((primary.args as Record<string, unknown>).buyer);
+	if (!buyer) return [];
+
+	const contractAddress = primary.contractAddress.toLowerCase();
+	return getMatchingTransfers(
+		primary,
+		available,
+		(event) => {
+			const args = event.args as Record<string, unknown>;
+			const to = normalizeAddress(args.to);
+			const from = normalizeAddress(args.from);
+			return to === buyer && (from === ADDRESS_ZERO || from === contractAddress);
+		},
+		getQuantity(primary),
+	);
+}
+
+function findOwnerMintTransfers(
+	primary: ParsedEvent,
+	available: Map<string, ParsedEvent>,
+): ParsedEvent[] {
+	const toAddr = normalizeAddress((primary.args as Record<string, unknown>).to);
+	if (!toAddr) return [];
+
+	return getMatchingTransfers(
+		primary,
+		available,
+		(event) => {
+			const args = event.args as Record<string, unknown>;
+			return (
+				normalizeAddress(args.from) === ADDRESS_ZERO &&
+				normalizeAddress(args.to) === toAddr
+			);
+		},
+		getQuantity(primary),
+	);
+}
+
+function findRefundTransfers(
+	primary: ParsedEvent,
+	available: Map<string, ParsedEvent>,
+): ParsedEvent[] {
+	const args = primary.args as Record<string, unknown>;
+	const user =
+		normalizeAddress(args.user) ||
+		normalizeAddress(args.owner) ||
+		normalizeAddress(args.buyer);
+	if (!user) return [];
+
+	const contractAddress = primary.contractAddress.toLowerCase();
+	return getMatchingTransfers(
+		primary,
+		available,
+		(event) => {
+			const transferArgs = event.args as Record<string, unknown>;
+			return (
+				normalizeAddress(transferArgs.from) === user &&
+				normalizeAddress(transferArgs.to) === contractAddress &&
+				tokenIdMatches(event, args.tokenId)
+			);
+		},
+		1,
+	);
+}
+
+function findTransferChildrenForPrimary(
+	primary: ParsedEvent,
+	available: Map<string, ParsedEvent>,
+): ParsedEvent[] {
+	if (primary.type === "Purchased") return findPurchasedTransfers(primary, available);
+	if (primary.type === "OwnerMinted") return findOwnerMintTransfers(primary, available);
+	if (primary.type === "Refunded") return findRefundTransfers(primary, available);
+	return [];
+}
+
+function belongsToPrimary(event: ParsedEvent, primary: ParsedEvent): boolean {
+	if (event.type !== "Transfer" || event.logIndex >= primary.logIndex) return false;
+	const available = new Map([[event.id, event]]);
+	return findTransferChildrenForPrimary(primary, available).some(
+		(candidate) => candidate.id === event.id,
+	);
+}
+
+function defaultAdminInTx(events: ParsedEvent[]): boolean {
+	return events.some(
+		(event) =>
+			event.type === "RoleGranted" &&
+			isDefaultAdminRole((event.args as Record<string, unknown>).role),
+	);
+}
+
+function computeGroupsForTx(eventsInTx: ParsedEvent[]): GroupedEvent[] {
+	if (eventsInTx.length === 0) return [];
+
+	const sorted = [...eventsInTx].sort((a, b) => a.logIndex - b.logIndex);
+	const primaries = identifyPrimaries(sorted);
+	const assignedToPrimary = new Map<string, string>();
+	const groups: GroupedEvent[] = [];
+	let groupOrder = 0;
+
+	for (const primary of primaries) {
+		const available = new Map<string, ParsedEvent>();
+		for (const event of sorted) {
+			if (event.id === primary.id) continue;
+			if (primaries.some((candidate) => candidate.id === event.id)) continue;
+			if (assignedToPrimary.has(event.id)) continue;
+			available.set(event.id, event);
+		}
+
+		const related: NestedEvent[] = [];
+
+		if (
+			primary.type === "Purchased" ||
+			primary.type === "OwnerMinted" ||
+			primary.type === "Refunded"
+		) {
+			const transfers = findTransferChildrenForPrimary(primary, available);
+			for (const transfer of transfers) {
+				assignedToPrimary.set(transfer.id, primary.id);
+				available.delete(transfer.id);
+			}
+
+			related.push(
+				...sortNestedByLogIndexDesc(
+					transfers.map((event) => ({
+						event,
+						children: [],
+					})),
+				),
+			);
+		} else if (primary.type === "RoleGranted" && defaultAdminInTx(sorted)) {
+			const sameContract = primary.contractAddress.toLowerCase();
+			for (const event of sorted) {
+				if (event.type !== "RoleGranted") continue;
+				if (event.id === primary.id) continue;
+				if (event.contractAddress.toLowerCase() !== sameContract) continue;
+				if (assignedToPrimary.has(event.id)) continue;
+				assignedToPrimary.set(event.id, primary.id);
+				available.delete(event.id);
+				related.push({
+					event,
+					children: [],
+				});
+			}
+		}
+
+		for (const event of [...available.values()]) {
+			const belongsToOther = primaries.some(
+				(candidate) => candidate.id !== primary.id && belongsToPrimary(event, candidate),
+			);
+			if (belongsToOther) continue;
+
+			const nearestPrimary = primaries.reduce((nearest, candidate) => {
+				const currentDistance = Math.abs(event.logIndex - nearest.logIndex);
+				const candidateDistance = Math.abs(event.logIndex - candidate.logIndex);
+				return candidateDistance < currentDistance ? candidate : nearest;
+			}, primaries[0]!);
+
+			if (nearestPrimary.id !== primary.id) continue;
+
+			assignedToPrimary.set(event.id, primary.id);
+			related.push({
 				event,
 				children: [],
 			});
 		}
+
+		groups.push({
+			primary,
+			related: sortNestedByLogIndexDesc(related),
+			groupOrder: groupOrder++,
+		});
 	}
 
-	// Üçüncü geçiş: Kullanılmayan Transfer'leri ve diğer eventleri ekle
-	for (const event of sortedEvents) {
-		if (event.type === "Transfer" && !usedTransferIds.has(event.id)) {
-			// Parent event bulunamayan Transfer'ler
-			nested.push({ event, children: [] });
-		} else if (
-			event.type !== "Minted" &&
-			event.type !== "BoughtRefunded" &&
-			event.type !== "Transfer"
-		) {
-			// Diğer eventler
-			nested.push({ event, children: [] });
+	if (groups.length === 0) {
+		const lastPrimary = sorted[sorted.length - 1];
+		if (lastPrimary) {
+			groups.push({
+				primary: lastPrimary,
+				related: sortNestedByLogIndexDesc(
+					sorted
+						.filter((event) => event.id !== lastPrimary.id)
+						.map((event) => ({
+							event,
+							children: [],
+						})),
+				),
+				groupOrder: 0,
+			});
 		}
 	}
 
-	// Nested yapıyı log index'e göre sırala
-	nested.sort((a, b) => a.event.logIndex - b.event.logIndex);
+	return groups;
+}
 
-	return nested;
+function groupEventsByTxHash(events: ParsedEvent[]): GroupedEvent[] {
+	const byTx = new Map<string, ParsedEvent[]>();
+	for (const event of events) {
+		const txHash = event.transactionHash.toLowerCase();
+		if (!byTx.has(txHash)) byTx.set(txHash, []);
+		byTx.get(txHash)!.push(event);
+	}
+
+	const grouped: GroupedEvent[] = [];
+	for (const [, groupEvents] of byTx.entries()) {
+		grouped.push(...computeGroupsForTx(groupEvents));
+	}
+
+	grouped.sort((a, b) => {
+		const ts = Number(b.primary.blockTimestamp) - Number(a.primary.blockTimestamp);
+		if (ts !== 0) return ts;
+		const block = b.primary.blockNumber - a.primary.blockNumber;
+		if (block !== 0) return block;
+		const logIndex = b.primary.logIndex - a.primary.logIndex;
+		if (logIndex !== 0) return logIndex;
+		return a.groupOrder - b.groupOrder;
+	});
+
+	return grouped;
 }
 
 function EventCard({

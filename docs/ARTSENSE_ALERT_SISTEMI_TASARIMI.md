@@ -55,7 +55,7 @@ Alert'ler **kaynağa** göre sınıflandırılır:
 |-----|-----|----------|
 | **Operasyonel** | `operational` | Webhook, backfill, DB, worker sağlığı |
 | **Event – Finansal** | `event_financial` | Withdraw, Deposit, ProceedsPaid vb. |
-| **Event – Satış** | `event_sales` | Purchased, Minted, Refunded, BoughtRefunded |
+| **Event – Satış** | `event_sales` | Purchased, Refunded, OwnerMinted |
 | **Event – Admin** | `event_admin` | SaleEnabledUpdated, DueDateUpdated vb. |
 
 ### 2.2 Severity (Önem Seviyesi)
@@ -124,16 +124,14 @@ Worker webhook route'unda retry (1–2 kez, in-memory) yapılır. Tüm denemeler
 
 ## 4. Event Tabanlı Alert'ler
 
-### 4.1 Kontrat Event Listesi (ArtSenseV2Optimized)
+### 4.1 Kontrat Event Listesi (ArtSenseV3)
 
 Aşağıdaki event'ler kontrat ABI'sında tanımlıdır ve Alchemy webhook ile gelir:
 
 | Event | Args | Alert Potansiyeli |
 |-------|------|-------------------|
 | **OwnerMinted** | to, quantity | Orta: Rezerv mint; quantity büyükse dikkat |
-| **Purchased** | buyer, amount, totalPaid, isOnchainPayment | Düşük: Büyük alım (amount > X) |
-| **BoughtRefunded** | buyer, amount, pricePerToken | Orta: Envanter satışı |
-| **Minted** | buyer, quantity, totalPaid | Düşük: Yeni mint |
+| **Purchased** | buyer, quantity, totalPaid, isOnchainPayment | Düşük: Büyük alım (quantity > X) |
 | **Refunded** | owner, tokenId, paidAmount, isOnchainPayment | Yüksek: Refund spike |
 | **ProceedsPaid** | user, tokenId, amount, isOnchainPayment | Orta: Proceeds ödemesi |
 | **Withdraw** | to, amount | Yüksek: Büyük çekim |
@@ -151,7 +149,7 @@ Aşağıdaki event'ler kontrat ABI'sında tanımlıdır ve Alchemy webhook ile g
 
 ### 4.2 Event Tabanlı Alert Senaryoları – İlk Uygulama
 
-Aşağıdaki senaryolar ilk implementasyonda uygulanacaktır. Diğer event'ler (OwnerMinted, BoughtRefunded, RefundParamsUpdated vb.) sonradan peyderpey eklenebilir.
+Aşağıdaki senaryolar ilk implementasyonda uygulanacaktır. Diğer event'ler (OwnerMinted, RefundParamsUpdated vb.) sonradan peyderpey eklenebilir.
 
 #### İlk Uygulama Kapsamı
 
@@ -171,7 +169,6 @@ Aşağıdaki senaryolar ilk implementasyonda uygulanacaktır. Diğer event'ler (
 | Senaryo | Event | Not |
 |---------|-------|-----|
 | Büyük OwnerMint | OwnerMinted | quantity > X |
-| BoughtRefunded | BoughtRefunded | İlgili spike veya eşik |
 | RefundParamsUpdated | RefundParamsUpdated | refundFeeBps değişimi |
 | MaxPerWalletUpdated, SaleQuantitiesUpdated vb. | Admin event'ler | Opsiyonel |
 
@@ -451,14 +448,12 @@ model Alert {
 
 ## 9. Kontrat Event Referansı
 
-ArtSenseV2Optimized.sol event tanımları (args ile):
+ArtSenseV3.sol event tanımları (args ile):
 
 | Event | Signature | Args |
 |-------|-----------|------|
 | OwnerMinted | `OwnerMinted(address,uint256)` | to, quantity |
-| Purchased | `Purchased(address,uint256,uint256,bool)` | buyer, amount, totalPaid, isOnchainPayment |
-| BoughtRefunded | `BoughtRefunded(address,uint256,uint256)` | buyer, amount, pricePerToken |
-| Minted | `Minted(address,uint256,uint256)` | buyer, quantity, totalPaid |
+| Purchased | `Purchased(address,uint256,uint256,bool)` | buyer, quantity, totalPaid, isOnchainPayment |
 | Refunded | `Refunded(address,uint256,uint256,bool)` | owner, tokenId, paidAmount, isOnchainPayment |
 | ProceedsPaid | `ProceedsPaid(address,uint256,uint256,bool)` | user, tokenId, amount, isOnchainPayment |
 | Withdraw | `Withdraw(address,uint256)` | to, amount |

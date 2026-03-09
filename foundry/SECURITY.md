@@ -1,6 +1,6 @@
 # Security Policy & Responsible Disclosure
 
-The ArtSense team takes the security of the ArtSenseV2 protocol seriously.
+The ArtSense team takes the security of the ArtSenseV3 protocol seriously.
 
 We welcome responsible disclosure of security vulnerabilities and encourage security researchers to report issues in a coordinated and ethical manner.
 
@@ -8,7 +8,7 @@ We welcome responsible disclosure of security vulnerabilities and encourage secu
 
 ## 📣 Reporting a Vulnerability
 
-If you believe you have found a security vulnerability in the ArtSenseV2 protocol, please report it via:
+If you believe you have found a security vulnerability in the ArtSenseV3 protocol, please report it via:
 
 📧 **security@artsense.xyz**
 
@@ -33,7 +33,7 @@ Please include as much of the following information as possible:
 
 ## 🐞 Bug Bounty
 
-ArtSenseV2 may reward valid vulnerability reports based on:
+ArtSenseV3 may reward valid vulnerability reports based on:
 
 - Severity and impact
 - Clarity and quality of the report
@@ -56,4 +56,4 @@ Bug bounty eligibility and reward amounts are determined **at the sole discretio
 
 ## 🙏 Thank You
 
-We appreciate the efforts of the security community in helping keep ArtSenseV2 secure.
+We appreciate the efforts of the security community in helping keep ArtSenseV3 secure.

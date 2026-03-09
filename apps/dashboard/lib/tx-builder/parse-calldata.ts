@@ -71,7 +71,8 @@ export function parseArtSenseCalldata(data: string): {
 			if (initParams && typeof initParams === "object") {
 				// Extract key fields for display (name + symbol first for the description)
 				const fieldOrder = [
-					"name", "symbol", "multisigAdmin", "operators",
+					"name", "symbol", "baseTokenURI", "finalTokenURI",
+					"multisigAdmin", "operators",
 					"paymentToken", "maxSupply", "reserveSupply", "publicSupply",
 					"dueDate", "refundFeeBps", "maxPerWallet",
 					"preSaleQty", "openSaleQty", "preSalePrice", "openSalePrice",

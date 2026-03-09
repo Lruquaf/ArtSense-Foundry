@@ -157,10 +157,17 @@ contract ArtSenseV3ProceedsWithdrawFlow is Test {
         nft.payProceeds(aliceToken, false);
     }
 
-    function test_withdraw_reverts_beforeOrAtDueDate_refundOngoing() external {
+    /// @notice Withdraw artık dueDate öncesinde de çalışır (operasyonel esneklik için).
+    function test_withdraw_succeeds_beforeDueDate_whenBalanceSufficient() external {
+        uint256 contractBal = usdc.balanceOf(address(nft));
+        uint256 adminBalBefore = usdc.balanceOf(ADMIN);
+        assertGt(contractBal, 0, "contract should have USDC from purchases");
+
         vm.prank(ADMIN);
-        vm.expectRevert(ArtSenseV3.ArtSenseV3__RefundOngoing.selector);
         nft.withdraw(ADMIN, 1);
+
+        assertEq(usdc.balanceOf(ADMIN), adminBalBefore + 1);
+        assertEq(usdc.balanceOf(address(nft)), contractBal - 1);
     }
 
     function test_payProceeds_reverts_afterDueDate_ifProceedsNotSet() external afterDueDate {
@@ -360,12 +367,12 @@ contract ArtSenseV3ProceedsWithdrawFlow is Test {
     // ============================================================
 
     function _readSalePrice(uint256 tokenId) internal view returns (uint256) {
-        (uint256 salePrice,) = nft.tokenInfo(tokenId);
+        (uint256 salePrice,,,) = nft.getTokenDetails(tokenId);
         return salePrice;
     }
 
     function _readProceedStatus(uint256 tokenId) internal view returns (bool) {
-        (, bool proceedStatus) = nft.tokenInfo(tokenId);
+        (, bool proceedStatus,,) = nft.getTokenDetails(tokenId);
         return proceedStatus;
     }
 

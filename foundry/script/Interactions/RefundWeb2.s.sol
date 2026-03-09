@@ -28,11 +28,11 @@ contract RefundWeb2 is Script {
         console.log("TokenId:", tokenId);
 
         // pre-state
-        try ArtSenseV3(nft).tokenInfo(tokenId) returns (uint256 salePrice, bool proceedsPaid) {
+        try ArtSenseV3(nft).getTokenDetails(tokenId) returns (uint256 salePrice, bool proceedStatus, string memory, address) {
             console.log("salePrice:", salePrice);
-            console.log("proceedsPaid:", proceedsPaid);
+            console.log("proceedStatus:", proceedStatus);
         } catch {
-            console.log("tokenInfo() revert (token may not exist?)");
+            console.log("getTokenDetails() revert (token may not exist?)");
         }
 
         vm.startBroadcast(account);
@@ -40,7 +40,7 @@ contract RefundWeb2 is Script {
         vm.stopBroadcast();
 
         // post-state
-        (uint256 salePriceAfter,) = ArtSenseV3(nft).tokenInfo(tokenId);
+        (uint256 salePriceAfter,,,) = ArtSenseV3(nft).getTokenDetails(tokenId);
         console.log("salePrice after:", salePriceAfter);
         console.log("ownerOf after:", ArtSenseV3(nft).ownerOf(tokenId));
     }

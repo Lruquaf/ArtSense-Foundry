@@ -78,8 +78,6 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     //////////////////////////////////////////////////////////////*/
     event OwnerMinted(address indexed to, uint256 quantity);
     event Purchased(address indexed buyer, uint256 quantity, uint256 totalPaid, bool isOnchainPayment);
-    event BoughtRefunded(address indexed buyer, uint256 quantity, uint256 pricePerToken);
-    event Minted(address indexed buyer, uint256 quantity, uint256 totalPaid);
     event Refunded(address indexed owner, uint256 tokenId, uint256 paidAmount, bool isOnchainPayment);
     event ProceedsPaid(address indexed user, uint256 indexed tokenId, uint256 amount, bool isOnchainPayment);
     event Withdraw(address indexed to, uint256 amount);
@@ -141,6 +139,12 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
 
         /// @notice ERC721 koleksiyon sembolü.
         string symbol;
+
+        /// @notice Proceeds yapılmamış tokenlar için başlangıç base token URI.
+        string baseTokenURI;
+
+        /// @notice Proceeds yapılmış tokenlar için başlangıç final token URI.
+        string finalTokenURI;
 
         /*//////////////////////////////////////////////////////////////
                                     ROLES
@@ -306,8 +310,9 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
         bool proceedStatus;
     }
 
-    /// @notice TokenId → TokenInfo eşlemesi.
-    mapping(uint256 tokenId => TokenInfo info) public tokenInfo;
+    /// @notice TokenId → TokenInfo eşlemesi (sadece dahili kullanım).
+    /// @dev Dışarıya okuma için `getTokenDetails` yardımcı fonksiyonu kullanılır.
+    mapping(uint256 tokenId => TokenInfo info) private tokenInfo;
 
     /*//////////////////////////////////////////////////////////////
                                 CONSTRUCTOR
@@ -368,6 +373,8 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
         openSaleQuantity = p.openSaleQty;
         preSalePrice = p.preSalePrice;
         openSalePrice = p.openSalePrice;
+        _baseTokenURI = p.baseTokenURI;
+        _finalTokenURI = p.finalTokenURI;
     }
 
     /// @notice OPERATOR_ROLE sahibinin rezerv arzdan (reserve supply) toplu mint yapmasını sağlar.
@@ -502,7 +509,6 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
                 _approve(_msgSender(), tokenId);
                 transferFrom(address(this), to, tokenId);
             }
-            emit BoughtRefunded(to, fromRefunded, pricePerToken);
         }
 
         /* ---------------------------------------------------------- */
@@ -534,8 +540,6 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
             }
 
             publicMinted += fromMint;
-
-            emit Minted(to, fromMint, mintCost);
         }
 
         emit Purchased(to, quantity, totalCost, charge);
@@ -744,21 +748,21 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
                         ADMIN FUNCTIONS
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice Refund dönemi bittikten sonra sözleşmedeki `paymentToken` bakiyesini çekmeyi sağlar.
+    /// @notice Sözleşmedeki `paymentToken` bakiyesini çeker.
     /// @dev
     /// - Yalnızca `DEFAULT_ADMIN_ROLE` sahibi çağırabilir.
-    /// - `block.timestamp > dueDate` koşulu aranır; böylece refund dönemi devam ederken sözleşme bakiyesi boşaltılamaz.
     /// - Sözleşme bakiyesi `amount` kadar değilse revert edilir.
+    /// - Zaman kısıtı yoktur; yönetim operasyonel esneklik (örn. ödeme tokeni değişimi) için
+    ///   her an çekim yapabilir. Refund döneminde bakiye çekilirse refund talepleri
+    ///   yetersiz bakiye nedeniyle başarısız olabilir; bu risk yönetim sorumluluğundadır.
+    /// - Ödeme tokeni değişim akışı örneği: USDC çek → setPaymentToken(USDT) → USDT deposit et.
     ///
     /// @param to Çekim yapılacak alıcı adres.
     /// @param amount Çekilecek `paymentToken` miktarı.
-    /// @custom:security Withdraw, refund ödemelerinin güvenliği için dueDate sonrası kısıtlanmıştır.
-
     function withdraw(address to, uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (to == address(0)) revert ArtSenseV3__ZeroAddress();
         uint256 bal = paymentToken.balanceOf(address(this));
         if (bal < amount) revert ArtSenseV3__InsufficientBalance();
-        if (block.timestamp <= dueDate) revert ArtSenseV3__RefundOngoing();
         paymentToken.safeTransfer(to, amount);
         emit Withdraw(to, amount);
     }
@@ -1079,6 +1083,35 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         if (!_exists(tokenId)) revert URIQueryForNonexistentToken();
         return tokenInfo[tokenId].proceedStatus ? _finalTokenURI : _baseTokenURI;
+    }
+
+    /// @notice Belirli bir token için temel durum ve metadata bilgilerini tek çağrıda döndürür.
+    /// @dev
+    /// - `salePrice` ve `proceedStatus` bilgileri `TokenInfo` üzerinden okunur.
+    /// - `uri` alanı mevcut `tokenURI(tokenId)` mantığını yeniden kullanır.
+    /// - `owner` bilgisi `ownerOf(tokenId)` üzerinden alınır.
+    /// - Token mevcut değilse `URIQueryForNonexistentToken` hatası ile revert eder.
+    ///
+    /// Bu fonksiyon; frontend, admin panel veya indexer tarafında
+    /// tek bir `eth_call` ile token durumu ve metadata’sını almak için tasarlanmıştır.
+    ///
+    /// @param tokenId Bilgisi sorgulanacak tokenId.
+    /// @return salePrice Tokenın son satış fiyatı.
+    /// @return proceedStatus Token için proceeds işlenip işlenmediği.
+    /// @return uri Token metadata URI’ı.
+    /// @return owner Tokenın mevcut sahibi.
+    function getTokenDetails(uint256 tokenId)
+        external
+        view
+        returns (uint256 salePrice, bool proceedStatus, string memory uri, address owner)
+    {
+        if (!_exists(tokenId)) revert URIQueryForNonexistentToken();
+
+        TokenInfo memory info = tokenInfo[tokenId];
+        salePrice = info.salePrice;
+        proceedStatus = info.proceedStatus;
+        uri = tokenInfo[tokenId].proceedStatus ? _finalTokenURI : _baseTokenURI;
+        owner = ownerOf(tokenId);
     }
 
     /// @notice Sözleşme envanterinde bulunan (refund edilmiş) tüm tokenId’leri döndürür.

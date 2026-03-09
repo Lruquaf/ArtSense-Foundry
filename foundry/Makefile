@@ -324,6 +324,9 @@ help:
 	@echo "  BATCH_JSON=script/data/purchaseweb2_batch.json make web2purchase-batch NET=... ROLE=op"
 	@echo "  BATCH_JSON=script/data/payproceeds_batch.json   make payproceeds-batch NET=... ROLE=admin"
 	@echo ""
+	@echo "FACTORY"
+	@echo "  make create-artsense NET=... ROLE=admin   Deploy new ArtSenseV3 via Factory"
+	@echo ""
 	@echo "DEPLOYMENT DATA"
 	@echo "  make update-latest-deployment   Regenerate LatestDeployment.json"
 	@echo "  (Runs automatically after deploy and deploy-usdc-mock.)"
@@ -333,7 +336,7 @@ help:
 	@echo "    Optional:"
 	@echo "      NFT=0x..        Override contract address"
 	@echo "      WHO=0x..        Print tokensOfOwner(WHO)"
-	@echo "      TOKEN_ID=n      Print tokenInfo + tokenURI"
+	@echo "      TOKEN_ID=n      Print getTokenDetails + tokenURI"
 	@echo "      DUMP_OWNERS=true|false"
 	@echo ""
 	@echo "E2E (ANVIL ONLY)"
@@ -538,7 +541,7 @@ withdraw: require-auth require-mainnet-confirm
 # e.g.:
 #   make status NET=anvil
 #   make status NET=eth-sepolia WHO=0x...            (tokensOfOwner)
-#   make status NET=eth-sepolia TOKEN_ID=12          (tokenInfo + tokenURI)
+#   make status NET=eth-sepolia TOKEN_ID=12          (getTokenDetails + tokenURI)
 #   make status NET=eth-sepolia DUMP_OWNERS=true     (getAllOwners)
 #   make status NET=eth-sepolia NFT=0x...            (override target contract)
 status:

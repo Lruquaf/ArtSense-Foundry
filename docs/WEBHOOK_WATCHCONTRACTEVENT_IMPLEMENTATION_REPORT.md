@@ -377,7 +377,7 @@ ArtSense event'lerini de webhook'tan almak isterseniz:
 
 - [ ] Worker başladığında syncKnownContractsFromFactory çalışıyor
 - [ ] watchContractEvent mevcut ArtSense adreslerini dinliyor
-- [ ] Yeni event (Purchased, Minted vb.) → DB'ye yazılıyor, SSE emit ediliyor
+- [ ] Yeni event (Purchased, Transfer vb.) → DB'ye yazılıyor, SSE emit ediliyor
 - [ ] Alchemy webhook: Factory'dan ArtSenseCreated → addKnownContract
 - [ ] Yeni kontrat eklendikten sonra watcher yeniden başlıyor
 - [ ] Yeni kontratın aynı block'taki event'leri backfill ile alınıyor

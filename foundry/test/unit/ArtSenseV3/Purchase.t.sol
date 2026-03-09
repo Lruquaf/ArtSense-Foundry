@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {ArtSenseV3} from "../../../src/ArtSenseV3.sol";
 import {DeployArtSenseV3} from "../../../script/DeployArtSenseV3.s.sol";
 import {HelperConfig} from "../../../script/HelperConfig.s.sol";
@@ -11,9 +11,7 @@ contract Purchase is Test {
     // ------------------------------------------------------------
     // Events (V3)
     // ------------------------------------------------------------
-    event Minted(address indexed buyer, uint256 quantity, uint256 totalPaid);
     event Purchased(address indexed buyer, uint256 quantity, uint256 totalPaid, bool isOnchainPayment);
-    event BoughtRefunded(address indexed buyer, uint256 quantity, uint256 pricePerToken);
 
     // ------------------------------------------------------------
     // Actors
@@ -122,7 +120,7 @@ contract Purchase is Test {
     }
 
     function _readSalePrice(uint256 tokenId) internal view returns (uint256) {
-        (uint256 salePrice, bool proceedStatus) = nftContract.tokenInfo(tokenId);
+        (uint256 salePrice, bool proceedStatus,,) = nftContract.getTokenDetails(tokenId);
         proceedStatus; // silence warning
         return salePrice;
     }
