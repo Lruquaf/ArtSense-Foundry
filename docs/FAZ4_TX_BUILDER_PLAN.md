@@ -226,7 +226,7 @@ Kontrat analizi sonucunda **19 adet owner-only fonksiyon** tespit edilmiştir. B
 - **Parametreler:**
   - `newBaseTokenURI`: Proceeds yapılmamış tokenlar için URI
   - `newFinalTokenURI`: Proceeds yapılmış tokenlar için URI
-- **Event:** `BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId)`
+- **Event:** `TokenURIsUpdated(string oldBaseTokenURI, string newBaseTokenURI, string oldFinalTokenURI, string newFinalTokenURI)`
 
 #### Kategori 6: Emergency Controls
 

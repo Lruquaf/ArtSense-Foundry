@@ -9,7 +9,7 @@ import { FactoryInitForm, type FactoryInitFormValues } from "@/components/factor
 import { FactoryEventsList } from "@/components/factory/FactoryEventsList";
 import { FactoryProposalModal } from "@/components/factory/FactoryProposalModal";
 import { proposeFactoryCreateArtSense, buildInitParams } from "@/lib/factory/safe";
-import { createAuditLog } from "@/lib/api";
+import { createAuditLog, createDeployIntent } from "@/lib/api";
 import { getFactoryAddress, getFactoryAbi } from "@/lib/contracts";
 import { encodeFunctionData } from "viem";
 import { generateDescription } from "@/lib/tx-builder/description";
@@ -90,7 +90,17 @@ export default function FactoryPage() {
 				chain?.id,
 			);
 
-			const description = generateDescription("createArtSense", {
+			// Constructor args'ı verify-worker için kaydet (fire-and-forget)
+		createDeployIntent({
+				chainId: SAFE_CHAIN_ID,
+				artSenseTemplate: "ArtSenseV3",
+				safeTxHash,
+				constructorArgsRaw: pendingFormValues as unknown as Record<string, unknown>,
+			}).catch((e) => {
+				console.warn("[Factory] Failed to save deploy intent", e);
+			});
+
+		const description = generateDescription("createArtSense", {
 				name: pendingFormValues.name,
 				symbol: pendingFormValues.symbol,
 			} as Record<string, unknown>);

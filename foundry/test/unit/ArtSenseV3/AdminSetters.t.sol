@@ -23,7 +23,7 @@ contract BadERC20Mock {
 contract AdminSetters is Test {
     // V3 Events
     event ContractURIUpdated(string newURI);
-    event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
+    event TokenURIsUpdated(string oldBaseTokenURI, string newBaseTokenURI, string oldFinalTokenURI, string newFinalTokenURI);
     event WalletLimitExclusionUpdated(address indexed wallet, bool indexed isExcluded);
 
     address internal ALICE = makeAddr("alice");

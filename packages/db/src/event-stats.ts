@@ -25,18 +25,19 @@ export async function incrementEventStats(
 		keyToCount.set(key, (keyToCount.get(key) ?? 0) + 1);
 	}
 
-	for (const [key, delta] of keyToCount) {
-		const [dateStr, type, contractAddress] = key.split("|");
-		const date = new Date(dateStr + "T00:00:00.000Z");
-
-		await prisma.eventStats.upsert({
-			where: {
-				date_type_contractAddress: { date, type, contractAddress },
-			},
-			create: { date, type, contractAddress, count: delta },
-			update: { count: { increment: delta } },
-		});
-	}
+	await Promise.all(
+		[...keyToCount.entries()].map(([key, delta]) => {
+			const [dateStr, type, contractAddress] = key.split("|");
+			const date = new Date(dateStr + "T00:00:00.000Z");
+			return prisma.eventStats.upsert({
+				where: {
+					date_type_contractAddress: { date, type, contractAddress },
+				},
+				create: { date, type, contractAddress, count: delta },
+				update: { count: { increment: delta } },
+			});
+		}),
+	);
 }
 
 export interface GetEventStatsFilters {

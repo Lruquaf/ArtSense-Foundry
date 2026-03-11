@@ -1,0 +1,16 @@
+{
+  "name": "@fragmented-art/event-grouping",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fragmented-art/db": "file:../db"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

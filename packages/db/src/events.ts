@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./client.js";
 import { incrementEventStats } from "./event-stats.js";
-import type { ParsedEvent, EventType } from "./types.js";
+import type { ParsedEvent, EventType, EventGroupMetadata } from "./types.js";
 
 function eventIdKey(id: string): string {
 	return typeof id === "string" ? id.toLowerCase() : id;
@@ -12,6 +12,8 @@ const BATCH_CHUNK_SIZE = 100;
 export interface AddBatchEventsOptions {
 	/** Yeni eklenen her event için çağrılır (SSE broadcast vb. için) */
 	onInserted?: (event: ParsedEvent) => void;
+	/** Event grouping metadata (id → metadata) – opsiyonel */
+	metadataByEventId?: Map<string, EventGroupMetadata>;
 }
 
 /**
@@ -25,7 +27,7 @@ export async function addBatchEvents(
 ): Promise<number> {
 	if (events.length === 0) return 0;
 
-	const { onInserted } = options ?? {};
+	const { onInserted, metadataByEventId } = options ?? {};
 	let totalAdded = 0;
 	const createdForStats: Array<{
 		type: string;
@@ -37,16 +39,23 @@ export async function addBatchEvents(
 	for (let i = 0; i < events.length; i += BATCH_CHUNK_SIZE) {
 		const chunk = events.slice(i, i + BATCH_CHUNK_SIZE);
 		const chunkById = new Map(chunk.map((e) => [eventIdKey(e.id), e]));
-		const data = chunk.map((event) => ({
-			id: eventIdKey(event.id),
-			type: event.type,
-			contractAddress: event.contractAddress.toLowerCase(),
-			transactionHash: event.transactionHash.toLowerCase(),
-			blockNumber: BigInt(event.blockNumber),
-			blockTimestamp: BigInt(event.blockTimestamp),
-			logIndex: event.logIndex,
-			args: event.args as object,
-		}));
+		const data = chunk.map((event) => {
+			const id = eventIdKey(event.id);
+			const meta = metadataByEventId?.get(id) ?? metadataByEventId?.get(event.id);
+			return {
+				id,
+				type: event.type,
+				contractAddress: event.contractAddress.toLowerCase(),
+				transactionHash: event.transactionHash.toLowerCase(),
+				blockNumber: BigInt(event.blockNumber),
+				blockTimestamp: BigInt(event.blockTimestamp),
+				logIndex: event.logIndex,
+				args: event.args as object,
+				groupPrimaryId: meta?.groupPrimaryId ?? null,
+				parentEventId: meta?.parentEventId ?? null,
+				groupOrder: meta?.groupOrder ?? null,
+			};
+		});
 
 		const created = await prisma.event.createManyAndReturn({
 			data,
@@ -65,7 +74,18 @@ export async function addBatchEvents(
 			const normalizedId = typeof c.id === "string" ? c.id.toLowerCase() : String(c.id);
 			const parsed = chunkById.get(normalizedId) ?? chunkById.get(c.id);
 			if (parsed) {
-				insertedEvents.push(parsed);
+				// Merge grouping metadata so SSE payload carries full metadata
+				const meta = metadataByEventId?.get(normalizedId) ?? metadataByEventId?.get(parsed.id);
+				insertedEvents.push(
+					meta
+						? {
+								...parsed,
+								groupPrimaryId: meta.groupPrimaryId,
+								parentEventId: meta.parentEventId ?? undefined,
+								groupOrder: meta.groupOrder,
+							}
+						: parsed,
+				);
 			} else if (process.env.NODE_ENV === "development") {
 				console.warn("[db] addBatchEvents: no parsed event for id", c.id, "available keys:", [...chunkById.keys()].slice(0, 3));
 			}
@@ -87,21 +107,24 @@ export async function addBatchEvents(
 
 export async function addEvent(event: ParsedEvent): Promise<boolean> {
 	const id = eventIdKey(event.id);
-	const existing = await prisma.event.findUnique({ where: { id } });
-	if (existing) return false;
 
-	await prisma.event.create({
-		data: {
-			id,
-			type: event.type,
-			contractAddress: event.contractAddress.toLowerCase(),
-			transactionHash: event.transactionHash.toLowerCase(),
-			blockNumber: BigInt(event.blockNumber),
-			blockTimestamp: BigInt(event.blockTimestamp),
-			logIndex: event.logIndex,
-			args: event.args as object,
-		},
+	const created = await prisma.event.createMany({
+		data: [
+			{
+				id,
+				type: event.type,
+				contractAddress: event.contractAddress.toLowerCase(),
+				transactionHash: event.transactionHash.toLowerCase(),
+				blockNumber: BigInt(event.blockNumber),
+				blockTimestamp: BigInt(event.blockTimestamp),
+				logIndex: event.logIndex,
+				args: event.args as object,
+			},
+		],
+		skipDuplicates: true,
 	});
+
+	if (created.count === 0) return false;
 
 	await incrementEventStats([
 		{
@@ -129,6 +152,12 @@ export interface GetEventsFilters {
 	tokenId?: number | string;
 	/** User address in args (buyer, user, to, from - case-insensitive) */
 	user?: string;
+	/**
+	 * Bu tipleri sonuçlardan dışla.
+	 * Events sekmesinde ArtSenseCreated'ı dışlamak için kullanılır.
+	 * type filtresi ile birlikte kullanılmaz (type explicit ise excludeTypes yok sayılır).
+	 */
+	excludeTypes?: string[];
 	limit?: number;
 	page?: number;
 }
@@ -146,10 +175,13 @@ export interface GetEventsResult {
 type EventWhere = Prisma.EventWhereInput;
 
 function buildWhere(filters: GetEventsFilters): EventWhere {
-	const { type, address, fromBlock, toBlock, fromDate, toDate, txHash, tokenId } = filters;
+	const { type, address, fromBlock, toBlock, fromDate, toDate, txHash, tokenId, excludeTypes } = filters;
 	const and: EventWhere[] = [];
 
 	if (type) and.push({ type });
+	if (!type && excludeTypes && excludeTypes.length > 0) {
+		and.push({ type: { notIn: excludeTypes } });
+	}
 	if (address) and.push({ contractAddress: address.toLowerCase() });
 	if (txHash) and.push({ transactionHash: txHash.toLowerCase() });
 
@@ -198,7 +230,13 @@ async function getEventsWithUserFilter(filters: GetEventsFilters): Promise<GetEv
 
 	const conditions: Prisma.Sql[] = [];
 
-	if (filters.type) conditions.push(Prisma.sql`e.type = ${filters.type}`);
+	if (filters.type) {
+		conditions.push(Prisma.sql`e.type = ${filters.type}`);
+	} else if (filters.excludeTypes && filters.excludeTypes.length > 0) {
+		conditions.push(
+			Prisma.sql`e.type NOT IN (${Prisma.join(filters.excludeTypes.map((t) => Prisma.sql`${t}`))})`,
+		);
+	}
 	if (filters.address)
 		conditions.push(Prisma.sql`e."contractAddress" = ${filters.address.toLowerCase()}`);
 	if (filters.txHash)
@@ -246,6 +284,9 @@ async function getEventsWithUserFilter(filters: GetEventsFilters): Promise<GetEv
 		blockTimestamp: bigint;
 		logIndex: number;
 		args: unknown;
+		groupPrimaryId: string | null;
+		parentEventId: string | null;
+		groupOrder: number | null;
 	};
 
 	const [rows, countResult] = await Promise.all([
@@ -273,6 +314,9 @@ async function getEventsWithUserFilter(filters: GetEventsFilters): Promise<GetEv
 		args: (typeof e.args === "object" && e.args !== null && !Array.isArray(e.args)
 			? e.args
 			: {}) as Record<string, unknown>,
+		groupPrimaryId: e.groupPrimaryId ?? undefined,
+		parentEventId: e.parentEventId ?? undefined,
+		groupOrder: e.groupOrder != null ? e.groupOrder : undefined,
 	}));
 
 	const totalPages = Math.ceil(total / take);
@@ -321,6 +365,9 @@ export async function getEvents(filters: GetEventsFilters = {}): Promise<GetEven
 		args: (typeof e.args === "object" && e.args !== null && !Array.isArray(e.args)
 			? e.args
 			: {}) as Record<string, unknown>,
+		groupPrimaryId: e.groupPrimaryId ?? undefined,
+		parentEventId: e.parentEventId ?? undefined,
+		groupOrder: e.groupOrder ?? undefined,
 	}));
 
 	const totalPages = Math.ceil(total / take);
@@ -334,17 +381,6 @@ export async function getEvents(filters: GetEventsFilters = {}): Promise<GetEven
 		totalPages,
 		hasMore,
 	};
-}
-
-export interface AddBatchFromBackfillOptions {
-	onInserted?: (event: ParsedEvent) => void;
-}
-
-export async function addBatchFromBackfill(
-	incoming: ParsedEvent[],
-	options?: AddBatchFromBackfillOptions,
-): Promise<number> {
-	return addBatchEvents(incoming, options);
 }
 
 /**
@@ -370,6 +406,9 @@ export async function getEventsByTxHashes(txHashes: string[]): Promise<ParsedEve
 		args: (typeof e.args === "object" && e.args !== null && !Array.isArray(e.args)
 			? e.args
 			: {}) as Record<string, unknown>,
+		groupPrimaryId: e.groupPrimaryId ?? undefined,
+		parentEventId: e.parentEventId ?? undefined,
+		groupOrder: e.groupOrder ?? undefined,
 	}));
 }
 

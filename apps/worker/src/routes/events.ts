@@ -85,6 +85,8 @@ router.get("/", async (req: Request, res: Response) => {
 	try {
 		const type = (req.query.type as EventType) ?? undefined;
 		const includeSiblings = req.query.includeSiblings !== "false";
+		// includeFactory=true ise ArtSenseCreated dahil edilir (Factory sekmesi type=ArtSenseCreated ile istiyor zaten)
+		const includeFactory = req.query.includeFactory === "true";
 		// Boş/eksik address = tüm kontratlar (Factory ArtSenseCreated dahil)
 		const address = (req.query.address as string)?.trim() || undefined;
 		const fromBlock = req.query.fromBlock ? parseInt(String(req.query.fromBlock), 10) : undefined;
@@ -116,6 +118,9 @@ router.get("/", async (req: Request, res: Response) => {
 			txHash: txHash?.trim() || undefined,
 			tokenId,
 			user: user?.trim() || undefined,
+			// Explicit type filtresi yoksa ve includeFactory=true değilse ArtSenseCreated'ı dışla.
+			// Factory sekmesi zaten type=ArtSenseCreated ile istek attığından bu etkilemez.
+			excludeTypes: !type && !includeFactory ? ["ArtSenseCreated"] : undefined,
 			limit,
 			page,
 		});

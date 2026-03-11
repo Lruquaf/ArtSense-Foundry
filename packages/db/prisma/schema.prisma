@@ -18,13 +18,20 @@ model Event {
 	logIndex         Int
 	args             Json
 
+	/// Grouping metadata (V3 event grouping spec)
+	groupPrimaryId   String?  @db.VarChar(128)
+	parentEventId    String?  @db.VarChar(128)
+	groupOrder       Int?
+
 	createdAt        DateTime @default(now())
 
 	@@index([blockNumber(sort: Desc)])
 	@@index([type])
 	@@index([contractAddress])
 	@@index([contractAddress, blockTimestamp(sort: Desc)])
+	@@index([transactionHash])
 	@@index([createdAt(sort: Desc)])
+	@@index([groupPrimaryId, groupOrder])
 	@@map("events")
 }
 
@@ -89,12 +96,79 @@ model KnownContract {
 	createdAt     BigInt   // Block timestamp
 	createdAtBlock BigInt  // Block number
 	creator       String?  @db.VarChar(42) // Factory'den oluşturan adres
+
+	/// Etherscan verify durumu – VerifyJob tamamlandığında güncellenir
+	verificationStatus  String?  @db.VarChar(30)
+	etherscanUrl        String?  @db.Text
 	
 	createdAtDb   DateTime @default(now())
 	updatedAtDb   DateTime @updatedAt
 	
 	@@index([createdAtBlock])
 	@@map("known_contracts")
+}
+
+/// Deploy öncesinde kaydedilen form verisi (canlı deploy) veya tx decode verisi (backfill).
+/// VerifyJob ile eşleştirilir; constructor args'ı buradan alınır.
+model DeployIntent {
+	id                  String    @id @default(uuid())
+	chainId             Int
+	artSenseTemplate    String    @db.VarChar(40)  // "ArtSenseV3"
+
+	/// Eşleştirme bağlantıları
+	safeTxHash          String?   @db.VarChar(66)  // Safe proposal hash (form akışı)
+	txHash              String?   @db.VarChar(66)  // On-chain execute hash (sonradan dolar)
+	artSenseAddress     String?   @db.VarChar(42)  // ArtSenseCreated sonrası dolar (lowercase)
+
+	/// Ham constructor parametreleri; ABI encode için kullanılır
+	constructorArgsRaw  Json
+
+	/// Kaynak: "form" = factory/page.tsx, "backfill" = tx decode
+	source              String    @db.VarChar(20)  @default("form")
+
+	createdAt           DateTime  @default(now())
+	updatedAt           DateTime  @updatedAt
+
+	verifyJob           VerifyJob?
+
+	@@index([safeTxHash])
+	@@index([txHash])
+	@@index([artSenseAddress])
+	@@map("deploy_intents")
+}
+
+/// Etherscan verify sürecinin state machine'i.
+/// Worker bu tabloyu kuyruk olarak kullanır.
+model VerifyJob {
+	id                String    @id @default(uuid())
+	chainId           Int
+	artSenseAddress   String    @db.VarChar(42)   // Doğrulanacak kontrat (lowercase)
+	artSenseTemplate  String    @db.VarChar(40)   // "ArtSenseV3"
+	txHash            String    @db.VarChar(66)   // Deploy tx hash
+
+	/// VerifyStatus: PENDING | SUBMITTED | POLLING | VERIFIED |
+	///               ALREADY_VERIFIED | FAILED_TRANSIENT | FAILED_PERMANENT
+	status            String    @db.VarChar(30)
+
+	/// verifysourcecode'dan dönen GUID; polling için kullanılır
+	etherscanGuid     String?   @db.VarChar(128)
+	etherscanUrl      String?   @db.Text
+
+	lastError         String?   @db.Text
+	retryCount        Int       @default(0)
+	nextRetryAt       DateTime?
+
+	/// constructor args kaynağı (opsiyonel; backfill'de olmayabilir)
+	deployIntentId    String?   @unique
+	deployIntent      DeployIntent? @relation(fields: [deployIntentId], references: [id])
+
+	createdAt         DateTime  @default(now())
+	updatedAt         DateTime  @updatedAt
+
+	@@unique([chainId, artSenseAddress])
+	@@index([status, nextRetryAt])
+	@@index([artSenseAddress])
+	@@map("verify_jobs")
 }
 
 /// Sistem durumu (subgraph polling için)

@@ -56,21 +56,12 @@ interface IERC20Decimals {
     function decimals() external view returns (uint8);
 }
 
-/// @title EIP-721 Metadata Update Extension
-interface IERC4906 {
-    /// @dev This event emits when the metadata of a token is changed.
-    event MetadataUpdate(uint256 _tokenId);
-
-    /// @dev This event emits when the metadata of a range of tokens is changed.
-    event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
-}
-
 /**
  * @title FragmentedArt721A
  * Tranche bazlı mint, refund ve kontratta tutulan iade edilmiş NFT'lerin satışı için tasarlanmış ERC721A kontratı
  * @dev ERC721A'nin transferFrom mantığı kullanılır; refund akışı için kontrata transfer gereklidir.
  */
-contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
+contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
     using SafeERC20 for IERC20;
 
     /*//////////////////////////////////////////////////////////////
@@ -92,6 +83,7 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     event DueDateUpdated(uint256 indexed previousDueDate, uint256 indexed newDueDate);
     event AuctionProceedsPerTokenUpdated(uint256 indexed previousAmount, uint256 indexed newAmount);
     event ContractURIUpdated(string newURI);
+    event TokenURIsUpdated(string oldBaseTokenURI, string newBaseTokenURI, string oldFinalTokenURI, string newFinalTokenURI);
 
     /*//////////////////////////////////////////////////////////////
                         CUSTOM ERRORS
@@ -984,8 +976,7 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
     /// - Yalnızca `OPERATOR_ROLE` sahibi tarafından çağrılabilir.
     /// - `baseTokenURI`: Proceeds yapılmamış tokenlar için.
     /// - `finalTokenURI`: Proceeds yapılmış tokenlar için (`proceedStatus == true`).
-    /// - EIP-4906 standardına uygun olarak, tüm tokenların metadata’sının güncellendiği
-    ///   `BatchMetadataUpdate` event’i emit edilir.
+    /// - Güncelleme sonrası `TokenURIsUpdated` event'i yayınlanır.
     ///
     /// @param newBaseTokenURI Güncel base token URI.
     /// @param newFinalTokenURI Proceeds sonrası kullanılacak final token URI.
@@ -993,13 +984,11 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
         external
         onlyRole(OPERATOR_ROLE)
     {
+        string memory oldBase = _baseTokenURI;
+        string memory oldFinal = _finalTokenURI;
         _baseTokenURI = newBaseTokenURI;
         _finalTokenURI = newFinalTokenURI;
-        // EIP-4906: Tüm tokenların metadata'sının güncellendiğini bildir
-        uint256 totalSupply_ = totalSupply();
-        if (totalSupply_ > 0) {
-            emit BatchMetadataUpdate(0, totalSupply_ - 1);
-        }
+        emit TokenURIsUpdated(oldBase, newBaseTokenURI, oldFinal, newFinalTokenURI);
     }
 
     /// @notice Sözleşmeyi acil durumlarda durdurur (pause).
@@ -1249,14 +1238,11 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable, IERC4906 {
 
     /// @notice Sözleşmenin desteklediği ERC standartlarını bildirir.
     /// @dev
-    /// - ERC721A standart interface’leri desteklenir.
-    /// - EIP-4906 (`MetadataUpdate`, `BatchMetadataUpdate`) desteklenir.
-    ///   Bu sayede metadata güncellemeleri marketplace’lere doğru şekilde bildirilir.
+    /// ERC721A standart interface’leri desteklenir.
     ///
     /// @param interfaceId Sorgulanan interface kimliği.
     /// @return true Eğer interface destekleniyorsa.
     function supportsInterface(bytes4 interfaceId) public view override(ERC721A, AccessControl) returns (bool) {
-        // EIP-4906 interface ID: 0x49064906
-        return interfaceId == bytes4(0x49064906) || super.supportsInterface(interfaceId);
+        return super.supportsInterface(interfaceId);
     }
 }

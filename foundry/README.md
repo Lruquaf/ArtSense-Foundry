@@ -211,8 +211,7 @@ Proceeds işlenen tokenların metadata URI'ı otomatik olarak **final URI**'a y�
 
 - `baseTokenURI` ve `finalTokenURI` InitParams ile deploy anında set edilir; `setTokenURIs` ile güncellenebilir
 - Proceeds sonrası tokenlar final URI'a geçer
-- EIP-4906 standardı desteklenir
-- Toplu metadata güncellemeleri için `BatchMetadataUpdate` event'i kullanılır
+- Metadata URI güncellemeleri `TokenURIsUpdated` event'i ile bildirilir
 
 ---
 

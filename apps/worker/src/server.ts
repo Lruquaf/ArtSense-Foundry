@@ -6,6 +6,7 @@ import alertsRoutes from "./routes/alerts.js";
 import healthRoutes from "./routes/health.js";
 import auditLogRoutes from "./routes/audit-log.js";
 import knownContractsRoutes from "./routes/known-contracts.js";
+import deployIntentsRoutes from "./routes/deploy-intents.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -39,6 +40,7 @@ app.get("/", (_req, res) => {
 			alerts: "GET /api/alerts",
 			alertsStream: "GET /api/alerts/stream (SSE)",
 			health: "GET /api/health",
+			deployIntents: "POST /api/deploy-intents",
 		},
 	});
 });
@@ -60,6 +62,9 @@ app.use("/api/health", healthRoutes);
 
 // Known contracts (navbar / dropdown)
 app.use("/api/known-contracts", knownContractsRoutes);
+
+// Deploy Intents – factory/page.tsx'in form datasını kaydeder
+app.use("/api/deploy-intents", json(), deployIntentsRoutes);
 
 // Error handler - tüm hataları yakala
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

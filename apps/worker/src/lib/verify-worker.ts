@@ -1,0 +1,474 @@
+/**
+ * Verify Worker – VerifyJob tablosundaki job'ları işler.
+ *
+ * Her çalışmada:
+ *   1. PENDING / FAILED_TRANSIENT (nextRetryAt geçmiş) job'ları al.
+ *   2. SUBMITTED / POLLING job'ları al (guid var, poll edilecek).
+ *   3. Her job için:
+ *      a. PENDING / FAILED_TRANSIENT → constructor args encode → Etherscan submit
+ *      b. SUBMITTED / POLLING       → Etherscan status poll
+ *   4. Sonucu DB'ye yaz; başarıda KnownContract da güncellenir.
+ *
+ * Verifier loop startVerifyWorker() ile başlatılır; index.ts'den çağrılır.
+ */
+
+import { createPublicClient, http, encodeAbiParameters, keccak256 } from "viem";
+import { getTransaction } from "viem/actions";
+import { decodeFunctionData, type Abi } from "viem";
+import { sepolia } from "viem/chains";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { resolve, dirname } from "node:path";
+import {
+	getPendingVerifyJobs,
+	updateVerifyJobStatus,
+	getConstructorArgsForJob,
+	createDeployIntent,
+	type VerifyJobRow,
+	type VerifyStatus,
+} from "@fragmented-art/db";
+import { getArtSenseFactoryABI } from "@fragmented-art/contracts";
+import {
+	submitVerification,
+	checkVerificationStatus,
+	isAlreadyVerified,
+} from "./etherscan-client.js";
+import { getRpcUrl } from "./config.js";
+
+// ---------------------------------------------------------------------------
+// Template yükleme
+// ---------------------------------------------------------------------------
+
+interface VerifyTemplate {
+	contractName: string;
+	compilerVersion: string;
+	optimizationUsed: 0 | 1;
+	runs: number;
+	viaIR: boolean;
+	evmVersion: string;
+	licenseType: string;
+	codeFormat: "solidity-single-file" | "solidity-standard-json-input";
+	sourceCode: string;
+	deployedBytecodeHash: string;
+	constructorAbi: Array<{
+		type: string;
+		inputs: Array<{ name: string; type: string; components?: unknown[] }>;
+	}>;
+}
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+const templateCache = new Map<string, VerifyTemplate>();
+
+function loadTemplate(templateName: string): VerifyTemplate {
+	if (templateCache.has(templateName)) {
+		return templateCache.get(templateName)!;
+	}
+	const templatePath = resolve(
+		__dirname,
+		"../../../../../packages/contracts/verify-templates",
+		`${templateName}.json`,
+	);
+	const raw = readFileSync(templatePath, "utf-8");
+	const tpl = JSON.parse(raw) as VerifyTemplate;
+	templateCache.set(templateName, tpl);
+	console.log(`[verify-worker] Template loaded: ${templateName} (${tpl.compilerVersion})`);
+	return tpl;
+}
+
+// ---------------------------------------------------------------------------
+// Constructor args encoding
+// ---------------------------------------------------------------------------
+
+type RawArgs = Record<string, unknown>;
+
+/**
+ * constructorArgsRaw (JSON) + template'deki constructorAbi → hex string (0x'siz).
+ * Etherscan'ın "constructorArguments" alanına gider.
+ */
+function encodeConstructorArgs(rawArgs: RawArgs, template: VerifyTemplate): string {
+	const ctorEntry = template.constructorAbi.find((x) => x.type === "constructor");
+	if (!ctorEntry) {
+		throw new Error("[verify-worker] Template has no constructor ABI entry");
+	}
+
+	const paramDef = ctorEntry.inputs[0];
+	if (!paramDef || paramDef.type !== "tuple") {
+		throw new Error("[verify-worker] Expected single tuple constructor param");
+	}
+
+	// JSON'daki string sayıları BigInt'e çevir (uint/int türleri için)
+	const components = (paramDef.components ?? []) as Array<{ name: string; type: string }>;
+	const tupleValue: Record<string, unknown> = {};
+	for (const comp of components) {
+		const val = rawArgs[comp.name];
+		if (val === undefined || val === null) {
+			throw new Error(`[verify-worker] Missing constructor arg: ${comp.name}`);
+		}
+		if (comp.type.startsWith("uint") || comp.type.startsWith("int")) {
+			tupleValue[comp.name] = BigInt(String(val));
+		} else if (comp.type === "address[]") {
+			const arr = Array.isArray(val) ? val : String(val).split(",").map((s) => s.trim()).filter(Boolean);
+			tupleValue[comp.name] = arr;
+		} else {
+			tupleValue[comp.name] = val;
+		}
+	}
+
+	const encoded = encodeAbiParameters(
+		[{ name: "p", type: "tuple", components: components as Parameters<typeof encodeAbiParameters>[0] }],
+		[tupleValue],
+	);
+
+	// 0x prefix'ini kaldır
+	return encoded.startsWith("0x") ? encoded.slice(2) : encoded;
+}
+
+// ---------------------------------------------------------------------------
+// Tx input decode (backfill: constructor args yoksa)
+// ---------------------------------------------------------------------------
+
+/**
+ * Factory tx hash'inden InitParams struct'ını decode eder.
+ * Backfill senaryosunda constructorArgsRaw yokken kullanılır.
+ */
+async function decodeConstructorArgsFromTx(
+	txHash: string,
+	chainId: number,
+): Promise<RawArgs | null> {
+	const factoryABI = getArtSenseFactoryABI("sepolia");
+	if (!factoryABI) {
+		console.warn("[verify-worker] Factory ABI not available; cannot decode tx");
+		return null;
+	}
+
+	try {
+		const rpcUrl = getRpcUrl();
+		const client = createPublicClient({ chain: sepolia, transport: http(rpcUrl) });
+		const tx = await getTransaction(client, { hash: txHash as `0x${string}` });
+		if (!tx?.input) return null;
+
+		const decoded = decodeFunctionData({
+			abi: factoryABI as Abi,
+			data: tx.input,
+		});
+
+		// createArtSense(InitParams p) → decoded.args[0] = InitParams struct
+		const initParams = (decoded.args as unknown[])[0] as Record<string, unknown>;
+		if (!initParams) return null;
+
+		// BigInt → string (JSON-safe)
+		const raw: RawArgs = {};
+		for (const [k, v] of Object.entries(initParams)) {
+			raw[k] = typeof v === "bigint" ? v.toString() : v;
+		}
+		return raw;
+	} catch (err) {
+		console.warn("[verify-worker] decodeConstructorArgsFromTx failed:", err instanceof Error ? err.message : err);
+		return null;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Bytecode verification (opsiyonel guard)
+// ---------------------------------------------------------------------------
+
+async function verifyBytecodeHash(
+	artSenseAddress: string,
+	expectedHash: string,
+	chainId: number,
+): Promise<boolean> {
+	try {
+		const rpcUrl = getRpcUrl();
+		const client = createPublicClient({ chain: sepolia, transport: http(rpcUrl) });
+		const code = await client.getCode({ address: artSenseAddress as `0x${string}` });
+		if (!code || code === "0x") return false;
+		const actualHash = keccak256(code);
+		if (actualHash !== expectedHash) {
+			console.warn(
+				`[verify-worker] Bytecode mismatch for ${artSenseAddress}: expected ${expectedHash}, got ${actualHash}`,
+			);
+			return false;
+		}
+		return true;
+	} catch (err) {
+		console.warn("[verify-worker] verifyBytecodeHash failed:", err instanceof Error ? err.message : err);
+		return false;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Backoff
+// ---------------------------------------------------------------------------
+
+const BACKOFF_SCHEDULE_MS = [
+	30_000,         // retryCount 1 → 30s
+	2 * 60_000,     // retryCount 2 → 2m
+	10 * 60_000,    // retryCount 3 → 10m
+	30 * 60_000,    // retryCount 4 → 30m
+];
+
+function nextRetryAt(retryCount: number): Date | null {
+	const idx = Math.min(retryCount - 1, BACKOFF_SCHEDULE_MS.length - 1);
+	const ms = BACKOFF_SCHEDULE_MS[idx] ?? BACKOFF_SCHEDULE_MS.at(-1)!;
+	return new Date(Date.now() + ms);
+}
+
+const MAX_RETRIES = BACKOFF_SCHEDULE_MS.length + 1; // 5
+
+// ---------------------------------------------------------------------------
+// Job processing
+// ---------------------------------------------------------------------------
+
+async function processJob(job: VerifyJobRow): Promise<void> {
+	const { id, chainId, artSenseAddress, artSenseTemplate, txHash, status, etherscanGuid, retryCount } = job;
+	const logPrefix = `[verify-worker] ${artSenseAddress.slice(0, 10)}...`;
+
+	// --- SUBMITTED / POLLING: sadece Etherscan poll ---
+	if ((status === "SUBMITTED" || status === "POLLING") && etherscanGuid) {
+		console.log(`${logPrefix} Polling guid: ${etherscanGuid}`);
+		const pollResult = await checkVerificationStatus(chainId, etherscanGuid);
+
+		if (pollResult.status === "pass") {
+			const etherscanUrl = etherscanUrl_(chainId, artSenseAddress);
+			console.log(`${logPrefix} ✅ Verified! ${etherscanUrl}`);
+			await updateVerifyJobStatus(id, { status: "VERIFIED", etherscanUrl });
+		} else if (pollResult.status === "pending") {
+			console.log(`${logPrefix} Still pending in queue…`);
+			await updateVerifyJobStatus(id, {
+				status: "POLLING",
+				nextRetryAt: new Date(Date.now() + 30_000),
+			});
+		} else {
+			// fail
+			const newRetry = retryCount + 1;
+			if (!pollResult.transient || newRetry >= MAX_RETRIES) {
+				console.error(`${logPrefix} ❌ Permanent failure: ${pollResult.error}`);
+				await updateVerifyJobStatus(id, { status: "FAILED_PERMANENT", lastError: pollResult.error });
+			} else {
+				console.warn(`${logPrefix} ⚠️  Transient poll error (retry ${newRetry}): ${pollResult.error}`);
+				await updateVerifyJobStatus(id, {
+					status: "FAILED_TRANSIENT",
+					lastError: pollResult.error,
+					nextRetryAt: nextRetryAt(newRetry),
+				});
+			}
+		}
+		return;
+	}
+
+	// --- PENDING / FAILED_TRANSIENT: submit ---
+
+	// 0. Pre-check: zaten verify edilmiş mi?
+	const alreadyDone = await isAlreadyVerified(chainId, artSenseAddress);
+	if (alreadyDone) {
+		console.log(`${logPrefix} Already verified on Etherscan (pre-check).`);
+		await updateVerifyJobStatus(id, {
+			status: "ALREADY_VERIFIED",
+			etherscanUrl: etherscanUrl_(chainId, artSenseAddress),
+		});
+		return;
+	}
+
+	// 1. Template yükle
+	let template: VerifyTemplate;
+	try {
+		template = loadTemplate(artSenseTemplate);
+	} catch (err) {
+		console.error(`${logPrefix} ❌ Cannot load template '${artSenseTemplate}':`, err);
+		await updateVerifyJobStatus(id, {
+			status: "FAILED_PERMANENT",
+			lastError: `Template not found: ${artSenseTemplate}`,
+		});
+		return;
+	}
+
+	// 2. Constructor args al / decode et
+	let rawArgs: RawArgs | null = null;
+
+	if (job.deployIntentId) {
+		rawArgs = await getConstructorArgsForJob(job.deployIntentId);
+	}
+
+	if (!rawArgs) {
+		console.log(`${logPrefix} No DeployIntent; decoding from tx ${txHash}…`);
+		rawArgs = await decodeConstructorArgsFromTx(txHash, chainId);
+
+		if (rawArgs) {
+			// Backfill için DeployIntent kaydet ve job'a bağla
+			const intentId = await createDeployIntent({
+				chainId,
+				artSenseTemplate,
+				constructorArgsRaw: rawArgs,
+				txHash,
+				artSenseAddress,
+				source: "backfill",
+			});
+			console.log(`${logPrefix} Created backfill DeployIntent: ${intentId}`);
+		}
+	}
+
+	if (!rawArgs) {
+		const newRetry = retryCount + 1;
+		if (newRetry >= MAX_RETRIES) {
+			console.error(`${logPrefix} ❌ Cannot get constructor args after ${newRetry} attempts`);
+			await updateVerifyJobStatus(id, {
+				status: "FAILED_PERMANENT",
+				lastError: "Cannot decode constructor args from tx",
+			});
+		} else {
+			await updateVerifyJobStatus(id, {
+				status: "FAILED_TRANSIENT",
+				lastError: "Constructor args decode failed; will retry",
+				nextRetryAt: nextRetryAt(newRetry),
+			});
+		}
+		return;
+	}
+
+	// 3. Constructor args encode
+	let constructorArguments: string;
+	try {
+		constructorArguments = encodeConstructorArgs(rawArgs, template);
+	} catch (err) {
+		console.error(`${logPrefix} ❌ Encoding error:`, err);
+		await updateVerifyJobStatus(id, {
+			status: "FAILED_PERMANENT",
+			lastError: err instanceof Error ? err.message : String(err),
+		});
+		return;
+	}
+
+	// 4. Bytecode hash check (opsiyonel – mismatch varsa erken çık)
+	const bytecodeOk = await verifyBytecodeHash(artSenseAddress, template.deployedBytecodeHash, chainId);
+	if (!bytecodeOk) {
+		console.error(
+			`${logPrefix} ❌ Bytecode hash mismatch; wrong template or contract. Skipping verify.`,
+		);
+		await updateVerifyJobStatus(id, {
+			status: "FAILED_PERMANENT",
+			lastError: "Deployed bytecode hash does not match template. Check compiler settings or template version.",
+		});
+		return;
+	}
+
+	// 5. Etherscan'a gönder
+	console.log(`${logPrefix} Submitting to Etherscan (chain ${chainId})…`);
+	const submitResult = await submitVerification(chainId, {
+		contractAddress: artSenseAddress,
+		sourceCode: template.sourceCode,
+		codeFormat: template.codeFormat,
+		contractName: template.contractName,
+		compilerVersion: template.compilerVersion,
+		optimizationUsed: template.optimizationUsed,
+		runs: template.runs,
+		constructorArguments,
+		evmVersion: template.evmVersion,
+		licenseType: template.licenseType,
+	});
+
+	if (!submitResult.ok && submitResult.alreadyVerified) {
+		console.log(`${logPrefix} Already verified (Etherscan response).`);
+		await updateVerifyJobStatus(id, {
+			status: "ALREADY_VERIFIED",
+			etherscanUrl: etherscanUrl_(chainId, artSenseAddress),
+		});
+		return;
+	}
+
+	if (!submitResult.ok) {
+		const newRetry = retryCount + 1;
+		if (!submitResult.transient || newRetry >= MAX_RETRIES) {
+			console.error(`${logPrefix} ❌ Submit permanent failure: ${submitResult.error}`);
+			await updateVerifyJobStatus(id, {
+				status: "FAILED_PERMANENT",
+				lastError: submitResult.error,
+			});
+		} else {
+			console.warn(`${logPrefix} ⚠️  Submit transient error (retry ${newRetry}): ${submitResult.error}`);
+			await updateVerifyJobStatus(id, {
+				status: "FAILED_TRANSIENT",
+				lastError: submitResult.error,
+				nextRetryAt: nextRetryAt(newRetry),
+			});
+		}
+		return;
+	}
+
+	// 6. guid kaydedildi; polling bekleniyor
+	console.log(`${logPrefix} Submitted. guid: ${submitResult.guid}. Polling next run.`);
+	await updateVerifyJobStatus(id, {
+		status: "SUBMITTED",
+		etherscanGuid: submitResult.guid,
+		nextRetryAt: new Date(Date.now() + 30_000),
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function etherscanUrl_(chainId: number, address: string): string {
+	const base: Record<number, string> = {
+		1:        "https://etherscan.io",
+		11155111: "https://sepolia.etherscan.io",
+		8453:     "https://basescan.org",
+		84532:    "https://sepolia.basescan.org",
+	};
+	return `${base[chainId] ?? "https://etherscan.io"}/address/${address}#code`;
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+let verifyWorkerRunning = false;
+
+export async function runVerifyWorkerOnce(): Promise<void> {
+	if (verifyWorkerRunning) {
+		console.log("[verify-worker] Previous run still in progress; skipping");
+		return;
+	}
+	verifyWorkerRunning = true;
+	try {
+		const jobs = await getPendingVerifyJobs(5);
+		if (jobs.length === 0) return;
+
+		console.log(`[verify-worker] Processing ${jobs.length} job(s)…`);
+		for (const job of jobs) {
+			try {
+				await processJob(job);
+			} catch (err) {
+				console.error(`[verify-worker] Unexpected error for job ${job.id}:`, err);
+				await updateVerifyJobStatus(job.id, {
+					status: "FAILED_TRANSIENT",
+					lastError: err instanceof Error ? err.message : String(err),
+					nextRetryAt: nextRetryAt((job.retryCount ?? 0) + 1),
+				}).catch(() => {});
+			}
+		}
+	} finally {
+		verifyWorkerRunning = false;
+	}
+}
+
+/**
+ * Verify worker'ı periyodik çalıştırır.
+ * index.ts'den çağrılır; interval varsayılan 60 saniye.
+ */
+export function startVerifyWorker(intervalMs = 60_000): void {
+	console.log(`[verify-worker] Started (interval: ${intervalMs / 1000}s)`);
+
+	// İlk çalıştırma 10 saniye gecikme (startup sırası için)
+	setTimeout(() => {
+		runVerifyWorkerOnce().catch((e) =>
+			console.error("[verify-worker] Initial run error:", e),
+		);
+	}, 10_000);
+
+	setInterval(() => {
+		runVerifyWorkerOnce().catch((e) =>
+			console.error("[verify-worker] Interval run error:", e),
+		);
+	}, intervalMs);
+}

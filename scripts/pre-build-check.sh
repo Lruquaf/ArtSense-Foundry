@@ -70,17 +70,23 @@ run_check_detailed \
     "npm run build --workspace=@fragmented-art/contracts" \
     "npm run build --workspace=@fragmented-art/contracts 2>&1"
 
+# Check 3: Build packages/event-grouping
+run_check_detailed \
+    "Building @fragmented-art/event-grouping" \
+    "npm run build --workspace=@fragmented-art/event-grouping" \
+    "npm run build --workspace=@fragmented-art/event-grouping 2>&1"
+
 echo ""
 echo "🔍 Phase 2: Type checking applications"
 echo "--------------------------------------"
 
-# Check 3: TypeScript type checking for worker
+# Check 4: TypeScript type checking for worker
 run_check_detailed \
     "Type checking @fragmented-art/worker" \
     "npx tsc --noEmit --project apps/worker/tsconfig.json" \
     "npx tsc --noEmit --project apps/worker/tsconfig.json 2>&1"
 
-# Check 4: TypeScript type checking for dashboard
+# Check 5: TypeScript type checking for dashboard
 run_check_detailed \
     "Type checking @fragmented-art/dashboard" \
     "npx tsc --noEmit --project apps/dashboard/tsconfig.json" \
@@ -90,13 +96,13 @@ echo ""
 echo "🏗️  Phase 3: Building applications"
 echo "--------------------------------------"
 
-# Check 5: Build worker
+# Check 6: Build worker
 run_check_detailed \
     "Building @fragmented-art/worker" \
     "npm run build --workspace=@fragmented-art/worker" \
     "npm run build --workspace=@fragmented-art/worker 2>&1"
 
-# Check 6: Build dashboard (Next.js)
+# Check 7: Build dashboard (Next.js)
 run_check_detailed \
     "Building @fragmented-art/dashboard (Next.js)" \
     "npm run build --workspace=@fragmented-art/dashboard" \

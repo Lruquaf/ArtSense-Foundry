@@ -9,7 +9,15 @@ import { createPublicClient, http } from "viem";
 import { getBlock } from "viem/actions";
 import { sepolia } from "viem/chains";
 import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
-import { addKnownContract, addEvent, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import {
+	addKnownContract,
+	addEvent,
+	enqueueVerifyJob,
+	findDeployIntentByTxHash,
+	linkDeployIntentToTx,
+	type ParsedEvent,
+	type EventType,
+} from "@fragmented-art/db";
 import { verifyAlchemySignature, parseFactoryWebhook } from "./webhook.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { createAlert } from "./alert.js";
@@ -125,6 +133,26 @@ export async function processFactoryWebhook(
 	} catch (e) {
 		console.error("[factory-webhook] addEvent(ArtSenseCreated) error:", e);
 		// Devam et – alert ve backfill yine yapılsın
+	}
+
+	// Verify job enqueue: DeployIntent varsa bağla, yoksa txHash ile job oluştur
+	try {
+		const txHashLower = result.transactionHash.toLowerCase();
+		const intent = await findDeployIntentByTxHash(txHashLower);
+		if (intent) {
+			await linkDeployIntentToTx(intent.id, { artSenseAddress: addr });
+		}
+		const { created } = await enqueueVerifyJob({
+			chainId: 11155111, // Sepolia
+			artSenseAddress: addr,
+			artSenseTemplate: "ArtSenseV3",
+			txHash: txHashLower,
+			deployIntentId: intent?.id,
+		});
+		console.log(`[factory-webhook] ${created ? "✅ VerifyJob enqueued" : "⏭️  VerifyJob already exists"} for ${addr}`);
+	} catch (e) {
+		console.error("[factory-webhook] enqueueVerifyJob error:", e);
+		// Verify failure is non-fatal; DB insert + event + alert devam eder
 	}
 
 	try {

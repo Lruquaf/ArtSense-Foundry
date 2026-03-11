@@ -19,7 +19,7 @@ import {
 	computeGroupsForTx,
 	INTERNAL_EVENTS,
 	PRIMARY_EVENTS,
-} from "./event-grouping.js";
+} from "@fragmented-art/event-grouping";
 
 const TX = "0xabc123";
 const CONTRACT = "0xcontract1";

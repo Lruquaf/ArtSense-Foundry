@@ -4,6 +4,7 @@ import { startServer } from "./server.js";
 import { runBackfill, getBackfillStatus } from "./lib/backfill.js";
 import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./lib/backfill-lock.js";
+import { startVerifyWorker } from "./lib/verify-worker.js";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -91,6 +92,12 @@ async function main() {
 	setInterval(() => {
 		tick().catch((e) => console.error("[worker] tick error", e));
 	}, interval);
+
+	// Etherscan verify worker – her 60 saniyede bir pending job'ları işler
+	const verifyIntervalMs = process.env.VERIFY_WORKER_INTERVAL_MS
+		? parseInt(process.env.VERIFY_WORKER_INTERVAL_MS, 10)
+		: 60_000;
+	startVerifyWorker(verifyIntervalMs);
 
 	// Birleşik backfill: startup + periyodik cron
 	// BACKFILL_FULL_INTERVAL_MS: 24h (86400000) veya 12h (43200000)

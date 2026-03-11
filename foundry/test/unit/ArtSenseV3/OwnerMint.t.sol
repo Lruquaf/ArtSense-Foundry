@@ -11,7 +11,7 @@ import {USDCMock} from "../../../src/USDCMock.sol";
 contract OwnerMint is Test {
     // Events (V3)
     event OwnerMinted(address indexed to, uint256 quantity);
-    event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
+    event TokenURIsUpdated(string oldBaseTokenURI, string newBaseTokenURI, string oldFinalTokenURI, string newFinalTokenURI);
 
     address internal ALICE = makeAddr("alice");
     address internal BOB = makeAddr("bob");
@@ -115,20 +115,18 @@ contract OwnerMint is Test {
     }
 
     // ============================================================
-    // Mint sonrası EIP-4906 BatchMetadataUpdate (setTokenURIs ile)
+    // setTokenURIs TokenURIsUpdated event'i
     // ============================================================
 
-    /// @dev V3 setTokenURIs: totalSupply>0 ise BatchMetadataUpdate(0, totalSupply-1) emit eder.
-    function test_setTokenURIs_withSupply_emitsBatchMetadataUpdate() external {
+    /// @dev V3 setTokenURIs: TokenURIsUpdated event'i emit eder.
+    function test_setTokenURIs_emitsTokenURIsUpdated() external {
         vm.prank(OP);
         nftContract.ownerMint(ALICE, 2);
         assertEq(nftContract.totalSupply(), 2);
 
-        uint256 totalSupply = nftContract.totalSupply();
-
         vm.prank(OP);
         vm.expectEmit(false, false, false, true);
-        emit BatchMetadataUpdate(0, totalSupply - 1);
+        emit TokenURIsUpdated("ipfs://base-token-uri/", "ipfs://base2/", "ipfs://final-token-uri/", "ipfs://final2/");
         nftContract.setTokenURIs("ipfs://base2/", "ipfs://final2/");
 
         // TokenId 0 mint edildi varsayımı (ERC721A startTokenId default 0)

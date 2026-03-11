@@ -56,7 +56,7 @@
 |--------|--------|
 | **Lisans** | MIT |
 | **Solidity** | 0.8.30 |
-| **Kalıtım** | ERC721A, AccessControl, Pausable, IERC4906 |
+| **Kalıtım** | ERC721A, AccessControl, Pausable |
 | **Erişim modeli** | İki rol: DEFAULT_ADMIN_ROLE, OPERATOR_ROLE |
 
 ### 3.2 Rol Dağılımı

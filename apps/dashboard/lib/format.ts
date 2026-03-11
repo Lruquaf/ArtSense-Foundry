@@ -1,3 +1,22 @@
+/**
+ * CamelCase event type adını boşluklu okunabilir metne çevirir.
+ * Örn: "OwnershipTransferred" → "Ownership Transferred"
+ */
+export function formatEventType(type: string): string {
+	return type.replace(/([A-Z])/g, " $1").trim();
+}
+
+/**
+ * Aktif ağın Etherscan base URL'ini döner.
+ * NEXT_PUBLIC_ETHERSCAN_BASE env değişkeni ile override edilebilir.
+ */
+export function getEtherscanBase(): string {
+	if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_ETHERSCAN_BASE) {
+		return process.env.NEXT_PUBLIC_ETHERSCAN_BASE;
+	}
+	return "https://sepolia.etherscan.io";
+}
+
 export function shortenAddress(addr?: string, left = 6, right = 4) {
 	if (!addr) return "-";
 	if (addr.length < left + right + 2) return addr;

@@ -1,18 +1,22 @@
-# Event Gruplama ve Nested Yapı Spesifikasyonu
+# Event Gruplama ve Nested Yapı Spesifikasyonu (V3)
 
-Bu doküman, ArtSenseV3 event akışının güncel haline göre gruplama kurallarını tanımlar.
+Bu doküman, **Minted** ve **BoughtRefunded** eventlerinin artık sistemde bulunmadığı, geriye dönük migration yapılmayacağı **V3** durumuna göre,
+event gruplama ve nested gösterim kurallarını tanımlar.
 
-Önemli fark: `Minted` ve `BoughtRefunded` eventleri artık V3'te emit edilmez. Satın alma akışında görülen alt eventler yalnızca ERC721 `Transfer` kayıtlarıdır.
+Odak noktamız:
+
+- Sadece **mevcut V3 event tipleri** (özellikle `Purchased`, `OwnerMinted`, `Refunded`, `Transfer`, `RoleGranted`, `RoleRevoked`).
+- Eski eventler için DB migration yapılmaması; yeni mantığın **ileri dönük** uygulanması.
 
 ---
 
-## 1. Temel Model
+## 1. Kavramlar
 
 ### 1.1 Group
 
-- Her group bir primary event ve ona bağlı related eventlerden oluşur.
-- Aynı transaction içinde birden fazla primary olabilir.
-- Sonuç olarak `1 tx -> N group` mümkündür.
+- Bir **group**, tek bir transaction içindeki **bir primary event** ve ona bağlı **related eventler**den oluşur.
+- Aynı tx içinde birden fazla primary olabilir → `1 tx → N group`.
+- UI'de her group bir kart olarak gösterilir.
 
 ### 1.2 Primary Eventler
 
@@ -26,6 +30,7 @@ Primary olabilen event tipleri:
 - `Withdraw`
 - `Deposit`
 - `ContractURIUpdated`
+- `TokenURIsUpdated`
 - `SaleEnabledUpdated`
 - `MaxPerWalletUpdated`
 - `PaymentTokenUpdated`
@@ -44,15 +49,15 @@ Primary olabilen event tipleri:
 
 - `Transfer`
 
-`Transfer` hiçbir zaman primary kabul edilmez; uygun primary'nin altına bağlanır. Primary bulunamazsa fallback group oluşabilir.
+`Transfer` hiçbir zaman primary olmaz; uygun primary'nin altına **child** olarak eklenir.
 
 ---
 
-## 2. Hiyerarşi Kuralları
+## 2. Hiyerarşi Kuralları (V3)
 
-### 2.1 Purchased
+### 2.1 Purchased → Transfer
 
-`Purchased` artık doğrudan `Transfer` child'larına sahiptir.
+Artık satın alma akışında sadece `Purchased` + ERC721 `Transfer` eventleri bulunur.
 
 ```text
 Group - Purchased
@@ -62,15 +67,19 @@ Group - Purchased
     └── Transfer
 ```
 
-Eşleştirme kuralları:
+**Eşleştirme kuralları:**
 
 - `Transfer.logIndex < Purchased.logIndex`
 - `Transfer.args.to == Purchased.args.buyer`
-- `Transfer.args.from == 0x0` ise yeni mint teslimidir
+- `Transfer.args.from == 0x0000...0000` ise yeni mint teslimidir
 - `Transfer.args.from == contractAddress` ise sözleşme envanterinden teslimdir
-- Mümkünse `Purchased.args.quantity` kadar en yakın transfer seçilir
+- Mümkünse `Purchased.args.quantity` kadar **en yakın** transfer seçilir
 
-### 2.2 OwnerMinted
+> Not: Kontratın emit sırasına göre önce `Transfer` sonra `Purchased` olması beklenir; bu yüzden `logIndex < Purchased.logIndex` varsayımı kullanılır.
+
+### 2.2 OwnerMinted → Transfer
+
+`OwnerMinted` akışı iki aşamalıdır: sadece `OwnerMinted` + `Transfer`.
 
 ```text
 Group - OwnerMinted
@@ -79,32 +88,35 @@ Group - OwnerMinted
     └── Transfer
 ```
 
-Eşleştirme kuralları:
+**Eşleştirme kuralları:**
 
 - `Transfer.logIndex < OwnerMinted.logIndex`
-- `Transfer.args.from == 0x0`
+- `Transfer.args.from == 0x0000...0000`
 - `Transfer.args.to == OwnerMinted.args.to`
 - Mümkünse `OwnerMinted.args.quantity` kadar transfer seçilir
 
-### 2.3 Refunded
+### 2.3 Refunded → Transfer
+
+`Refunded` akışı da iki aşamalıdır: `Refunded` + `Transfer`.
 
 ```text
 Group - Refunded
 └── Refunded
+    ├── Transfer
     └── Transfer
 ```
 
-Eşleştirme kuralları:
+**Eşleştirme kuralları:**
 
 - `Transfer.logIndex < Refunded.logIndex`
-- `Transfer.args.from == Refunded.args.user|owner|buyer`
 - `Transfer.args.to == contractAddress`
-- Varsa `tokenId` birebir eşleşir
+- `Transfer.args.from` ilgili kullanıcının adresi (`user`/`owner`/`buyer` arg'larından türetilir)
+- `tokenId` bilgisi varsa birebir eşleşmeye öncelik verilir
 
 ### 2.4 ProceedsPaid ve Diğer Tekil Eventler
 
-- `ProceedsPaid` child üretmez
-- Admin/konfigürasyon eventleri genellikle tek başına primary'dir
+- `ProceedsPaid` → child üretmez, tek başına primary.
+- Admin/konfigürasyon eventleri (`SaleEnabledUpdated`, `PaymentTokenUpdated`, `RoleAdminChanged` vb.) genellikle tek başına group oluşturur.
 
 ---
 
@@ -112,28 +124,42 @@ Eşleştirme kuralları:
 
 ### 3.1 Batch Eventler
 
-Bu tipler aynı tx içinde birden fazla kez geçebilir ve her biri ayrı group oluşturur:
+Aynı tx içinde birden fazla kez geçip **her biri ayrı group** oluşturan tipler:
 
 - `Purchased`
 - `Refunded`
 - `ProceedsPaid`
+- `RoleGranted` (istisna hariç)
 - `RoleRevoked`
 
-### 3.2 RoleGranted İstisnası
+Her bir primary, kendi tx'inde sahip olduğu `Transfer` child'larıyla birlikte ayrı bir group olur.
 
-`RoleGranted` için tek özel kural:
+### 3.2 RoleGranted İstisnası (DEFAULT_ADMIN_ROLE)
 
-- Tx içinde `role = 0x00` (DEFAULT_ADMIN_ROLE) varsa bu event primary olur
-- Aynı tx ve aynı kontrattaki diğer `RoleGranted` eventleri related olur
-- Farklı kontratlardaki `RoleGranted` eventleri kendi primary'si olarak kalır
+`RoleGranted` için tek özel durum:
+
+- Tx içinde **`role = 0x00...00` (DEFAULT_ADMIN_ROLE)** varsa:
+  - Bu event **primary** olur.
+  - Aynı tx + **aynı kontrat** için emit edilen diğer `RoleGranted` eventleri (örn. OPERATOR atamaları) bu grubun **related**'ı olur.
+- Farklı kontratlardan gelen `RoleGranted` eventleri yine kendi group'larını oluşturur (multi-contract emergency kullanımı).
+
+`RoleRevoked` için özel istisna yoktur; her çağrı ayrı primary kabul edilir (özellikle multi-contract revoke senaryolarında).
 
 ---
 
 ## 4. Sıralama Kuralları
 
-- Eventler önce `logIndex ASC` ile okunur
-- Aynı parent altındaki child eventler UI'da `logIndex DESC` ile gösterilir
-- `groupOrder`, primary eventlerin tx içindeki `logIndex ASC` sırasıdır
+### 4.1 Okuma Sırası
+
+- Tx içindeki eventler her zaman önce `logIndex ASC` ile okunur.
+- Group oluştururken bu sıralama baz alınır.
+
+### 4.2 UI'da Gösterim Sırası
+
+- Aynı parent altındaki child eventler UI'da **`logIndex DESC`** ile gösterilir:
+  - En güncel (`logIndex` en büyük) event **üstte**.
+- Primary'ler arası `groupOrder`:
+  - Aynı tx içindeki primary'ler için `groupOrder = primary.logIndex`'in sıralı index'idir (0, 1, 2...).
 
 ---
 
@@ -155,6 +181,8 @@ Purchased(42)
 └── Transfer(40)
 ```
 
+Child'lar UI'da `logIndex DESC` ile gösterildiği için 41 üstte, 40 altta.
+
 ### 5.2 Inventory + Mint Karışık Satış
 
 ```text
@@ -171,6 +199,8 @@ Purchased(52)
 └── Transfer(50)  // inventory
 ```
 
+Her iki transfer de `to=Bob` ve `logIndex < 52` olduğu için bu Purchased grubuna bağlanır.
+
 ### 5.3 Aynı Tx İçinde İki Purchased
 
 ```text
@@ -183,8 +213,38 @@ logIndex 35: Purchased(buyer=B, quantity=1)
 
 Beklenen:
 
-- `Purchased(A)` için ayrı group
-- `Purchased(B)` için ayrı group
+- `Purchased(buyer=A)` için:
+
+```text
+Purchased(A, 30)
+├── Transfer(25)
+└── Transfer(24)
+```
+
+- `Purchased(buyer=B)` için:
+
+```text
+Purchased(B, 35)
+└── Transfer(31)
+```
+
+Her Purchased, child'larıyla birlikte ayrı group oluşturur (1 tx → 2 group).
+
+### 5.4 OwnerMinted
+
+```text
+logIndex 10: Transfer(from=0x0, to=Artist, tokenId=5)
+logIndex 11: Transfer(from=0x0, to=Artist, tokenId=6)
+logIndex 12: OwnerMinted(to=Artist, quantity=2)
+```
+
+Beklenen:
+
+```text
+OwnerMinted(12)
+├── Transfer(11)
+└── Transfer(10)
+```
 
 ---
 
@@ -194,9 +254,9 @@ DB veya ingest katmanında tutulacak metadata:
 
 | Alan | Açıklama |
 |------|----------|
-| `groupPrimaryId` | Event'in bağlı olduğu primary event id'si |
+| `groupPrimaryId` | Event'in bağlı olduğu primary event id'si (primary için kendi id'si) |
 | `parentEventId` | Doğrudan parent event id'si; primary için `null` |
-| `groupOrder` | Aynı tx içindeki group sırası |
+| `groupOrder` | Aynı tx içindeki group sırası (0,1,2...) |
 
 Örnek:
 
@@ -208,19 +268,29 @@ DB veya ingest katmanında tutulacak metadata:
 
 ---
 
-## 7. Fallback Davranışı
+## 7. Davranış ve Geriye Dönük Uyum
 
-- Hiç primary yoksa son event fallback primary gibi gösterilebilir
-- Eşleşmeyen `Transfer` eventleri semantik olarak başka primary'ye daha iyi uyuyorsa oraya bırakılır
-- Hiçbir primary ile güvenli eşleşme yoksa en yakın primary'ye orphan related olarak eklenebilir
+### 7.1 İleriye Dönük (Forward-Only) Uygulama
+
+- **Geriye dönük migration yoktur.** Mevcut V2/V3 öncesi eventler için `groupPrimaryId` / `parentEventId` doldurulmayacaktır.
+- Yeni ingest/backfill akışında, sadece **yeni gelen eventler** için metadata hesaplanır ve yazılır.
+
+### 7.2 Eski Eventler için Fallback
+
+- Eski eventler görüntüleneceği zaman:
+  - Eğer metadata **yoksa**, API katmanı aynı algoritmayı **runtime'da** çalıştırıp geçici grouping yapabilir.
+  - Bu geçici grouping DB'ye yazılmak **zorunda değildir**, sadece response seviyesinde kullanılabilir.
+- Böylece UI tutarlı görünür, fakat eski data için ekstra migration yapma zorunluluğu olmaz.
 
 ---
 
-## 8. Sonuç
+## 8. Özet
 
-Güncel V3 modeli şu iki akış etrafında düşünülmelidir:
+Güncel V3 grouping modeli şu akışlar etrafında tanımlanır:
 
-- `Purchased -> Transfer`
-- `OwnerMinted/Refunded -> Transfer`
+- `Purchased → Transfer`
+- `OwnerMinted → Transfer`
+- `Refunded → Transfer`
+- `RoleGranted/RoleRevoked` ve diğer admin/konfigürasyon eventleri → tekil primary gruplar
 
-`Minted` ve `BoughtRefunded` artık sadece tarihsel/V2 belgelerinde anlamlıdır; V3 grouping kurgusunda kullanılmamalıdır.
+`Minted` ve `BoughtRefunded` eventleri artık sistemde bulunmadığı için, bu dokümanda **hiçbir grouping kuralı bu tiplere dayanmaz**. Eski dokümanlar ve kodlar sadece tarihsel referans olarak kalmalıdır. V3 için tüm kurallar, burada tanımlanan primary + `Transfer` ilişkisi üzerinden düşünülmelidir.

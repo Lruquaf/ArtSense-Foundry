@@ -12,19 +12,21 @@ import {
 	getArtSenseFactoryAddress,
 } from "@fragmented-art/contracts";
 import {
-	addBatchFromBackfill,
+	addBatchEvents,
 	setLastBackfillBlock,
 	getLastBackfillBlock,
 	getKnownContracts,
 	getKnownContract,
 	getKnownContractsList,
 	addKnownContract,
+	enqueueVerifyJob,
 	getSystemStatus,
 	setBackfillError,
 	clearBackfillError,
 	type ParsedEvent,
 	type EventType,
 } from "@fragmented-art/db";
+import { computeGroups } from "@fragmented-art/event-grouping";
 import {
 	getRpcUrl,
 	getChunkSize,
@@ -226,6 +228,20 @@ export async function fetchEventsForEntity(
 					}
 					knownAddressSet.add(newAddress);
 					recoveredFromFactory.push({ address: newAddress, blockNumber: blockNum });
+
+					// Verify job enqueue (constructor args tx decode ile verify-worker'da yapılır)
+					enqueueVerifyJob({
+						chainId: 11155111, // Sepolia
+						artSenseAddress: newAddress,
+						artSenseTemplate: "ArtSenseV3",
+						txHash,
+					}).then(({ created }: { created: boolean }) => {
+						if (created) {
+							console.log(`[backfill] ✅ VerifyJob enqueued for recovered contract: ${newAddress}`);
+						}
+					}).catch((e: unknown) => {
+						console.warn("[backfill] enqueueVerifyJob failed (non-fatal):", newAddress, e);
+					});
 				}
 
 				// ArtSenseCreated event'ini DB'ye ekle (Factory events listesi için)
@@ -330,7 +346,7 @@ export async function processAndPersistChunk(
 	};
 	const onInserted = chunkOptions?.onInserted ?? defaultOnInserted;
 
-	const { events, recoveredFromFactory } = await fetchEventsForEntity(
+		const { events, recoveredFromFactory } = await fetchEventsForEntity(
 		client,
 		addr,
 		fromBlock,
@@ -338,10 +354,23 @@ export async function processAndPersistChunk(
 		isFactory,
 	);
 
-	let added = 0;
-	if (events.length > 0) {
-		added = await addBatchFromBackfill(events, { onInserted });
-	}
+		let added = 0;
+		if (events.length > 0) {
+			const { metadataByEventId } = computeGroups(events);
+			const enriched = events.map((e) => {
+				const meta = metadataByEventId.get(e.id);
+				return {
+					...e,
+					groupPrimaryId: meta?.groupPrimaryId ?? undefined,
+					parentEventId: meta?.parentEventId ?? undefined,
+					groupOrder: meta?.groupOrder ?? undefined,
+				};
+			});
+			added = await addBatchEvents(enriched, {
+				onInserted,
+				metadataByEventId,
+			});
+		}
 
 	// Başarılı chunk sonunda lastBackfillBlock güncellenir
 	await setLastBackfillBlock(entityAddress, toBlock);
@@ -456,6 +485,10 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 		chain: sepolia,
 		transport: http(getRpcUrl()),
 	});
+
+	// Yeni bir backfill run'ı başlarken, önceki backfill hata kaydını temizle.
+	// Eğer bu run sırasında tekrar hata oluşursa, setBackfillError ile güncel hata yazılır.
+	await clearBackfillError();
 
 	const currentBlock = Number(await getBlockNumber(client));
 	// Factory + kontratlar için işleme sırası:

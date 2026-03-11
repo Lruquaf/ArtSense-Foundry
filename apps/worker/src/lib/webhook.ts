@@ -2,7 +2,8 @@
 import { createHash, createHmac } from "crypto";
 import { decodeEventLog, type Abi } from "viem";
 import { ArtSenseV3ABI, getArtSenseFactoryABI, getArtSenseFactoryAddress } from "@fragmented-art/contracts";
-import { addBatchFromBackfill, getKnownContracts, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import { addBatchEvents, getKnownContracts, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import { computeGroups } from "@fragmented-art/event-grouping";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
 
@@ -560,8 +561,10 @@ export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | nu
 		const blockNum =
 			typeof block.number === "string"
 				? parseInt(block.number as string, 10)
-				: (block.number as number) ?? blockNumberFallback;
-		const blockRef = { number: block.number ?? blockNum };
+				: typeof block.number === "number" && Number.isFinite(block.number)
+					? block.number
+					: blockNumberFallback;
+		const blockRef: { number: number } = { number: blockNum };
 
 		for (const item of rawLogs) {
 			// Alchemy Custom Webhook: block.logs[i] = { transaction: { hash }, logs: [ { account, topics, index }, ... ] }
@@ -682,7 +685,7 @@ export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | nu
  * Mantık:
  * 1. Signature verification (verifyAlchemySignature)
  * 2. Payload parse (parseAlchemyWebhook – getKnownContracts + factory allowed set)
- * 3. Her log: ArtSenseV3ABI decode, addBatchFromBackfill, emitNewEvents, checkEventAlert
+ * 3. Her log: ArtSenseV3ABI decode, addBatchEvents, emitNewEvents, checkEventAlert
  *
  * Endpoint: POST /api/webhook/artsense
  */
@@ -743,18 +746,29 @@ export async function processArtsenseWebhook(
 			console.warn("  - Events are in a different format than expected");
 		}
 
-		// Store events to DB (batch insert)
+		// Store events to DB (batch insert) with grouping metadata
 		console.log(`[webhook] 💾 Step 4: Storing ${events.length} events to database (batch)...`);
 
 		let storedCount: number;
 		try {
 			let onInsertedCount = 0;
-			storedCount = await addBatchFromBackfill(events, {
+			const { metadataByEventId } = computeGroups(events);
+			const enriched = events.map((e) => {
+				const meta = metadataByEventId.get(e.id);
+				return {
+					...e,
+					groupPrimaryId: meta?.groupPrimaryId ?? undefined,
+					parentEventId: meta?.parentEventId ?? undefined,
+					groupOrder: meta?.groupOrder ?? undefined,
+				};
+			});
+			storedCount = await addBatchEvents(enriched, {
 				onInserted: (e: ParsedEvent) => {
 					onInsertedCount++;
 					emitNewEvents([e]);
 					checkEventAlert(e).catch((err) => console.error("[webhook] Event alert error:", err));
 				},
+				metadataByEventId,
 			});
 			if (onInsertedCount > 0) {
 				console.log(`[webhook] 📢 Step 4.1: Triggered onInserted (SSE + alert) for ${onInsertedCount} event(s)`);

@@ -243,3 +243,50 @@ export async function fetchAlerts(params?: {
 	return response.json();
 }
 
+/**
+ * DeployIntent – factory/page.tsx Safe proposal oluşturulduğunda çağrılır.
+ * Constructor args'ı worker API'sine kaydeder; verify-worker bu kaydı kullanır.
+ * Hata durumunda sessizce loglar – asıl flow bu olmadan da çalışır.
+ */
+export interface CreateDeployIntentInput {
+	chainId: number;
+	artSenseTemplate?: string;
+	safeTxHash?: string;
+	constructorArgsRaw: Record<string, unknown>;
+}
+
+export async function createDeployIntent(
+	input: CreateDeployIntentInput,
+): Promise<{ id: string } | null> {
+	const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
+
+	try {
+		const response = await fetch(
+			`${apiBase.replace(/\/$/, "")}/api/deploy-intents`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					chainId: input.chainId,
+					artSenseTemplate: input.artSenseTemplate ?? "ArtSenseV3",
+					safeTxHash: input.safeTxHash,
+					constructorArgsRaw: input.constructorArgsRaw,
+				}),
+			},
+		);
+
+		if (!response.ok) {
+			console.warn(
+				"[createDeployIntent] Worker API returned",
+				response.status,
+			);
+			return null;
+		}
+
+		const data = (await response.json()) as { success: boolean; id: string };
+		return data.success ? { id: data.id } : null;
+	} catch (err) {
+		console.warn("[createDeployIntent] Failed to save deploy intent:", err);
+		return null;
+	}
+}

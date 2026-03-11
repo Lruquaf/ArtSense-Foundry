@@ -14,7 +14,7 @@ contract ArtSenseV3ProceedsWithdrawFlow is Test {
     event ProceedsPaid(address indexed user, uint256 indexed tokenId, uint256 amount, bool isOnchainPayment);
     event Withdraw(address indexed to, uint256 amount);
     event Deposit(address indexed from, uint256 amount);
-    event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
+    event TokenURIsUpdated(string oldBaseTokenURI, string newBaseTokenURI, string oldFinalTokenURI, string newFinalTokenURI);
 
     // ------------------------------------------------------------
     // Actors
@@ -352,13 +352,11 @@ contract ArtSenseV3ProceedsWithdrawFlow is Test {
         assertTrue(keccak256(bytes(beforeUri)) != keccak256(bytes(afterUri)));
     }
 
-    function test_setTokenURIs_withSupply_emitsBatchMetadataUpdate() external {
+    function test_setTokenURIs_emitsTokenURIsUpdated() external {
         // supply>0 garanti (setup’ta mint var)
-        uint256 toId = nft.totalSupply() - 1;
-
         vm.prank(OP);
         vm.expectEmit(false, false, false, true);
-        emit BatchMetadataUpdate(0, toId);
+        emit TokenURIsUpdated("ipfs://base/", "ipfs://base2/", "ipfs://final/", "ipfs://final2/");
         nft.setTokenURIs("ipfs://base2/", "ipfs://final2/");
     }
 

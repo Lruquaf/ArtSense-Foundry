@@ -7,6 +7,7 @@ export type EventType =
 	| "Withdraw"
 	| "Deposit"
 	| "OwnerMinted"
+	| "TokenURIsUpdated"
 	| "ContractURIUpdated"
 	| "SaleEnabledUpdated"
 	| "MaxPerWalletUpdated"
@@ -23,6 +24,13 @@ export type EventType =
 	| "RoleAdminChanged"
 	| "ArtSenseCreated"; // Factory: yeni kontrat deploy
 
+/** V3 event grouping metadata – DB'de groupPrimaryId, parentEventId, groupOrder olarak saklanır */
+export interface EventGroupMetadata {
+	groupPrimaryId: string;
+	parentEventId: string | null;
+	groupOrder: number;
+}
+
 export interface ParsedEvent {
 	id: string;
 	type: EventType;
@@ -32,4 +40,10 @@ export interface ParsedEvent {
 	blockTimestamp: number;
 	logIndex: number;
 	args: Record<string, unknown>;
+	/** Grouping metadata – primary event id (null = eski event, runtime fallback) */
+	groupPrimaryId?: string | null;
+	/** Parent event id – child için primary */
+	parentEventId?: string | null;
+	/** Tx içindeki group sırası */
+	groupOrder?: number | null;
 }
