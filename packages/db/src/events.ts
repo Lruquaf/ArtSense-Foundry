@@ -47,6 +47,7 @@ export async function addBatchEvents(
 				type: event.type,
 				contractAddress: event.contractAddress.toLowerCase(),
 				transactionHash: event.transactionHash.toLowerCase(),
+				fromAddress: event.fromAddress?.toLowerCase() ?? null,
 				blockNumber: BigInt(event.blockNumber),
 				blockTimestamp: BigInt(event.blockTimestamp),
 				logIndex: event.logIndex,
@@ -115,6 +116,7 @@ export async function addEvent(event: ParsedEvent): Promise<boolean> {
 				type: event.type,
 				contractAddress: event.contractAddress.toLowerCase(),
 				transactionHash: event.transactionHash.toLowerCase(),
+				fromAddress: event.fromAddress?.toLowerCase() ?? null,
 				blockNumber: BigInt(event.blockNumber),
 				blockTimestamp: BigInt(event.blockTimestamp),
 				logIndex: event.logIndex,
@@ -280,6 +282,7 @@ async function getEventsWithUserFilter(filters: GetEventsFilters): Promise<GetEv
 		type: string;
 		contractAddress: string;
 		transactionHash: string;
+		fromAddress: string | null;
 		blockNumber: bigint;
 		blockTimestamp: bigint;
 		logIndex: number;
@@ -308,6 +311,7 @@ async function getEventsWithUserFilter(filters: GetEventsFilters): Promise<GetEv
 		type: e.type as EventType,
 		contractAddress: e.contractAddress,
 		transactionHash: e.transactionHash,
+		fromAddress: e.fromAddress ?? undefined,
 		blockNumber: Number(e.blockNumber),
 		blockTimestamp: Number(e.blockTimestamp),
 		logIndex: e.logIndex,
@@ -359,6 +363,7 @@ export async function getEvents(filters: GetEventsFilters = {}): Promise<GetEven
 		type: e.type as EventType,
 		contractAddress: e.contractAddress,
 		transactionHash: e.transactionHash,
+		fromAddress: e.fromAddress ?? undefined,
 		blockNumber: Number(e.blockNumber),
 		blockTimestamp: Number(e.blockTimestamp),
 		logIndex: e.logIndex,
@@ -400,6 +405,7 @@ export async function getEventsByTxHashes(txHashes: string[]): Promise<ParsedEve
 		type: e.type as EventType,
 		contractAddress: e.contractAddress,
 		transactionHash: e.transactionHash,
+		fromAddress: e.fromAddress ?? undefined,
 		blockNumber: Number(e.blockNumber),
 		blockTimestamp: Number(e.blockTimestamp),
 		logIndex: e.logIndex,

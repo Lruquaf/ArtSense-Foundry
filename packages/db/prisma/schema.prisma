@@ -13,6 +13,7 @@ model Event {
 	type             String   @db.VarChar(50)
 	contractAddress  String   @db.VarChar(42)
 	transactionHash  String   @db.VarChar(66)
+	fromAddress      String?  @db.VarChar(42) // Tx executor (EOA veya Safe) – lowercase
 	blockNumber      BigInt
 	blockTimestamp   BigInt
 	logIndex         Int
@@ -28,6 +29,7 @@ model Event {
 	@@index([blockNumber(sort: Desc)])
 	@@index([type])
 	@@index([contractAddress])
+	@@index([fromAddress, createdAt(sort: Desc)])
 	@@index([contractAddress, blockTimestamp(sort: Desc)])
 	@@index([transactionHash])
 	@@index([createdAt(sort: Desc)])
@@ -62,7 +64,7 @@ model SystemStatus {
 /// Alert sistemi – operasyonel ve event tabanlı uyarılar
 model Alert {
 	id        String    @id @default(uuid())
-	type      String    @db.VarChar(50) // operational | event_financial | event_sales | event_admin
+	type      String    @db.VarChar(50) // operational | event_financial | event_sales | event_admin | event_security
 	severity  String    @db.VarChar(20) // critical | high | medium | low
 	code      String    @db.VarChar(80) // webhook_fail | withdraw | refund_spike | ...
 	message   String    @db.Text
@@ -71,8 +73,8 @@ model Alert {
 	createdAt DateTime @default(now())
 
 	@@index([createdAt(sort: Desc)])
-	@@index([severity])
-	@@index([type])
+	@@index([severity, createdAt(sort: Desc)])
+	@@index([type, createdAt(sort: Desc)])
 	@@map("alerts")
 }
 

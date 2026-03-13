@@ -1,16 +1,12 @@
 /**
  * Alert servisi – DB'ye yazar, SSE broadcast, Slack/Email bildirimlerini gönderir.
- * Bölüm 8 (Bildirim Kanalları) ve Adım 10.2'ye göre.
+ * Her alert her zaman bildirilir; throttle/deduplication uygulanmaz.
  */
 import { createAlert as dbCreateAlert, type CreateAlertInput } from "@fragmented-art/db";
 import { emitNewAlert } from "./sse-emitter.js";
 
-const SLACK_SEVERITIES = ["critical", "high", "medium"] as const;
+const SLACK_SEVERITIES = ["critical", "high", "medium", "low"] as const;
 const EMAIL_SEVERITIES = ["critical", "high"] as const;
-const THROTTLE_MS = 5 * 60 * 1000; // 5 dakika
-
-/** code -> last notification timestamp (Slack/Email için) */
-const notificationThrottle = new Map<string, number>();
 
 function shouldNotifySlack(severity: string): boolean {
 	return (SLACK_SEVERITIES as readonly string[]).includes(severity);
@@ -20,26 +16,54 @@ function shouldNotifyEmail(severity: string): boolean {
 	return (EMAIL_SEVERITIES as readonly string[]).includes(severity);
 }
 
-function isThrottled(code: string): boolean {
-	const last = notificationThrottle.get(code);
-	if (!last) return false;
-	return Date.now() - last < THROTTLE_MS;
-}
-
-function markNotified(code: string): void {
-	notificationThrottle.set(code, Date.now());
-}
-
+/**
+ * Email gövdesi için metadata özeti.
+ * Öncelik sırasına göre en önemli 10 alanı gösterir (Problem 14: slice(0,5) kaldırıldı).
+ */
 function formatMetadataShort(metadata?: Record<string, unknown>): string {
 	if (!metadata || Object.keys(metadata).length === 0) return "";
-	return Object.entries(metadata)
-		.slice(0, 5)
-		.map(([k, v]) => {
-			const val = typeof v === "object" ? JSON.stringify(v) : String(v);
-			const str = val.length > 50 ? `${val.slice(0, 47)}...` : val;
-			return `${k}=${str}`;
-		})
-		.join(", ");
+
+	const priorityKeys = [
+		"txHash",
+		"contractAddress",
+		"contractName",
+		"amountFormatted",
+		"amount",
+		"from",
+		"to",
+		"buyer",
+		"role",
+		"account",
+		"count",
+		"lastError",
+		"previousOwner",
+		"newOwner",
+		"wallet",
+		"isEnabled",
+	] as const;
+
+	const entries: string[] = [];
+	const seen = new Set<string>();
+
+	for (const key of priorityKeys) {
+		if (metadata[key] === undefined) continue;
+		seen.add(key);
+		const val = metadata[key];
+		const s = typeof val === "object" ? JSON.stringify(val) : String(val);
+		const truncated = s.length > 50 ? `${s.slice(0, 47)}...` : s;
+		entries.push(`${key}=${truncated}`);
+	}
+
+	// Öncelik listesinde olmayan diğer alanlar (max 3 ek alan)
+	for (const [k, v] of Object.entries(metadata)) {
+		if (seen.has(k)) continue;
+		if (entries.length >= 10) break;
+		const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+		const truncated = s.length > 50 ? `${s.slice(0, 47)}...` : s;
+		entries.push(`${k}=${truncated}`);
+	}
+
+	return entries.slice(0, 10).join(", ");
 }
 
 const SEVERITY_EMOJI: Record<string, string> = {
@@ -53,58 +77,188 @@ function str(val: unknown): string {
 	return val === undefined || val === null ? "" : String(val);
 }
 
-/** Mesaj metnini oluşturur. Link yok – sadece butonlarla erişilir. Plain text (Workflow mrkdwn parse etmediği için). */
-function buildSlackText(message: string, severity: string, metadata?: Record<string, unknown>): string {
+/**
+ * Hex adresi veya hash'i kısaltır: 0x1234…abcd formatı.
+ * Slack field alanlarında taşmayı önler.
+ */
+function truncateHex(val: string): string {
+	if (!val || val.length <= 16) return val;
+	return `${val.slice(0, 10)}…${val.slice(-4)}`;
+}
+
+/**
+ * Bildirim önizlemesi ve düz metin fallback için plain-text mesaj.
+ * `blocks` desteklenmeyen istemciler (masaüstü bildirimi vb.) bu alanı gösterir.
+ */
+function buildSlackFallbackText(message: string, severity: string): string {
 	const emoji = SEVERITY_EMOJI[severity] ?? "⚪";
-	const severityUpper = severity.toUpperCase();
-	const meta = metadata ?? {};
+	return `${emoji} ${severity.toUpperCase()} · ${message}`;
+}
 
-	const lines: string[] = [
-		`${emoji} ${severityUpper} · ${(message.split(":")[0] || message).trim()}`,
-		"",
-		message,
-	];
+/**
+ * Block Kit payload oluşturur.
+ *
+ * Yapı:
+ *   Section  — emoji + severity + mesaj (başlık)
+ *   Section  — metadata alanları (2 sütun grid, max 10 field)
+ *   Divider
+ *   Context  — <URL|label> mrkdwn linkleri (interactivity gerektirmez)
+ *
+ * Linklerde <URL|label> sözdizimi kullanılır; bu Slack mrkdwn formatıdır ve
+ * Incoming Webhook'larla herhangi bir interactivity kurulumu olmadan çalışır.
+ */
+function buildSlackBlocks(
+	message: string,
+	severity: string,
+	meta: Record<string, unknown>,
+	alertsPageUrl: string,
+	etherscanUrl: string,
+): unknown[] {
+	const emoji = SEVERITY_EMOJI[severity] ?? "⚪";
+	const blocks: unknown[] = [];
 
-	const metaLines: string[] = [];
-	if (meta.txHash) metaLines.push(`Tx: ${str(meta.txHash)}`);
+	// 1. Başlık — severity + tam mesaj
+	blocks.push({
+		type: "section",
+		text: {
+			type: "mrkdwn",
+			text: `${emoji} *${severity.toUpperCase()} · ${message}*`,
+		},
+	});
+
+	// 2. Metadata alanları (öncelik sırasına göre, maks 10 field / 2 sütun)
+	const fields: { type: string; text: string }[] = [];
+
 	if (meta.contractAddress !== undefined) {
-		const addr = str(meta.contractAddress);
+		const addr = truncateHex(str(meta.contractAddress));
 		const name = str(meta.contractName);
-		metaLines.push(name ? `Contract: ${addr} (${name})` : `Contract: ${addr}`);
+		const symbol = str(meta.contractSymbol);
+		let title = name;
+		if (name && symbol) {
+			title = `${name} (${symbol})`;
+		} else if (!name && symbol) {
+			title = symbol;
+		}
+		fields.push({
+			type: "mrkdwn",
+			text: title ? `*Kontrat:*\n${title}\n\`${addr}\`` : `*Kontrat:*\n\`${addr}\``,
+		});
 	}
-	if (meta.from !== undefined) metaLines.push(`From: ${str(meta.from)}`);
-	if (meta.to !== undefined) metaLines.push(`To: ${str(meta.to)}`);
-	if (meta.amountFormatted !== undefined) metaLines.push(`Amount: ${str(meta.amountFormatted)}`);
-	else if (meta.amount !== undefined) metaLines.push(`Amount: ${str(meta.amount)}`);
-	if (meta.buyer !== undefined) metaLines.push(`Buyer: ${str(meta.buyer)}`);
-	if (meta.count !== undefined) metaLines.push(`Count: ${str(meta.count)}`);
-	if (meta.lastError !== undefined) metaLines.push(`Error: ${str(meta.lastError).slice(0, 120)}${str(meta.lastError).length > 120 ? "…" : ""}`);
 
-	if (metaLines.length > 0) {
-		lines.push("", metaLines.join("\n"));
+	if (meta.amountFormatted !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Miktar:*\n${str(meta.amountFormatted)}` });
+	} else if (meta.amount !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Miktar:*\n${str(meta.amount)}` });
 	}
 
-	return lines.join("\n");
+	if (meta.from !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Gönderen:*\n\`${truncateHex(str(meta.from))}\`` });
+	}
+
+	if (meta.to !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Alıcı:*\n\`${truncateHex(str(meta.to))}\`` });
+	}
+
+	if (meta.buyer !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Alıcı (buyer):*\n\`${truncateHex(str(meta.buyer))}\`` });
+	}
+
+	if (meta.role !== undefined) {
+		const role = str(meta.role);
+		fields.push({
+			type: "mrkdwn",
+			text: `*Role:*\n\`${role.length > 20 ? `${role.slice(0, 14)}…` : role}\``,
+		});
+	}
+
+	if (meta.account !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Hesap:*\n\`${truncateHex(str(meta.account))}\`` });
+	}
+
+	if (meta.count !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Sayı:*\n${str(meta.count)}` });
+	}
+
+	if (meta.previousOwner !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Önceki sahip:*\n\`${truncateHex(str(meta.previousOwner))}\`` });
+	}
+
+	if (meta.newOwner !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Yeni sahip:*\n\`${truncateHex(str(meta.newOwner))}\`` });
+	}
+
+	if (meta.wallet !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Cüzdan:*\n\`${truncateHex(str(meta.wallet))}\`` });
+	}
+
+	if (meta.isEnabled !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Aktif:*\n${str(meta.isEnabled)}` });
+	}
+
+	if (meta.previousToken !== undefined || meta.newToken !== undefined) {
+		const prev = str(meta.previousToken);
+		const next = str(meta.newToken);
+		fields.push({
+			type: "mrkdwn",
+			text: `*Token:*\n\`${truncateHex(prev)}\` → \`${truncateHex(next)}\``,
+		});
+	}
+
+	if (meta.previousDueDate !== undefined || meta.newDueDate !== undefined) {
+		fields.push({
+			type: "mrkdwn",
+			text: `*Due date:*\n${str(meta.previousDueDate)} → ${str(meta.newDueDate)}`,
+		});
+	}
+
+	if (meta.sender !== undefined) {
+		fields.push({ type: "mrkdwn", text: `*Gönderen:*\n\`${truncateHex(str(meta.sender))}\`` });
+	}
+
+	if (meta.lastError !== undefined) {
+		const errText = str(meta.lastError);
+		fields.push({
+			type: "mrkdwn",
+			text: `*Hata:*\n${errText.slice(0, 100)}${errText.length > 100 ? "…" : ""}`,
+		});
+	}
+
+	if (fields.length > 0) {
+		blocks.push({ type: "section", fields: fields.slice(0, 10) });
+	}
+
+	// 3. Ayırıcı + gezinme linkleri
+	// <URL|label> sözdizimi mrkdwn'dir; Incoming Webhook'ta interactivity gerektirmez.
+	const linkParts: string[] = [`<${alertsPageUrl}|📊 Dashboard'da Gör>`];
+	if (etherscanUrl) {
+		linkParts.push(`<${etherscanUrl}|🔍 Etherscan'da Gör>`);
+	}
+
+	blocks.push({ type: "divider" });
+	blocks.push({
+		type: "context",
+		elements: [{ type: "mrkdwn", text: linkParts.join("  ·  ") }],
+	});
+
+	return blocks;
 }
 
 async function sendSlack(message: string, severity: string, metadata?: Record<string, unknown>): Promise<void> {
 	const url = process.env.SLACK_ALERT_WEBHOOK_URL;
 	if (!url?.trim()) return;
 
-	const dashboardUrl = (process.env.DASHBOARD_URL ?? process.env.ALERT_DASHBOARD_URL ?? "http://localhost:5173").replace(/\/$/, "");
+	const dashboardBase = (process.env.DASHBOARD_URL ?? process.env.ALERT_DASHBOARD_URL ?? "http://localhost:5173").replace(/\/$/, "");
 	const etherscanBase = process.env.ETHERSCAN_BASE ?? "https://sepolia.etherscan.io";
 	const meta = metadata ?? {};
 	const txHash = meta.txHash ? String(meta.txHash) : null;
 	const etherscanUrl = txHash ? `${etherscanBase}/tx/${txHash}` : "";
-
-	const text = buildSlackText(message, severity, metadata);
+	const alertsPageUrl = `${dashboardBase}/alerts`;
 
 	const payload: Record<string, unknown> = {
-		text,
-		username: "ArtSense Alerts",
-		icon_emoji: ":warning:",
-		dashboard_url: `${dashboardUrl}/alerts`,
-		etherscan_url: etherscanUrl,
+		// Masaüstü bildirimi ve düz metin fallback
+		text: buildSlackFallbackText(message, severity),
+		// Block Kit görsel içerik
+		blocks: buildSlackBlocks(message, severity, meta, alertsPageUrl, etherscanUrl),
 	};
 
 	try {
@@ -156,8 +310,8 @@ async function sendEmail(message: string, severity: string, metadata?: Record<st
 }
 
 /**
- * Alert oluşturur: DB'ye yazar, severity'ye göre Slack/Email gönderir.
- * Throttling: Aynı code 5 dakika içinde tekrar bildirim göndermez (DB yazımı her zaman yapılır).
+ * Alert oluşturur: DB'ye yazar, SSE ile UI'a push eder, severity'ye göre Slack/Email gönderir.
+ * Her çağrıda her zaman bildirim gönderilir; throttle uygulanmaz.
  */
 export async function createAlert(input: CreateAlertInput): Promise<string> {
 	const id = await dbCreateAlert(input);
@@ -175,16 +329,9 @@ export async function createAlert(input: CreateAlertInput): Promise<string> {
 		createdAt,
 	});
 
-	const { code, severity, message, metadata } = input;
-	const throttleKey = `${code}:${severity}`;
+	const { severity, message, metadata } = input;
 
-	if (isThrottled(throttleKey)) {
-		return id;
-	}
-
-	markNotified(throttleKey);
-
-	// Slack/Email anlık gönderim (fire-and-forget)
+	// Slack/Email anlık gönderim (fire-and-forget) – her alert her zaman bildirilir
 	if (shouldNotifySlack(severity)) {
 		sendSlack(message, severity, metadata).catch(() => {});
 	}

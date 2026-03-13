@@ -9,7 +9,7 @@ export {
 	setBackfillError,
 	clearBackfillError,
 } from "./system-status.js";
-export { createAlert, getAlerts } from "./alerts.js";
+export { createAlert, getAlerts, markAlertAsRead } from "./alerts.js";
 export {
 	addKnownContract,
 	getKnownContracts,

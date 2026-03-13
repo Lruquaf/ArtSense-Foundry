@@ -5,7 +5,8 @@ export type AlertType =
 	| "operational"
 	| "event_financial"
 	| "event_sales"
-	| "event_admin";
+	| "event_admin"
+	| "event_security";
 
 export type AlertSeverity = "critical" | "high" | "medium" | "low";
 
@@ -57,6 +58,17 @@ export async function createAlert(input: CreateAlertInput): Promise<string> {
 		},
 	});
 	return alert.id;
+}
+
+/**
+ * Belirtilen alert'i okundu olarak işaretler.
+ * PATCH /api/alerts/:id/read endpoint'i tarafından çağrılır.
+ */
+export async function markAlertAsRead(id: string): Promise<void> {
+	await prisma.alert.update({
+		where: { id },
+		data: { readAt: new Date() },
+	});
 }
 
 /**

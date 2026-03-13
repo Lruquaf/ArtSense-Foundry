@@ -10,6 +10,8 @@ import { ContractLabel } from "@/components/ContractLabel";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
+const SIDEBAR_GLOW_DURATION_MS = 10_000;
+
 const SEVERITY_CONFIG: Record<
 	string,
 	{ label: string; className: string; borderColor: string }
@@ -64,37 +66,33 @@ function AlertsSidebarContent() {
 
 	// Tüm seviyelerdeki son alert'leri göster (en son 10 alert)
 	const recentAlerts = alertsItems.slice(0, 10);
+	const unreadCount = recentAlerts.filter((a) => a.readAt === null).length;
 
-	// Yeni alert geldiğinde yanıp sönme efekti - sadece son 1 dakika içinde gelen alertler için
+	// Yeni, okunmamış alert geldiğinde yanıp sönme efekti – her yeni id için tetiklenir
 	useEffect(() => {
 		const currentIds = new Set(alertsItems.map((a) => a.id));
 		const previousIds = previousItemsRef.current;
-		const now = Date.now();
-		const ONE_MINUTE_MS = 60 * 1000;
+		const unreadIds = new Set(
+			alertsItems.filter((a) => a.readAt === null).map((a) => a.id),
+		);
 
-		// Yeni alert var mı kontrol et - tüm seviyeler için
+		// Yeni ve okunmamış alert var mı kontrol et
 		for (const alert of alertsItems) {
-			if (!previousIds.has(alert.id)) {
-				// Alert'in oluşturulma zamanını kontrol et
-				const alertAge = now - new Date(alert.createdAt).getTime();
-				
-				// Son 1 dakika içinde gelen tüm seviyelerdeki alertler için yanıp sönme yap
-				if (alertAge <= ONE_MINUTE_MS) {
-					setFlashSeverity(alert.severity);
-					setIsFlashing(true);
+			if (!previousIds.has(alert.id) && unreadIds.has(alert.id)) {
+				setFlashSeverity(alert.severity);
+				setIsFlashing(true);
 
-					// Önceki timeout'u temizle
-					if (flashTimeoutRef.current) {
-						clearTimeout(flashTimeoutRef.current);
-					}
-
-					// 8 saniye sonra yanıp sönmeyi durdur
-					flashTimeoutRef.current = setTimeout(() => {
-						setIsFlashing(false);
-						setFlashSeverity(null);
-					}, 8000);
-					break;
+				// Önceki timeout'u temizle
+				if (flashTimeoutRef.current) {
+					clearTimeout(flashTimeoutRef.current);
 				}
+
+				// 10 saniye sonra yanıp sönmeyi durdur
+				flashTimeoutRef.current = setTimeout(() => {
+					setIsFlashing(false);
+					setFlashSeverity(null);
+				}, SIDEBAR_GLOW_DURATION_MS);
+				break;
 			}
 		}
 
@@ -106,6 +104,18 @@ function AlertsSidebarContent() {
 			}
 		};
 	}, [alertsItems]);
+
+	// Tüm alert'ler okunduysa glow'u hemen durdur
+	useEffect(() => {
+		if (unreadCount === 0 && isFlashing) {
+			setIsFlashing(false);
+			setFlashSeverity(null);
+			if (flashTimeoutRef.current) {
+				clearTimeout(flashTimeoutRef.current);
+				flashTimeoutRef.current = null;
+			}
+		}
+	}, [unreadCount, isFlashing]);
 
 	// Yanıp sönme için border rengi ve animasyon - alert seviyesine göre
 	const getBorderColor = () => {
@@ -139,20 +149,25 @@ function AlertsSidebarContent() {
 				{/* Header with badge */}
 				<div className="sticky top-0 z-10 border-b border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900 px-4 py-3 backdrop-blur-sm bg-opacity-95 dark:bg-opacity-95">
 					<div className="flex items-center justify-between mb-2">
-						<div className="flex items-center gap-2">
-							<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
-								Latest Alerts
-							</h2>
-							{recentAlerts.length > 0 && (
-								<span className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-									isFlashing && flashSeverity
-										? SEVERITY_CONFIG[flashSeverity]?.className || "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
-										: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
-								}`}>
-									{recentAlerts.length}
-								</span>
-							)}
-						</div>
+					<div className="flex items-center gap-2">
+						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
+							Latest Alerts
+						</h2>
+						{recentAlerts.length > 0 && (
+							<span className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+								isFlashing && flashSeverity
+									? SEVERITY_CONFIG[flashSeverity]?.className || "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+									: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+							}`}>
+								{recentAlerts.length}
+							</span>
+						)}
+						{unreadCount > 0 && (
+							<span className="inline-flex items-center justify-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300">
+								{unreadCount} yeni
+							</span>
+						)}
+					</div>
 						<Link
 							href="/alerts"
 							className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"

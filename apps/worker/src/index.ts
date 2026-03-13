@@ -2,6 +2,7 @@ import "dotenv/config";
 import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { runBackfill, getBackfillStatus } from "./lib/backfill.js";
+import { createAlert } from "./lib/alert.js";
 import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./lib/backfill-lock.js";
 import { startVerifyWorker } from "./lib/verify-worker.js";
@@ -75,14 +76,49 @@ async function main() {
 		console.log("[worker] ✅ sync-known-contracts tamamlandı");
 	} catch (e) {
 		console.error("[worker] sync-known-contracts error", e);
+		// sync-known-contracts başlangıç hatası için operasyonel medium alert
+		createAlert({
+			type: "operational",
+			severity: "medium",
+			code: "sync_known_contracts_failed",
+			message: "sync-known-contracts başlangıç senkronu başarısız",
+			metadata: {
+				stage: "initial",
+				error: e instanceof Error ? e.message : String(e),
+			},
+		}).catch((err) => console.error("[worker] sync_known_contracts_failed alert error:", err));
 		if (isNetworkError(e)) {
 			console.log("[worker] 🔄 Network error – retrying sync in 30s...");
 			await delay(30_000);
 			try {
 				await runSyncKnownContracts();
 				console.log("[worker] ✅ Sync retry succeeded");
+				// Başarılı retry için recovered alert
+				createAlert({
+					type: "operational",
+					severity: "low",
+					code: "sync_known_contracts_recovered",
+					message: "sync-known-contracts network hatasından sonra toparlandı",
+					metadata: {
+						stage: "retry",
+					},
+				}).catch((err) =>
+					console.error("[worker] sync_known_contracts_recovered alert error:", err),
+				);
 			} catch (e2) {
 				console.error("[worker] sync retry error", e2);
+				createAlert({
+					type: "operational",
+					severity: "medium",
+					code: "sync_known_contracts_failed",
+					message: "sync-known-contracts retry de başarısız oldu",
+					metadata: {
+						stage: "retry",
+						error: e2 instanceof Error ? e2.message : String(e2),
+					},
+				}).catch((err) =>
+					console.error("[worker] sync_known_contracts_failed(retry) alert error:", err),
+				);
 			}
 		}
 	}

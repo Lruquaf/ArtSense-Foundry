@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { shortenAddress, formatEventType, getEtherscanBase } from "@/lib/format";
 import { type ParsedEvent } from "@/lib/events";
-import { computeGroupsForTx, type GroupedEvent, type NestedEvent } from "@fragmented-art/event-grouping";
+import { computeGroupsForTx, type GroupedEvent } from "@fragmented-art/event-grouping";
 
 function formatTimestamp(timestamp: number): string {
 	const date = new Date(Number(timestamp) * 1000);
@@ -67,15 +67,12 @@ function EventCard({
 				<span className="text-sm text-neutral-500 dark:text-neutral-400">
 					{formatTimestamp(event.blockTimestamp)}
 				</span>
-				<span className="text-xs text-neutral-400 dark:text-neutral-500">
-					(logIndex: {event.logIndex})
-				</span>
 			</div>
 
 			<div className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
 				<strong>Contract:</strong>{" "}
-		<a
-				href={`${getEtherscanBase()}/address/${event.contractAddress}`}
+				<a
+					href={`${getEtherscanBase()}/address/${event.contractAddress}`}
 					target="_blank"
 					rel="noreferrer"
 					className="text-blue-600 hover:underline dark:text-blue-400"
@@ -85,17 +82,32 @@ function EventCard({
 			</div>
 
 			{isPrimary && (
-				<div className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
-					<strong>Transaction:</strong>{" "}
-					<a
-						href={`${getEtherscanBase()}/tx/${event.transactionHash}`}
-						target="_blank"
-						rel="noreferrer"
-						className="text-blue-600 hover:underline dark:text-blue-400"
-					>
-						{shortenAddress(event.transactionHash as `0x${string}`)}
-					</a>
-				</div>
+				<>
+					<div className="mb-1 text-sm text-neutral-600 dark:text-neutral-400">
+						<strong>Transaction:</strong>{" "}
+						<a
+							href={`${getEtherscanBase()}/tx/${event.transactionHash}`}
+							target="_blank"
+							rel="noreferrer"
+							className="text-blue-600 hover:underline dark:text-blue-400"
+						>
+							{shortenAddress(event.transactionHash as `0x${string}`)}
+						</a>
+					</div>
+					{event.fromAddress && (
+						<div className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
+							<strong>Executor:</strong>{" "}
+							<a
+								href={`${getEtherscanBase()}/address/${event.fromAddress}`}
+								target="_blank"
+								rel="noreferrer"
+								className="text-blue-600 hover:underline dark:text-blue-400"
+							>
+								{shortenAddress(event.fromAddress as `0x${string}`)}
+							</a>
+						</div>
+					)}
+				</>
 			)}
 
 			{Object.keys(event.args).length > 0 && (
@@ -107,61 +119,12 @@ function EventCard({
 	);
 }
 
-function NestedEventCard({ nested, depth = 0 }: { nested: NestedEvent; depth?: number }) {
-	return (
-		<div>
-			<EventCard event={nested.event} isPrimary={false} depth={depth} />
-			{nested.children.length > 0 && (
-				<div className="mt-2">
-					{nested.children.map((child) => (
-						<NestedEventCard key={child.event.id} nested={child} depth={depth + 1} />
-					))}
-				</div>
-			)}
-		</div>
-	);
-}
-
 function EventGroup({ group }: { group: GroupedEvent }) {
-	const [expanded, setExpanded] = useState(false);
-	const hasRelated = group.related.length > 0;
-
 	return (
 		<div className="rounded-xl border border-neutral-200 bg-white p-6 transition-shadow hover:shadow-lg dark:border-neutral-800 dark:bg-neutral-950">
 			<div className="flex items-start justify-between">
 				<div className="flex-1">
 					<EventCard event={group.primary} isPrimary={true} />
-
-					{hasRelated && (
-						<div className="mt-4">
-							<button
-								onClick={() => setExpanded(!expanded)}
-								className="flex items-center gap-2 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200"
-							>
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									className={`h-4 w-4 transition-transform ${expanded ? "rotate-90" : ""}`}
-									fill="none"
-									viewBox="0 0 24 24"
-									stroke="currentColor"
-									strokeWidth={2}
-								>
-									<path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-								</svg>
-								<span>
-									{group.related.length} ilgili event {expanded ? "(gizle)" : "(göster)"}
-								</span>
-							</button>
-
-							{expanded && (
-								<div className="mt-3 space-y-4">
-									{group.related.map((nested) => (
-										<NestedEventCard key={nested.event.id} nested={nested} depth={1} />
-									))}
-								</div>
-							)}
-						</div>
-					)}
 				</div>
 			</div>
 		</div>

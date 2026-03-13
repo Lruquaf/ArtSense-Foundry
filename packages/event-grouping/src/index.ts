@@ -89,16 +89,10 @@ function getQuantity(event: ParsedEvent): number | null {
 // Çıktı Tipleri
 // ---------------------------------------------------------------------------
 
-export interface NestedEvent {
-	event: ParsedEvent;
-	children: NestedEvent[];
-	/** Doğrudan parent event id (root related için primary id) */
-	parentEventId: string | null;
-}
-
 export interface GroupedEvent {
 	primary: ParsedEvent;
-	related: NestedEvent[];
+	/** Aynı tx içindeki, bu primary ile ilişkili diğer event'ler (flat liste) */
+	related: ParsedEvent[];
 	groupOrder: number;
 }
 
@@ -294,10 +288,8 @@ function defaultAdminInTx(events: ParsedEvent[]): boolean {
 	);
 }
 
-function sortSiblingsByLogIndexDesc<T extends { event: ParsedEvent }>(
-	items: T[],
-): T[] {
-	return [...items].sort((a, b) => b.event.logIndex - a.event.logIndex);
+function sortByLogIndexDesc(events: ParsedEvent[]): ParsedEvent[] {
+	return [...events].sort((a, b) => b.logIndex - a.logIndex);
 }
 
 // ---------------------------------------------------------------------------
@@ -323,7 +315,7 @@ export function computeGroupsForTx(eventsInTx: ParsedEvent[]): GroupedEvent[] {
 			available.set(e.id, e);
 		}
 
-		const related: NestedEvent[] = [];
+		const related: ParsedEvent[] = [];
 
 		if (
 			primary.type === "Purchased" ||
@@ -339,15 +331,7 @@ export function computeGroupsForTx(eventsInTx: ParsedEvent[]): GroupedEvent[] {
 				available.delete(t.id);
 			}
 
-			related.push(
-				...sortSiblingsByLogIndexDesc(
-					transfers.map((event) => ({
-						event,
-						children: [],
-						parentEventId: primary.id,
-					})),
-				),
-			);
+			related.push(...sortByLogIndexDesc(transfers));
 		} else if (primary.type === "RoleGranted" && defaultAdminInTx(sorted)) {
 			const sameContract = primary.contractAddress.toLowerCase();
 			for (const e of sorted) {
@@ -357,11 +341,7 @@ export function computeGroupsForTx(eventsInTx: ParsedEvent[]): GroupedEvent[] {
 				if (assignedToPrimary.has(e.id)) continue;
 				assignedToPrimary.set(e.id, primary.id);
 				available.delete(e.id);
-				related.push({
-					event: e,
-					children: [],
-					parentEventId: primary.id,
-				});
+				related.push(e);
 			}
 		}
 
@@ -385,16 +365,12 @@ export function computeGroupsForTx(eventsInTx: ParsedEvent[]): GroupedEvent[] {
 
 			assignedToPrimary.set(e.id, primary.id);
 			available.delete(e.id);
-			related.push({
-				event: e,
-				children: [],
-				parentEventId: primary.id,
-			});
+			related.push(e);
 		}
 
 		groups.push({
 			primary,
-			related: sortSiblingsByLogIndexDesc(related),
+			related: sortByLogIndexDesc(related),
 			groupOrder: groupOrder++,
 		});
 	}
@@ -404,14 +380,8 @@ export function computeGroupsForTx(eventsInTx: ParsedEvent[]): GroupedEvent[] {
 		if (lastPrimary) {
 			groups.push({
 				primary: lastPrimary,
-				related: sortSiblingsByLogIndexDesc(
-					sorted
-						.filter((e) => e.id !== lastPrimary.id)
-						.map((event) => ({
-							event,
-							children: [],
-							parentEventId: lastPrimary.id,
-						})),
+				related: sortByLogIndexDesc(
+					sorted.filter((e) => e.id !== lastPrimary.id),
 				),
 				groupOrder: 0,
 			});
@@ -445,16 +415,14 @@ export function computeGroups(events: ParsedEvent[]): ComputeGroupsResult {
 				groupOrder,
 			});
 
-			function addMetadata(nested: NestedEvent): void {
-				metadataByEventId.set(nested.event.id, {
+			for (const e of g.related) {
+				metadataByEventId.set(e.id, {
 					groupPrimaryId: primaryId,
-					parentEventId: nested.parentEventId,
+					// Flat model: tüm related eventler için parent primary id
+					parentEventId: primaryId,
 					groupOrder,
 				});
-				for (const child of nested.children) addMetadata(child);
 			}
-
-			for (const nested of g.related) addMetadata(nested);
 		}
 	}
 

@@ -82,7 +82,7 @@ describe("event-grouping", () => {
 			assert.strictEqual((g1.primary.args as Record<string, unknown>).buyer, buyerA);
 			assert.strictEqual(g1.related.length, 2);
 			assert.deepStrictEqual(
-				g1.related.map((nested) => nested.event.type),
+				g1.related.map((e) => e.type),
 				["Transfer", "Transfer"],
 			);
 
@@ -107,7 +107,7 @@ describe("event-grouping", () => {
 			assert.strictEqual(groups[0]!.primary.type, "Purchased");
 			assert.strictEqual(groups[0]!.related.length, 2);
 			assert.deepStrictEqual(
-				groups[0]!.related.map((nested) => String((nested.event.args as Record<string, unknown>).tokenId)),
+				groups[0]!.related.map((e) => String((e.args as Record<string, unknown>).tokenId)),
 				["18", "17"],
 			);
 		});
@@ -126,8 +126,7 @@ describe("event-grouping", () => {
 			assert.strictEqual(groups.length, 1);
 			assert.strictEqual(groups[0]!.primary.type, "OwnerMinted");
 			assert.strictEqual(groups[0]!.related.length, 1);
-			assert.strictEqual(groups[0]!.related[0]!.event.type, "Transfer");
-			assert.strictEqual(groups[0]!.related[0]!.parentEventId, groups[0]!.primary.id);
+			assert.strictEqual(groups[0]!.related[0]!.type, "Transfer");
 		});
 	});
 
@@ -189,7 +188,7 @@ describe("event-grouping", () => {
 			assert.strictEqual(groups.length, 1);
 			assert.strictEqual(groups[0]!.primary.type, "Refunded");
 			assert.strictEqual(groups[0]!.related.length, 1);
-			assert.strictEqual(groups[0]!.related[0]!.event.type, "Transfer");
+			assert.strictEqual(groups[0]!.related[0]!.type, "Transfer");
 		});
 	});
 

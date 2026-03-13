@@ -47,6 +47,13 @@ export async function processFactoryWebhook(
 
 	const isValid = verifyAlchemySignature(body, signature, signingKey);
 	if (!isValid) {
+		createAlert({
+			type: "operational",
+			severity: "high",
+			code: "webhook_signature_invalid",
+			message: "Factory webhook: imza doğrulama başarısız — sahte istek veya yanlış signing key",
+			metadata: { source: "factory_webhook", reason: "signature_mismatch" },
+		}).catch((err) => console.error("[factory-webhook] signature alert error:", err));
 		return { success: false, error: "Invalid signature" };
 	}
 

@@ -10,6 +10,8 @@ import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
+const ROW_GLOW_DURATION_MS = 10_000;
+
 const SEVERITY_CONFIG: Record<
 	string,
 	{ label: string; className: string }
@@ -25,6 +27,7 @@ const TYPE_LABELS: Record<string, string> = {
 	event_financial: "Finansal",
 	event_sales: "Satış",
 	event_admin: "Admin",
+	event_security: "Güvenlik",
 };
 
 function formatDate(iso: string): string {
@@ -38,29 +41,37 @@ function formatDate(iso: string): string {
 	});
 }
 
-function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
+function AlertRow({
+	alert,
+	isNew,
+	onMarkAsRead,
+}: {
+	alert: AlertItem;
+	isNew: boolean;
+	onMarkAsRead?: (id: string) => void;
+}) {
 	const [expanded, setExpanded] = useState(false);
 	const [isFlashing, setIsFlashing] = useState(false);
 	const flashTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 	const meta = alert.metadata as Record<string, unknown> | null;
 	const txHash = meta?.txHash as string | undefined;
+	const executor = meta?.executor as string | undefined;
 	const contractAddress = meta?.contractAddress as string | undefined;
 	const contractName = meta?.contractName as string | undefined;
 	const contractSymbol = meta?.contractSymbol as string | undefined;
+	const isRead = alert.readAt !== null;
 	const severityConfig = SEVERITY_CONFIG[alert.severity] ?? {
 		label: alert.severity,
 		className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200",
 	};
 
-	// Yeni alert için yanıp sönme efekti
+	// Yeni ve okunmamış alert için yanıp sönme efekti
 	useEffect(() => {
-		if (isNew) {
+		if (isNew && !isRead) {
 			setIsFlashing(true);
-			
-			// 8 saniye sonra yanıp sönmeyi durdur
 			flashTimeoutRef.current = setTimeout(() => {
 				setIsFlashing(false);
-			}, 8000);
+			}, ROW_GLOW_DURATION_MS);
 
 			return () => {
 				if (flashTimeoutRef.current) {
@@ -68,7 +79,17 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 				}
 			};
 		}
-	}, [isNew]);
+	}, [isNew, isRead]);
+
+	// Okundu olarak işaretlenince flash'ı hemen durdur
+	useEffect(() => {
+		if (isRead && isFlashing) {
+			setIsFlashing(false);
+			if (flashTimeoutRef.current) {
+				clearTimeout(flashTimeoutRef.current);
+			}
+		}
+	}, [isRead, isFlashing]);
 
 	const getBorderColor = () => {
 		if (!isFlashing) return undefined;
@@ -84,7 +105,7 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 	return (
 		<>
 			<tr
-				className={`border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer transition-all ${
+				className={`group border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer transition-all ${
 					isFlashing ? "animate-pulse" : ""
 				}`}
 				style={{
@@ -95,7 +116,12 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 				onClick={() => setExpanded(!expanded)}
 			>
 				<td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
-					{formatDate(alert.createdAt)}
+					<div className="flex items-center gap-2">
+						{!isRead && (
+							<span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" title="Okunmadı" />
+						)}
+						{formatDate(alert.createdAt)}
+					</div>
 				</td>
 				<td className="px-4 py-3">
 					<span
@@ -121,6 +147,9 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 						"-"
 					)}
 				</td>
+				<td className="px-4 py-3 text-sm font-mono">
+					{executor ? shortenAddress(executor as `0x${string}`) : "-"}
+				</td>
 				<td className="px-4 py-3 text-sm">
 					{txHash ? (
 						<a
@@ -137,20 +166,36 @@ function AlertRow({ alert, isNew }: { alert: AlertItem; isNew: boolean }) {
 					)}
 				</td>
 				<td className="px-4 py-3">
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						className={`h-4 w-4 text-neutral-400 transition-transform ${expanded ? "rotate-180" : ""}`}
-						fill="none"
-						viewBox="0 0 24 24"
-						stroke="currentColor"
-					>
-						<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-					</svg>
+					<div className="flex items-center justify-end gap-2">
+						{!isRead && onMarkAsRead && (
+							<button
+								title="Okundu olarak işaretle"
+								onClick={(e) => {
+									e.stopPropagation();
+									onMarkAsRead(alert.id);
+								}}
+								className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-neutral-400 hover:text-green-600 dark:hover:text-green-400 transition-all"
+							>
+								<svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+									<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+								</svg>
+							</button>
+						)}
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							className={`h-4 w-4 text-neutral-400 transition-transform ${expanded ? "rotate-180" : ""}`}
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+						>
+							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+						</svg>
+					</div>
 				</td>
 			</tr>
 			{expanded && meta && Object.keys(meta).length > 0 && (
 				<tr className="bg-neutral-50 dark:bg-neutral-900/50">
-					<td colSpan={7} className="px-4 py-3">
+					<td colSpan={8} className="px-4 py-3">
 						<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-800 p-3">
 							{JSON.stringify(meta, null, 2)}
 						</pre>
@@ -178,57 +223,56 @@ export default function AlertsPage() {
 		return undefined;
 	}, [filterRange]);
 
-	const { items, total, loading, error, refetch, connected } = useAlertStream({
+	const { items, total, loading, loadingMore, hasMore, error, refetch, connected, loadMore, markAsRead } = useAlertStream({
 		severity: filterSeverity,
 		type: filterType,
 		from,
 		limit: 100,
+		contractAddress: filterContractAddress || undefined,
 	});
 
-	// Opsiyonel kontrat filtresi (client-side)
-	const filteredItems = filterContractAddress
-		? items.filter((a) => {
-				const meta = a.metadata as Record<string, unknown> | null;
-				const addr = meta?.contractAddress as string | undefined;
-				return addr?.toLowerCase() === filterContractAddress;
-			})
-		: items;
-
-	// Yeni gelen alert'leri tespit et (son 1 dakika içinde gelenler)
+	// Yeni gelen alert'leri tespit et (her yeni id için) ve 10 saniyelik glow ile sınırla
 	const [newAlertIds, setNewAlertIds] = useState<Set<string>>(new Set());
-	const ONE_MINUTE_MS = 60 * 1000;
 
 	useEffect(() => {
-		const now = Date.now();
 		const currentIds = new Set(items.map((a) => a.id));
 		const previousIds = previousAlertIdsRef.current;
-		const newIds = new Set<string>();
+		const newlySeenIds = new Set<string>();
 
 		for (const alert of items) {
-			const alertAge = now - new Date(alert.createdAt).getTime();
-			// Son 1 dakika içinde gelen ve daha önce görmediğimiz alertler
-			if (!previousIds.has(alert.id) && alertAge <= ONE_MINUTE_MS) {
-				newIds.add(alert.id);
+			if (!previousIds.has(alert.id)) {
+				newlySeenIds.add(alert.id);
 			}
 		}
 
 		previousAlertIdsRef.current = currentIds;
-		setNewAlertIds(newIds);
 
-		// 1 dakika sonra yeni alert'leri eski alert listesinden çıkar
-		if (newIds.size > 0) {
-			const timeout = setTimeout(() => {
-				setNewAlertIds((prev) => {
-					const updated = new Set(prev);
-					for (const id of newIds) {
-						updated.delete(id);
-					}
-					return updated;
-				});
-			}, ONE_MINUTE_MS);
-			return () => clearTimeout(timeout);
+		if (newlySeenIds.size === 0) {
+			return;
 		}
-	}, [items, ONE_MINUTE_MS]);
+
+		// Yeni görülen id'leri glow listesine ekle
+		setNewAlertIds((prev) => {
+			const merged = new Set(prev);
+			for (const id of newlySeenIds) {
+				merged.add(id);
+			}
+			return merged;
+		});
+
+		// 10 saniye sonra sadece bu batch'teki id'leri listeden çıkar
+		const timeout = setTimeout(() => {
+			setNewAlertIds((prev) => {
+				const updated = new Set(prev);
+				for (const id of newlySeenIds) {
+					updated.delete(id);
+				}
+				return updated;
+			});
+		}, ROW_GLOW_DURATION_MS);
+
+		return () => clearTimeout(timeout);
+	}, [items]);
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -267,6 +311,7 @@ export default function AlertsPage() {
 						<option value="event_financial">Finansal</option>
 						<option value="event_sales">Satış</option>
 						<option value="event_admin">Admin</option>
+						<option value="event_security">Güvenlik</option>
 					</select>
 				</div>
 				<div className="flex items-center gap-2">
@@ -353,37 +398,50 @@ export default function AlertsPage() {
 										Kontrat
 									</th>
 									<th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
+										Executor
+									</th>
+									<th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
 										Tx
 									</th>
 									<th className="px-4 py-3 w-10" />
 								</tr>
 							</thead>
 							<tbody>
-								{filteredItems.length === 0 && !loading ? (
-									<tr>
-										<td colSpan={7} className="px-4 py-12 text-center text-neutral-500">
-											Alert bulunamadı
-										</td>
-									</tr>
-								) : (
-									filteredItems.map((alert) => (
-										<AlertRow
-											key={alert.id}
-											alert={alert}
-											isNew={newAlertIds.has(alert.id)}
-										/>
-									))
-								)}
+							{items.length === 0 && !loading ? (
+								<tr>
+									<td colSpan={7} className="px-4 py-12 text-center text-neutral-500">
+										Alert bulunamadı
+									</td>
+								</tr>
+							) : (
+								items.map((alert) => (
+									<AlertRow
+										key={alert.id}
+										alert={alert}
+										isNew={newAlertIds.has(alert.id)}
+										onMarkAsRead={markAsRead}
+									/>
+								))
+							)}
 							</tbody>
 						</table>
 					</div>
-					{(total > 0 || filteredItems.length > 0) && (
-						<div className="border-t border-neutral-200 dark:border-neutral-700 px-4 py-2 text-sm text-neutral-500">
-							{filterContractAddress
-								? `${filteredItems.length} alert (filtrelenmiş)`
-								: `Toplam ${total} alert`}
-						</div>
-					)}
+				{(total > 0 || items.length > 0) && (
+					<div className="border-t border-neutral-200 dark:border-neutral-700 px-4 py-3 flex items-center justify-between gap-4">
+						<span className="text-sm text-neutral-500">
+							{items.length} / {total} alert
+						</span>
+						{hasMore && (
+							<button
+								onClick={() => loadMore()}
+								disabled={loadingMore}
+								className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
+							>
+								{loadingMore ? "Yükleniyor…" : "Daha Fazla Yükle"}
+							</button>
+						)}
+					</div>
+				)}
 				</div>
 			)}
 		</main>

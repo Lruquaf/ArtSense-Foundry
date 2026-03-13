@@ -2,6 +2,9 @@
  * Event tabanlı alert'ler – spike cache ve event hook.
  * ARTSENSE_ALERT_SISTEMI_TASARIMI.md Bölüm 10.4.
  * 4.2C: contractName/contractSymbol KnownContract DB'den okunur.
+ *
+ * Spike tespiti kontrat bazlıdır: her kontrat kendi pencere sayacını tutar.
+ * Böylece farklı kontratlardan gelen eventler birbirinin spike eşiğini etkilemez.
  */
 import type { ParsedEvent } from "@fragmented-art/db";
 import { getKnownContract } from "@fragmented-art/db";
@@ -12,19 +15,48 @@ const PROCEEDS_PAID_SPIKE_THRESHOLD = 10;
 const SPIKE_WINDOW_MS = 60 * 1000; // 1 dakika
 const PURCHASED_AMOUNT_THRESHOLD = 5;
 
-/** Son 1 dakikadaki event timestamp'leri (spike hesabı için) */
-const refundTimestamps: number[] = [];
-const proceedsPaidTimestamps: number[] = [];
+/** Kontrat bazlı spike durumu */
+interface ContractSpikeState {
+	/** Kayan penceredeki event timestamp'leri (ms) */
+	timestamps: number[];
+	/** Bu kontrat için son spike alert'in gönderildiği zaman (ms) */
+	lastSpikeAlertAt: number;
+}
 
-/** Son spike alert zamanı (aynı spike için tekrar alert önlemek) */
-let lastRefundSpikeAlertAt = 0;
-let lastProceedsPaidSpikeAlertAt = 0;
+/** contractAddress (lowercase) → spike state */
+const refundSpikeByContract = new Map<string, ContractSpikeState>();
+const proceedsPaidSpikeByContract = new Map<string, ContractSpikeState>();
 
-function pruneOld(timestamps: number[], windowMs: number): void {
-	const cutoff = Date.now() - windowMs;
-	while (timestamps.length > 0 && timestamps[0]! < cutoff) {
-		timestamps.shift();
+/**
+ * Verilen kontrat için spike state'i döner; yoksa oluşturur.
+ * Eski timestamp'leri window dışında olanları temizler.
+ * Uzun süre event gelmemiş kontratların Map girdisini siler (bellek tasarrufu).
+ */
+function getSpikeState(
+	map: Map<string, ContractSpikeState>,
+	contractAddress: string,
+): ContractSpikeState {
+	const key = contractAddress.toLowerCase();
+	let state = map.get(key);
+	if (!state) {
+		state = { timestamps: [], lastSpikeAlertAt: 0 };
+		map.set(key, state);
 	}
+
+	// Pencere dışı kalan eski timestamp'leri temizle
+	const cutoff = Date.now() - SPIKE_WINDOW_MS;
+	while (state.timestamps.length > 0 && state.timestamps[0]! < cutoff) {
+		state.timestamps.shift();
+	}
+
+	// Bellek tasarrufu: timestamps boş ve son spike uzun zaman önceyse girdiyi kaldır
+	if (state.timestamps.length === 0 && Date.now() - state.lastSpikeAlertAt > SPIKE_WINDOW_MS * 60) {
+		map.delete(key);
+		// Silinen girdi yerine yeni boş state döndür (bu çağrı için geçerli)
+		return { timestamps: [], lastSpikeAlertAt: 0 };
+	}
+
+	return state;
 }
 
 function parseAmount(val: unknown): number {
@@ -67,7 +99,7 @@ export async function checkEventAlert(
 		}
 	}
 
-	const { type, args, transactionHash, contractAddress } = event;
+	const { type, args, transactionHash, contractAddress, fromAddress } = event;
 	const txHash = typeof transactionHash === "string" ? transactionHash : String(transactionHash);
 
 	const known = await getKnownContract(contractAddress);
@@ -80,6 +112,7 @@ export async function checkEventAlert(
 		contractAddress: contractAddress.toLowerCase(),
 		contractName,
 		...(contractSymbol ? { contractSymbol } : {}),
+		...(fromAddress ? { executor: fromAddress } : {}),
 	};
 
 	switch (type) {
@@ -109,35 +142,38 @@ export async function checkEventAlert(
 		}
 		case "Refunded": {
 			const now = Date.now();
-			refundTimestamps.push(now);
-			pruneOld(refundTimestamps, SPIKE_WINDOW_MS);
-			if (refundTimestamps.length > REFUND_SPIKE_THRESHOLD && now - lastRefundSpikeAlertAt > SPIKE_WINDOW_MS) {
-				lastRefundSpikeAlertAt = now;
+			const refundState = getSpikeState(refundSpikeByContract, contractAddress);
+			refundState.timestamps.push(now);
+			if (
+				refundState.timestamps.length > REFUND_SPIKE_THRESHOLD &&
+				now - refundState.lastSpikeAlertAt > SPIKE_WINDOW_MS
+			) {
+				refundState.lastSpikeAlertAt = now;
 				await createAlert({
 					type: "event_sales",
 					severity: "high",
 					code: "refund_spike",
-					message: `Refund spike: ${refundTimestamps.length} Refunded son 1 dakikada`,
-					metadata: { ...baseMeta, count: refundTimestamps.length, windowMinutes: 1 },
+					message: `Refund spike: ${refundState.timestamps.length} Refunded son 1 dakikada`,
+					metadata: { ...baseMeta, count: refundState.timestamps.length, windowMinutes: 1 },
 				});
 			}
 			break;
 		}
 		case "ProceedsPaid": {
 			const now = Date.now();
-			proceedsPaidTimestamps.push(now);
-			pruneOld(proceedsPaidTimestamps, SPIKE_WINDOW_MS);
+			const proceedsState = getSpikeState(proceedsPaidSpikeByContract, contractAddress);
+			proceedsState.timestamps.push(now);
 			if (
-				proceedsPaidTimestamps.length > PROCEEDS_PAID_SPIKE_THRESHOLD &&
-				now - lastProceedsPaidSpikeAlertAt > SPIKE_WINDOW_MS
+				proceedsState.timestamps.length > PROCEEDS_PAID_SPIKE_THRESHOLD &&
+				now - proceedsState.lastSpikeAlertAt > SPIKE_WINDOW_MS
 			) {
-				lastProceedsPaidSpikeAlertAt = now;
+				proceedsState.lastSpikeAlertAt = now;
 				await createAlert({
 					type: "event_financial",
 					severity: "high",
 					code: "proceeds_paid_spike",
-					message: `ProceedsPaid spike: ${proceedsPaidTimestamps.length} event son 1 dakikada`,
-					metadata: { ...baseMeta, count: proceedsPaidTimestamps.length, windowMinutes: 1 },
+					message: `ProceedsPaid spike: ${proceedsState.timestamps.length} event son 1 dakikada`,
+					metadata: { ...baseMeta, count: proceedsState.timestamps.length, windowMinutes: 1 },
 				});
 			}
 			break;
@@ -174,7 +210,7 @@ export async function checkEventAlert(
 			console.log("[event-alerts] Creating due_date_updated alert for", contractAddress);
 			await createAlert({
 				type: "event_admin",
-				severity: "medium",
+				severity: "high",
 				code: "due_date_updated",
 				message: "Due date güncellendi",
 				metadata: {
@@ -189,10 +225,106 @@ export async function checkEventAlert(
 			const isEnabled = args.isEnabled === true || args.isEnabled === "true" || args.isEnabled === 1;
 			await createAlert({
 				type: "event_admin",
-				severity: "low",
+				severity: "medium",
 				code: "sale_enabled_updated",
 				message: isEnabled ? "Satış açıldı" : "Satış kapatıldı",
 				metadata: { ...baseMeta, isEnabled },
+			});
+			break;
+		}
+		case "OwnerMinted": {
+			const to = args.to;
+			const quantity = parseAmount(args.quantity);
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "owner_minted",
+				message: `Owner mint: ${quantity || "?"} adet ${to ? `→ ${String(to)}` : ""}`,
+				metadata: {
+					...baseMeta,
+					to,
+					quantity,
+					args,
+				},
+			});
+			break;
+		}
+		case "MaxPerWalletUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "max_per_wallet_updated",
+				message: "Cüzdan başına maksimum mint limiti güncellendi",
+				metadata: {
+					...baseMeta,
+					previousMaxPerWallet: (args as Record<string, unknown>).previousMaxPerWallet,
+					newMaxPerWallet: (args as Record<string, unknown>).newMaxPerWallet,
+					args,
+				},
+			});
+			break;
+		}
+		case "SaleQuantitiesUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "sale_quantities_updated",
+				message: "Satış adetleri (public/reserve) güncellendi",
+				metadata: {
+					...baseMeta,
+					previousPublicSaleQuantity: (args as Record<string, unknown>).previousPublicSaleQuantity,
+					newPublicSaleQuantity: (args as Record<string, unknown>).newPublicSaleQuantity,
+					previousReserveSaleQuantity: (args as Record<string, unknown>).previousReserveSaleQuantity,
+					newReserveSaleQuantity: (args as Record<string, unknown>).newReserveSaleQuantity,
+					args,
+				},
+			});
+			break;
+		}
+		case "SalePricesUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "sale_prices_updated",
+				message: "Satış fiyatları güncellendi",
+				metadata: {
+					...baseMeta,
+					previousPublicSalePrice: (args as Record<string, unknown>).previousPublicSalePrice,
+					newPublicSalePrice: (args as Record<string, unknown>).newPublicSalePrice,
+					previousReserveSalePrice: (args as Record<string, unknown>).previousReserveSalePrice,
+					newReserveSalePrice: (args as Record<string, unknown>).newReserveSalePrice,
+					args,
+				},
+			});
+			break;
+		}
+		case "RefundParamsUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "refund_params_updated",
+				message: "İade parametreleri güncellendi",
+				metadata: {
+					...baseMeta,
+					previousParams: (args as Record<string, unknown>).previousParams,
+					newParams: (args as Record<string, unknown>).newParams,
+					args,
+				},
+			});
+			break;
+		}
+		case "AuctionProceedsPerTokenUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "auction_proceeds_updated",
+				message: "Açık artırma token başına gelir parametreleri güncellendi",
+				metadata: {
+					...baseMeta,
+					previousProceedsPerToken: (args as Record<string, unknown>).previousProceedsPerToken,
+					newProceedsPerToken: (args as Record<string, unknown>).newProceedsPerToken,
+					args,
+				},
 			});
 			break;
 		}
@@ -200,7 +332,7 @@ export async function checkEventAlert(
 			const previousOwner = args.previousOwner ?? args.previous;
 			const newOwner = args.newOwner ?? args.new;
 			await createAlert({
-				type: "event_admin",
+				type: "event_security",
 				severity: "critical",
 				code: "ownership_transferred",
 				message: `Kontrat sahipliği devredildi: ${String(previousOwner)} → ${String(newOwner)}`,
@@ -233,7 +365,7 @@ export async function checkEventAlert(
 			const account = args.account;
 			const sender = args.sender;
 			await createAlert({
-				type: "event_admin",
+				type: "event_security",
 				severity: "critical",
 				code: "role_granted",
 				message: `Role verildi: ${String(account)} (role: ${String(role).substring(0, 10)}...)`,
@@ -251,7 +383,7 @@ export async function checkEventAlert(
 			const account = args.account;
 			const sender = args.sender;
 			await createAlert({
-				type: "event_admin",
+				type: "event_security",
 				severity: "critical",
 				code: "role_revoked",
 				message: `Role iptal edildi: ${String(account)} (role: ${String(role).substring(0, 10)}...)`,
@@ -269,7 +401,7 @@ export async function checkEventAlert(
 			const previousAdminRole = args.previousAdminRole;
 			const newAdminRole = args.newAdminRole;
 			await createAlert({
-				type: "event_admin",
+				type: "event_security",
 				severity: "critical",
 				code: "role_admin_changed",
 				message: `Role admin değiştirildi (role: ${String(role).substring(0, 10)}...)`,

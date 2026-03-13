@@ -5,7 +5,6 @@
 export {
 	PRIMARY_EVENTS,
 	INTERNAL_EVENTS,
-	type NestedEvent,
 	type GroupedEvent,
 	type EventGroupMetadata,
 	type ComputeGroupsResult,

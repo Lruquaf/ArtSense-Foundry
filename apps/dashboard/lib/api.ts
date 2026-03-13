@@ -217,6 +217,7 @@ export async function fetchAlerts(params?: {
 	to?: string;
 	limit?: number;
 	offset?: number;
+	contractAddress?: string;
 }): Promise<AlertsResponse> {
 	const apiBase = getApiBaseUrl();
 
@@ -231,6 +232,7 @@ export async function fetchAlerts(params?: {
 	if (params?.to) search.set("to", params.to);
 	if (params?.limit) search.set("limit", String(params.limit));
 	if (params?.offset) search.set("offset", String(params.offset));
+	if (params?.contractAddress) search.set("contractAddress", params.contractAddress);
 
 	const qs = search.toString();
 	const url = `${apiBase.replace(/\/$/, "")}/api/alerts${qs ? `?${qs}` : ""}`;
@@ -241,6 +243,26 @@ export async function fetchAlerts(params?: {
 	}
 
 	return response.json();
+}
+
+/**
+ * Alert'i okundu olarak işaretler.
+ */
+export async function markAlertRead(id: string): Promise<void> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	const response = await fetch(
+		`${apiBase.replace(/\/$/, "")}/api/alerts/${id}/read`,
+		{ method: "PATCH", cache: "no-store" },
+	);
+
+	if (!response.ok) {
+		throw new Error(`Failed to mark alert as read: ${response.status}`);
+	}
 }
 
 /**

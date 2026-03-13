@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { getAlerts } from "@fragmented-art/db";
+import { getAlerts, markAlertAsRead } from "@fragmented-art/db";
 import { alertEmitter } from "../lib/sse-emitter.js";
 
 const router = Router();
@@ -21,17 +21,14 @@ router.get("/stream", (req: Request, res: Response) => {
 
 	alertEmitter.on("newAlert", onNewAlert);
 
-	req.on("close", () => {
-		alertEmitter.removeListener("newAlert", onNewAlert);
-		res.end();
-	});
-
 	const keepAlive = setInterval(() => {
 		res.write(": ping\n\n");
 	}, 30000);
 
 	req.on("close", () => {
+		alertEmitter.removeListener("newAlert", onNewAlert);
 		clearInterval(keepAlive);
+		res.end();
 	});
 });
 
@@ -83,6 +80,26 @@ router.get("/", async (req: Request, res: Response) => {
 		});
 	} catch (error) {
 		console.error("[alerts] API error:", error);
+		return res.status(500).json({
+			error: "Internal server error",
+			message: error instanceof Error ? error.message : "Unknown error",
+		});
+	}
+});
+
+/**
+ * PATCH /api/alerts/:id/read - Alert'i okundu olarak işaretle
+ */
+router.patch("/:id/read", async (req: Request, res: Response) => {
+	const { id } = req.params;
+	if (!id?.trim()) {
+		return res.status(400).json({ error: "Missing alert id" });
+	}
+	try {
+		await markAlertAsRead(id);
+		return res.json({ success: true });
+	} catch (error) {
+		console.error("[alerts] markAsRead error:", error);
 		return res.status(500).json({
 			error: "Internal server error",
 			message: error instanceof Error ? error.message : "Unknown error",

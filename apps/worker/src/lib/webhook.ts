@@ -1,11 +1,15 @@
 // Alchemy webhook signature verification ve event parsing
 import { createHash, createHmac } from "crypto";
-import { decodeEventLog, type Abi } from "viem";
+import { createPublicClient, http, decodeEventLog, type Abi } from "viem";
+import { getTransaction } from "viem/actions";
+import { sepolia } from "viem/chains";
 import { ArtSenseV3ABI, getArtSenseFactoryABI, getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { addBatchEvents, getKnownContracts, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { computeGroups } from "@fragmented-art/event-grouping";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
+import { createAlert } from "./alert.js";
+import { getRpcUrl } from "./config.js";
 
 /** Factory webhook'tan parse edilen ArtSenseCreated sonucu (Adım 3.1) */
 export interface FactoryWebhookResult {
@@ -706,6 +710,13 @@ export async function processArtsenseWebhook(
 		// Verify signature
 		if (!signature) {
 			console.error("[webhook] ❌ No signature provided");
+			createAlert({
+				type: "operational",
+				severity: "high",
+				code: "webhook_signature_invalid",
+				message: "ArtSense webhook: imza başlığı eksik (X-Alchemy-Signature yok)",
+				metadata: { source: "artsense_webhook", reason: "missing_signature" },
+			}).catch((err) => console.error("[webhook] signature alert error:", err));
 			return { success: false, eventsProcessed: 0, error: "Missing signature" };
 		}
 
@@ -713,6 +724,13 @@ export async function processArtsenseWebhook(
 		if (!isValid) {
 			console.error("[webhook] ❌ Signature verification failed");
 			console.error("[webhook] Check ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY matches Alchemy Dashboard");
+			createAlert({
+				type: "operational",
+				severity: "high",
+				code: "webhook_signature_invalid",
+				message: "ArtSense webhook: imza doğrulama başarısız — sahte istek veya yanlış signing key",
+				metadata: { source: "artsense_webhook", reason: "signature_mismatch" },
+			}).catch((err) => console.error("[webhook] signature alert error:", err));
 			return { success: false, eventsProcessed: 0, error: "Invalid signature" };
 		}
 		console.log("[webhook] ✅ Signature verified successfully");
@@ -746,14 +764,60 @@ export async function processArtsenseWebhook(
 			console.warn("  - Events are in a different format than expected");
 		}
 
+		// Enrich events with executor (fromAddress) bilgisi
+		let enrichedEvents: ParsedEvent[] = events;
+		if (events.length > 0) {
+			try {
+				const client = createPublicClient({
+					chain: sepolia,
+					transport: http(getRpcUrl()),
+				});
+				const uniqueTxHashes = Array.from(
+					new Set(events.map((e) => e.transactionHash.toLowerCase())),
+				);
+				const executorByTx = new Map<string, string>();
+
+				await Promise.all(
+					uniqueTxHashes.map(async (hash) => {
+						try {
+							const tx = await getTransaction(client, {
+								hash: hash as `0x${string}`,
+							});
+							if (tx?.from) {
+								executorByTx.set(hash, tx.from.toLowerCase());
+							}
+						} catch (err) {
+							console.warn(
+								"[webhook] getTransaction failed for tx",
+								hash,
+								err instanceof Error ? err.message : String(err),
+							);
+						}
+					}),
+				);
+
+				enrichedEvents = events.map((e) => {
+					const fromAddress = executorByTx.get(e.transactionHash.toLowerCase());
+					return fromAddress ? { ...e, fromAddress } : e;
+				});
+			} catch (err) {
+				console.warn(
+					"[webhook] Executor enrichment failed (continuing without fromAddress):",
+					err instanceof Error ? err.message : String(err),
+				);
+			}
+		}
+
 		// Store events to DB (batch insert) with grouping metadata
-		console.log(`[webhook] 💾 Step 4: Storing ${events.length} events to database (batch)...`);
+		console.log(
+			`[webhook] 💾 Step 4: Storing ${enrichedEvents.length} events to database (batch)...`,
+		);
 
 		let storedCount: number;
 		try {
 			let onInsertedCount = 0;
-			const { metadataByEventId } = computeGroups(events);
-			const enriched = events.map((e) => {
+			const { metadataByEventId } = computeGroups(enrichedEvents);
+			const grouped = enrichedEvents.map((e) => {
 				const meta = metadataByEventId.get(e.id);
 				return {
 					...e,
@@ -762,7 +826,7 @@ export async function processArtsenseWebhook(
 					groupOrder: meta?.groupOrder ?? undefined,
 				};
 			});
-			storedCount = await addBatchEvents(enriched, {
+			storedCount = await addBatchEvents(grouped, {
 				onInserted: (e: ParsedEvent) => {
 					onInsertedCount++;
 					emitNewEvents([e]);

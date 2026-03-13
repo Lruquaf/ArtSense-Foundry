@@ -36,6 +36,8 @@ export interface ParsedEvent {
 	type: EventType;
 	contractAddress: string;
 	transactionHash: string;
+	/** Tx executor (EOA veya Safe) – lowercase */
+	fromAddress?: string;
 	blockNumber: number;
 	blockTimestamp: number;
 	logIndex: number;
