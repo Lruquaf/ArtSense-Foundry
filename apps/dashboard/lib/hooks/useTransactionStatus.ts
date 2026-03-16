@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { waitForReceipt } from "thirdweb";
 import { getClient } from "../web3";
+import { formatContractError } from "../tx-builder/decode-revert";
 
 /**
  * Extract revert reason from transaction receipt
@@ -68,26 +69,7 @@ export function useTransactionStatus(txHash: string | null) {
 				}
 			} catch (err) {
 				setStatus("error");
-				// Handle viem ABI decode errors gracefully
-				const errorMessage = err instanceof Error ? err.message : "Unknown error";
-				
-				// If it's an ABI decode error, provide a more user-friendly message
-				// This happens when the contract reverts with an error that's not in the ABI
-				if (
-					errorMessage.includes("Encoded error signature") ||
-					errorMessage.includes("not found on ABI") ||
-					errorMessage.includes("decodeErrorResult")
-				) {
-					setError(
-						"Transaction reverted. The contract returned an error that couldn't be decoded. " +
-						"This usually means the transaction failed due to a contract requirement (e.g., access control, validation). " +
-						"Check the transaction on Etherscan for more details."
-					);
-				} else if (errorMessage.includes("timeout")) {
-					setError("Transaction receipt timeout. The transaction may still be pending. Check Etherscan for status.");
-				} else {
-					setError(errorMessage);
-				}
+				setError(formatContractError(err));
 			}
 		};
 

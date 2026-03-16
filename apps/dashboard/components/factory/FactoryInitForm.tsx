@@ -143,10 +143,18 @@ export function FactoryInitForm({
 			}
 		}
 
+		const tokenAmountFields: FieldName[] = ["preSalePrice", "openSalePrice"];
 		for (const field of requiredNumeric) {
 			const v = values[field].trim();
 			if (!v) {
 				errors[field] = "Required field";
+				continue;
+			}
+			if (tokenAmountFields.includes(field)) {
+				const num = Number(v);
+				if (!Number.isFinite(num) || num < 0) {
+					errors[field] = "Enter a positive number (e.g. 1.5)";
+				}
 				continue;
 			}
 			if (!/^[0-9]+$/.test(v)) {
@@ -176,7 +184,7 @@ export function FactoryInitForm({
 	const renderInput = (
 		name: FieldName,
 		label: string,
-		opts: { type?: string; placeholder?: string; helper?: string; readOnly?: boolean } = {}
+		opts: { type?: string; placeholder?: string; helper?: string; readOnly?: boolean; step?: string } = {}
 	) => {
 		const error = fieldErrors[name];
 		const isReadOnly = readOnly || opts.readOnly;
@@ -188,6 +196,8 @@ export function FactoryInitForm({
 				</label>
 				<input
 					type={opts.type ?? "text"}
+					step={opts.type === "number" ? (opts.step ?? "any") : undefined}
+					min={opts.type === "number" ? 0 : undefined}
 					value={values[name]}
 					onChange={(e) => setField(name, e.target.value)}
 					readOnly={isReadOnly}
@@ -296,12 +306,14 @@ export function FactoryInitForm({
 			</div>
 
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-				{renderInput("preSalePrice", "Pre-sale price (wei)", {
-					placeholder: "1000000",
-					helper: "In paymentToken decimals (e.g. 6 for USDC)",
+				{renderInput("preSalePrice", "Pre-sale price", {
+					type: "number",
+					placeholder: "1",
+					helper: "Örn. 1 veya 1.5 (ödeme token 6 ondalık)",
 				})}
-				{renderInput("openSalePrice", "Open-sale price (wei)", {
-					placeholder: "2000000",
+				{renderInput("openSalePrice", "Open-sale price", {
+					type: "number",
+					placeholder: "1.5",
 				})}
 				{renderInput("refundFeeBps", "Refund fee (bps)", {
 					placeholder: "100",

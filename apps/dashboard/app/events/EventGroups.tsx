@@ -122,10 +122,38 @@ function EventCard({
 function EventGroup({ group }: { group: GroupedEvent }) {
 	return (
 		<div className="rounded-xl border border-neutral-200 bg-white p-6 transition-shadow hover:shadow-lg dark:border-neutral-800 dark:bg-neutral-950">
-			<div className="flex items-start justify-between">
-				<div className="flex-1">
-					<EventCard event={group.primary} isPrimary={true} />
-				</div>
+			<div className="flex flex-col gap-4">
+				<EventCard event={group.primary} isPrimary={true} />
+				{group.related.length > 0 && (
+					<details className="group border-t border-neutral-200 pt-4 dark:border-neutral-800">
+						<summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-300 [&::-webkit-details-marker]:hidden">
+							<svg
+								className="size-4 shrink-0 transition-transform group-open:rotate-90"
+								fill="none"
+								stroke="currentColor"
+								viewBox="0 0 24 24"
+							>
+								<path
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									strokeWidth={2}
+									d="M9 5l7 7-7 7"
+								/>
+							</svg>
+							İlişkili eventler ({group.related.length})
+						</summary>
+						<div className="mt-3 space-y-3 pl-6">
+							{group.related.map((event) => (
+								<EventCard
+									key={event.id}
+									event={event}
+									isPrimary={false}
+									depth={1}
+								/>
+							))}
+						</div>
+					</details>
+				)}
 			</div>
 		</div>
 	);
@@ -134,6 +162,7 @@ function EventGroup({ group }: { group: GroupedEvent }) {
 /**
  * DB'den gelen metadata (groupPrimaryId, parentEventId, groupOrder) ile bir tx'in gruplarını oluşturur.
  * Yalnızca tüm eventlerin metadata'sı tam olan tx'ler için kullanılır.
+ * Sadece tek seviye: primary + direkt child'lar (parentEventId === primaryId).
  */
 function buildGroupsFromMetadata(txEvents: ParsedEvent[]): GroupedEvent[] {
 	const byPrimaryId = new Map<string, ParsedEvent[]>();
@@ -148,28 +177,9 @@ function buildGroupsFromMetadata(txEvents: ParsedEvent[]): GroupedEvent[] {
 		const primary = groupEvents.find((e) => e.id === primaryId);
 		if (!primary) continue;
 
-		// Direkt child'lar (parentEventId === primaryId)
-		const directChildren = groupEvents
+		const related = groupEvents
 			.filter((e) => e.id !== primaryId && e.parentEventId === primaryId)
 			.sort((a, b) => b.logIndex - a.logIndex);
-
-		// Grandchildren ve daha derin: parentEventId başka bir child'ı gösteriyor
-		const childById = new Map<string, NestedEvent>();
-		for (const child of directChildren) {
-			childById.set(child.id, { event: child, children: [], parentEventId: primaryId });
-		}
-		// Kalan eventleri (derin hiyerarşi) ata
-		for (const e of groupEvents) {
-			if (e.id === primaryId) continue;
-			if (e.parentEventId && e.parentEventId !== primaryId) {
-				const parentNested = childById.get(e.parentEventId);
-				if (parentNested) {
-					parentNested.children.push({ event: e, children: [], parentEventId: e.parentEventId });
-				}
-			}
-		}
-
-		const related = [...childById.values()].sort((a, b) => b.event.logIndex - a.event.logIndex);
 
 		groups.push({
 			primary,
@@ -189,11 +199,20 @@ function buildGroupsFromMetadata(txEvents: ParsedEvent[]): GroupedEvent[] {
  * Bu yaklaşım sayesinde yalnızca yeni SSE event'lerin tx'i algoritmadan geçer;
  * mevcut DB eventleri her zaman hızlı yoldan gider.
  */
+/** Event listesini blockNumber DESC, logIndex DESC sıralar (en son event en üstte). Batch / multi-contract tx'lerde tutarlı sıra için. */
+function sortEventsByBlockAndLogIndex(events: ParsedEvent[]): ParsedEvent[] {
+	return [...events].sort(
+		(a, b) =>
+			b.blockNumber - a.blockNumber || b.logIndex - a.logIndex,
+	);
+}
+
 function buildGroupsMixed(events: ParsedEvent[]): GroupedEvent[] {
 	if (events.length === 0) return [];
 
+	const sorted = sortEventsByBlockAndLogIndex(events);
 	const byTx = new Map<string, ParsedEvent[]>();
-	for (const e of events) {
+	for (const e of sorted) {
 		const tx = e.transactionHash.toLowerCase();
 		if (!byTx.has(tx)) byTx.set(tx, []);
 		byTx.get(tx)!.push(e);
@@ -213,11 +232,14 @@ function buildGroupsMixed(events: ParsedEvent[]): GroupedEvent[] {
 		}
 	}
 
+	// En yeni block/timestamp en üstte; aynı block/tx içinde logIndex yüksek olan en üstte (batch: en son event önce)
 	groups.sort((a, b) => {
 		const ts = Number(b.primary.blockTimestamp) - Number(a.primary.blockTimestamp);
 		if (ts !== 0) return ts;
 		const block = b.primary.blockNumber - a.primary.blockNumber;
 		if (block !== 0) return block;
+		const logIndex = b.primary.logIndex - a.primary.logIndex;
+		if (logIndex !== 0) return logIndex;
 		return (a.groupOrder ?? 0) - (b.groupOrder ?? 0);
 	});
 

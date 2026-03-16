@@ -95,11 +95,12 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "amount",
 				type: "uint256",
-				description: "Amount to withdraw (in payment token decimals)",
-				placeholder: "1000000",
+				description: "Amount to withdraw",
+				placeholder: "0",
+				tokenAmount: true,
 			},
 		],
-		readChecks: ["dueDate"],
+		readChecks: ["contractPaymentTokenBalance"],
 		requiresSafe: true, // Safe-only: Critical financial operation
 	},
 	deposit: {
@@ -110,10 +111,12 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "amount",
 				type: "uint256",
-				description: "Amount to deposit (in payment token decimals)",
-				placeholder: "500000",
+				description: "Amount to deposit",
+				placeholder: "0",
+				tokenAmount: true,
 			},
 		],
+		readChecks: ["contractPaymentTokenBalance"],
 		requiresApproval: true,
 		requiresSafe: true, // Safe-only: Critical treasury operation
 	},
@@ -157,7 +160,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				placeholder: "0x...",
 			},
 		],
-		readChecks: ["maxPerWallet"],
+		readChecks: ["excludedWallets"],
 	},
 	removeWalletLimitExcludedWallet: {
 		name: "removeWalletLimitExcludedWallet",
@@ -171,6 +174,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				placeholder: "0x...",
 			},
 		],
+		readChecks: ["excludedWallets"],
 	},
 	setPaymentToken: {
 		name: "setPaymentToken",
@@ -215,14 +219,16 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "p1",
 				type: "uint256",
-				description: "Pre-sale price (in payment token decimals)",
-				placeholder: "100000",
+				description: "Pre-sale price",
+				placeholder: "0",
+				tokenAmount: true,
 			},
 			{
 				name: "p2",
 				type: "uint256",
-				description: "Open-sale price (in payment token decimals)",
-				placeholder: "150000",
+				description: "Open-sale price",
+				placeholder: "0",
+				tokenAmount: true,
 			},
 		],
 		readChecks: ["preSalePrice", "openSalePrice"],
@@ -264,8 +270,9 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "amount",
 				type: "uint256",
-				description: "Proceeds amount per token (in payment token decimals)",
-				placeholder: "200000",
+				description: "Proceeds amount per token",
+				placeholder: "0",
+				tokenAmount: true,
 			},
 		],
 		readChecks: ["auctionProceedsPerToken"],
@@ -308,12 +315,14 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 		category: "emergency",
 		description: "Pause contract (emergency stop)",
 		params: [],
+		readChecks: ["paused"],
 	},
 	unpause: {
 		name: "unpause",
 		category: "emergency",
 		description: "Unpause contract (resume operations)",
 		params: [],
+		readChecks: ["paused"],
 		requiresSafe: true, // Safe-only: Critical operational control
 	},
 	grantRole: {
@@ -324,8 +333,8 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "role",
 				type: "bytes32",
-				description: "Role identifier (e.g., '0x...' for DEFAULT_ADMIN_ROLE or OPERATOR_ROLE)",
-				placeholder: "0x0000000000000000000000000000000000000000000000000000000000000000",
+				description: "Role adı (keccak256 ile bytes32'e dönüştürülür, örn. OPERATOR_ROLE)",
+				placeholder: "OPERATOR_ROLE",
 			},
 			{
 				name: "account",
@@ -335,6 +344,8 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		requiresSafe: true, // Safe-only: Critical access control
+		supportsBatchMode: true,
+		batchModeType: "multi-contract",
 	},
 	revokeRole: {
 		name: "revokeRole",
@@ -344,8 +355,8 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "role",
 				type: "bytes32",
-				description: "Role identifier (e.g., '0x...' for DEFAULT_ADMIN_ROLE or OPERATOR_ROLE)",
-				placeholder: "0x0000000000000000000000000000000000000000000000000000000000000000",
+				description: "Role adı (keccak256 ile bytes32'e dönüştürülür, örn. OPERATOR_ROLE)",
+				placeholder: "OPERATOR_ROLE",
 			},
 			{
 				name: "account",
@@ -355,6 +366,8 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		requiresSafe: true, // Safe-only: Critical access control
+		supportsBatchMode: true,
+		batchModeType: "multi-contract",
 	},
 	renounceRole: {
 		name: "renounceRole",
@@ -364,8 +377,8 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "role",
 				type: "bytes32",
-				description: "Role identifier to renounce",
-				placeholder: "0x0000000000000000000000000000000000000000000000000000000000000000",
+				description: "Role adı (keccak256 ile bytes32'e dönüştürülür, örn. OPERATOR_ROLE)",
+				placeholder: "OPERATOR_ROLE",
 			},
 			{
 				name: "callerConfirmation",
@@ -374,6 +387,8 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				placeholder: "0x...",
 			},
 		],
+		supportsBatchMode: true,
+		batchModeType: "multi-contract",
 	},
 };
 

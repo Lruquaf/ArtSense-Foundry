@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { decodeFunctionData } from "viem";
 import type { SafeProposal } from "@/lib/hooks/useSafeProposals";
 import type { FunctionDefinition, OwnerFunction } from "@/lib/tx-builder/types";
 import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { FUNCTION_DEFINITIONS } from "@/lib/tx-builder/functions";
+import { generateRoleBatchDescription } from "@/lib/tx-builder/description";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { decodeMultiSendTransactions } from "@/lib/tx-builder/parse-calldata";
+import { formatUnits } from "@/lib/format";
 
 const SAFE_APP_BASE = "https://app.safe.global";
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -29,6 +33,8 @@ interface SafeTransactionModalProps {
 	functionDef?: FunctionDefinition;
 	params?: Record<string, unknown>;
 	data?: string;
+	/** When deposit: batch (approve + deposit) so modal shows MultiSend to and decoded batch content */
+	depositBatch?: { to: string; data: string } | null;
 	defaultNote?: string;
 }
 
@@ -62,6 +68,7 @@ export function SafeTransactionModal({
 	functionDef: propFunctionDef,
 	params: propParams,
 	data: propData,
+	depositBatch: propDepositBatch,
 	defaultNote,
 }: SafeTransactionModalProps) {
 	const { selectedContract } = useSelectedContract();
@@ -104,9 +111,7 @@ export function SafeTransactionModal({
 		return () => window.removeEventListener("keydown", handleEscape);
 	}, [isOpen, showLoading, onClose]);
 
-	if (!isOpen) return null;
-
-	// Determine function definition and params based on mode
+	// Determine function definition and params based on mode (before any early return so hooks order is stable)
 	const functionDef =
 		mode === "propose" && propFunctionDef
 			? propFunctionDef
@@ -120,14 +125,60 @@ export function SafeTransactionModal({
 			: proposal?.params || {};
 	
 	const transactionData =
-		mode === "propose" && propData
-			? propData
+		mode === "propose" && (propDepositBatch ?? propData)
+			? (propDepositBatch?.data ?? propData ?? "0x")
 			: proposal?.data || "0x";
-	
+
 	const toAddress =
 		mode === "propose"
-			? selectedContract?.address || ""
+			? (propDepositBatch?.to ?? selectedContract?.address ?? "")
 			: proposal?.to || "";
+
+	// Decode deposit batch (MultiSend) for display: [approve(spender, amount), deposit(amount)]
+	// Must be called unconditionally (before early return) to satisfy Rules of Hooks
+	const depositBatchDecoded = useMemo(() => {
+		if (mode !== "propose" || !propDepositBatch?.data || propFunctionDef?.name !== "deposit") return null;
+		try {
+			const inner = decodeMultiSendTransactions(propDepositBatch.data);
+			if (inner.length !== 2) return null;
+			const [approveTx, depositTx] = inner;
+			const approveDecoded = decodeFunctionData({
+				abi: [
+					{
+						type: "function",
+						name: "approve",
+						inputs: [
+							{ name: "spender", type: "address" },
+							{ name: "amount", type: "uint256" },
+						],
+						outputs: [{ type: "bool" }],
+					},
+				],
+				data: approveTx.data as `0x${string}`,
+			});
+			const depositDecoded = decodeFunctionData({
+				abi: [{ type: "function", name: "deposit", inputs: [{ name: "amount", type: "uint256" }], outputs: [] }],
+				data: depositTx.data as `0x${string}`,
+			});
+			const approveArgs = approveDecoded.args as [string, bigint] | undefined;
+			const depositArgs = depositDecoded.args as [bigint] | undefined;
+			return {
+				approve: {
+					to: approveTx.to,
+					spender: approveArgs?.[0],
+					amount: approveArgs?.[1],
+				},
+				deposit: {
+					to: depositTx.to,
+					amount: depositArgs?.[0],
+				},
+			};
+		} catch {
+			return null;
+		}
+	}, [mode, propDepositBatch?.data, propFunctionDef?.name]);
+
+	if (!isOpen) return null;
 	
 	const threshold = SAFE_CONFIG.THRESHOLD;
 	const currentSignatures = proposal?.signatures.length || 0;
@@ -135,6 +186,11 @@ export function SafeTransactionModal({
 	const isExecuted = !!proposal?.executedTxHash;
 	const nonce = proposal?.nonce || 0;
 	const value = proposal?.value || "0";
+
+	const functionDisplayName =
+		proposal?.isBatch && proposal?.contractCount && proposal?.functionName
+			? generateRoleBatchDescription(proposal.functionName, proposal.contractCount)
+			: functionDef?.name || proposal?.functionName || "Unknown";
 
 	return (
 		<div
@@ -231,7 +287,7 @@ export function SafeTransactionModal({
 							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Function:</span>
 								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100 text-right">
-									{functionDef?.name || proposal?.functionName || "Unknown"}
+									{functionDisplayName}
 								</span>
 							</div>
 							{functionDef?.description && (
@@ -303,8 +359,18 @@ export function SafeTransactionModal({
 								</a>
 							</div>
 							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-								<span className="text-sm text-neutral-500 dark:text-neutral-400">To (Contract):</span>
-								{toAddress ? (
+								<span className="text-sm text-neutral-500 dark:text-neutral-400">
+									{depositBatchDecoded
+										? "To (MultiSendCallOnly, DELEGATECALL):"
+										: proposal?.isBatch && proposal?.contractCount
+											? "Scope (Batch):"
+											: "To (Contract):"}
+								</span>
+								{proposal?.isBatch && proposal?.contractCount ? (
+									<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
+										{proposal.contractCount} kontrat
+									</span>
+								) : toAddress ? (
 									<a
 										href={`${ETHERSCAN_BASE}/address/${toAddress}`}
 										target="_blank"
@@ -351,6 +417,68 @@ export function SafeTransactionModal({
 						</div>
 					</div>
 
+					{/* Deposit batch: Approve + Deposit details */}
+					{depositBatchDecoded && (
+						<div>
+							<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
+								Batch: Approve + Deposit
+							</h3>
+							<p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">
+								Safe, bu batch&#39;i DELEGATECALL ile çalıştırır; böylece her iki çağrıda da msg.sender = Safe olur. Önce token kontratında approve(ArtSense, amount), ardından ArtSense.deposit(amount) ile tokenlar Safe cüzdanından kontrata aktarılır.
+							</p>
+							<div className="space-y-4 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-4">
+								<div>
+									<div className="text-xs font-semibold text-blue-900 dark:text-blue-100 mb-1.5">
+										1. Approve (Payment Token)
+									</div>
+									<div className="text-xs space-y-1 ml-2">
+										<div>
+											<span className="text-neutral-500 dark:text-neutral-400">Target (token):</span>{" "}
+											<a
+												href={`${ETHERSCAN_BASE}/address/${depositBatchDecoded.approve.to}`}
+												target="_blank"
+												rel="noreferrer"
+												className="font-mono text-blue-600 dark:text-blue-400 underline"
+											>
+												{shortenAddress(depositBatchDecoded.approve.to)}
+											</a>
+										</div>
+										<div>
+											<span className="text-neutral-500 dark:text-neutral-400">Spender (kontrat):</span>{" "}
+											<span className="font-mono">{shortenAddress(depositBatchDecoded.approve.spender ?? "")}</span>
+										</div>
+										<div>
+											<span className="text-neutral-500 dark:text-neutral-400">Amount:</span>{" "}
+											<span className="font-mono">{depositBatchDecoded.approve.amount != null ? formatUnits(depositBatchDecoded.approve.amount, 6) : "N/A"}</span>
+										</div>
+									</div>
+								</div>
+								<div>
+									<div className="text-xs font-semibold text-blue-900 dark:text-blue-100 mb-1.5">
+										2. Deposit (ArtSense)
+									</div>
+									<div className="text-xs space-y-1 ml-2">
+										<div>
+											<span className="text-neutral-500 dark:text-neutral-400">Target (kontrat):</span>{" "}
+											<a
+												href={`${ETHERSCAN_BASE}/address/${depositBatchDecoded.deposit.to}`}
+												target="_blank"
+												rel="noreferrer"
+												className="font-mono text-blue-600 dark:text-blue-400 underline"
+											>
+												{shortenAddress(depositBatchDecoded.deposit.to)}
+											</a>
+										</div>
+										<div>
+											<span className="text-neutral-500 dark:text-neutral-400">Amount:</span>{" "}
+											<span className="font-mono">{depositBatchDecoded.deposit.amount != null ? formatUnits(depositBatchDecoded.deposit.amount, 6) : "N/A"}</span>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					)}
+
 					{/* Note / Explanation */}
 					<div>
 						<label className="block text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
@@ -387,35 +515,53 @@ export function SafeTransactionModal({
 								<div>
 									<div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Decoded Data:</div>
 									<div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded border border-neutral-200 dark:border-neutral-800">
-										<div className="space-y-1.5">
-											<div className="text-xs">
-												<span className="font-semibold text-neutral-700 dark:text-neutral-300">Function:</span>
-												<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">
-													{functionDef?.name || proposal?.functionName || "Unknown"}
-												</span>
+										{depositBatchDecoded ? (
+											<div className="space-y-2 text-xs">
+												<div className="font-semibold text-neutral-700 dark:text-neutral-300">MultiSend (2 calls)</div>
+												<div className="ml-2 space-y-1.5">
+													<div>
+														<span className="font-mono text-neutral-600 dark:text-neutral-400">1. approve(</span>
+														<span className="font-mono text-neutral-900 dark:text-neutral-100">spender: {shortenAddress(depositBatchDecoded.approve.spender ?? "")}, amount: {depositBatchDecoded.approve.amount != null ? formatUnits(depositBatchDecoded.approve.amount, 6) : "N/A"}</span>
+														<span className="font-mono text-neutral-600 dark:text-neutral-400">)</span>
+													</div>
+													<div>
+														<span className="font-mono text-neutral-600 dark:text-neutral-400">2. deposit(</span>
+														<span className="font-mono text-neutral-900 dark:text-neutral-100">amount: {depositBatchDecoded.deposit.amount != null ? formatUnits(depositBatchDecoded.deposit.amount, 6) : "N/A"}</span>
+														<span className="font-mono text-neutral-600 dark:text-neutral-400">)</span>
+													</div>
+												</div>
 											</div>
-											{Object.keys(params).length > 0 && (
+										) : (
+											<div className="space-y-1.5">
+												<div className="text-xs">
+													<span className="font-semibold text-neutral-700 dark:text-neutral-300">Function:</span>
+													<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">
+														{functionDisplayName}
+													</span>
+												</div>
+												{Object.keys(params).length > 0 && (
 													<div className="mt-2 space-y-1">
 														<div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">Parameters:</div>
 														{Object.entries(params).map(([key, value]) => {
-														const paramDef = functionDef?.params?.find(p => p.name === key);
-														return (
-															<div key={key} className="ml-2 text-xs">
-																<span className="font-mono text-neutral-600 dark:text-neutral-400">{key}:</span>
-																<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">
-																	{formatValue(value, paramDef?.type)}
-																</span>
-																{paramDef?.description && (
-																	<span className="ml-2 text-neutral-500 dark:text-neutral-500 text-[10px]">
-																		({paramDef.description})
+															const paramDef = functionDef?.params?.find(p => p.name === key);
+															return (
+																<div key={key} className="ml-2 text-xs">
+																	<span className="font-mono text-neutral-600 dark:text-neutral-400">{key}:</span>
+																	<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">
+																		{formatValue(value, paramDef?.type)}
 																	</span>
-																)}
-															</div>
-														);
-													})}
-												</div>
-											)}
-										</div>
+																	{paramDef?.description && (
+																		<span className="ml-2 text-neutral-500 dark:text-neutral-500 text-[10px]">
+																			({paramDef.description})
+																		</span>
+																	)}
+																</div>
+															);
+														})}
+													</div>
+												)}
+											</div>
+										)}
 									</div>
 								</div>
 							)}

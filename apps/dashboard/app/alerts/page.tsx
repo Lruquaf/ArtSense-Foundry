@@ -223,7 +223,7 @@ export default function AlertsPage() {
 		return undefined;
 	}, [filterRange]);
 
-	const { items, total, loading, loadingMore, hasMore, error, refetch, connected, loadMore, markAsRead } = useAlertStream({
+	const { items, total, loading, loadingMore, hasMore, error, refetch, connected, loadMore, markAsRead, markAllAsRead } = useAlertStream({
 		severity: filterSeverity,
 		type: filterType,
 		from,
@@ -347,6 +347,18 @@ export default function AlertsPage() {
 				>
 					Yenile
 				</button>
+				{items.some((a) => a.readAt === null) && (
+					<button
+						onClick={() => markAllAsRead()}
+						title="Tümünü okundu işaretle"
+						className="rounded-lg border border-green-300 bg-green-50 p-2 text-green-800 hover:bg-green-100 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200 dark:hover:bg-green-900/50 transition-colors"
+					>
+						<svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4" />
+							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4" transform="translate(4, 0)" />
+						</svg>
+					</button>
+				)}
 				{connected && (
 					<span className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
 						<span className="h-2 w-2 rounded-full bg-green-500" />

@@ -339,22 +339,11 @@ Hem isimlendirme kafa karıştırıcı hem de `AddBatchEventsOptions` type'ını
 
 ---
 
-### 3.13 ORTA — `buildGroupsFromMetadata` Sadece 1 Seviye Derinliği Destekliyor
+### 3.13 BİLİNEN — Tek Seviye Child (Primary + Direkt Child'lar)
 
 **Dosya:** `EventGroups.tsx`
 
-**Sorun:**
-```ts
-const related: NestedEvent[] = groupEvents
-  .filter((e) => e.id !== primaryId && e.parentEventId === primaryId) // Sadece doğrudan child
-  .map(...)
-```
-
-`computeGroupsForTx` teorik olarak `NestedEvent.children` ile derin hiyerarşi destekler. Eğer ilerleyen zamanlarda grandchild event'ler oluşursa (ör. `parentEventId` → başka bir child'ı gösteriyorsa), bu eventler UI'da görünmez.
-
-Şu an için algoritma sadece 1 derinlik üretiyor, bu yüzden kritik değil; ancak algoritma değişirse UI sessizce kırılır.
-
-**Öneri:** `buildGroupsFromMetadata`'yı recursive yap, ya da tek seviye derinliğinin kesin kısıt olduğunu dokümante et.
+**Tasarım:** Gruplar sadece tek seviye destekler: primary event + `parentEventId === primaryId` olan direkt child eventler. Grandchild yapısı yok; `GroupedEvent.related` düz `ParsedEvent[]` listesidir.
 
 ---
 

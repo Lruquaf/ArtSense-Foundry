@@ -266,6 +266,30 @@ export async function markAlertRead(id: string): Promise<void> {
 }
 
 /**
+ * Tüm okunmamış alert'leri okundu olarak işaretler.
+ * @returns İşaretlenen alert sayısı
+ */
+export async function markAllAlertsRead(): Promise<number> {
+	const apiBase = getApiBaseUrl();
+
+	if (!apiBase || typeof window === "undefined") {
+		throw new Error("API URL not configured or running on server");
+	}
+
+	const response = await fetch(
+		`${apiBase.replace(/\/$/, "")}/api/alerts/read-all`,
+		{ method: "PATCH", cache: "no-store" },
+	);
+
+	if (!response.ok) {
+		throw new Error(`Failed to mark all alerts as read: ${response.status}`);
+	}
+
+	const data = await response.json();
+	return data.count ?? 0;
+}
+
+/**
  * DeployIntent – factory/page.tsx Safe proposal oluşturulduğunda çağrılır.
  * Constructor args'ı worker API'sine kaydeder; verify-worker bu kaydı kullanır.
  * Hata durumunda sessizce loglar – asıl flow bu olmadan da çalışır.

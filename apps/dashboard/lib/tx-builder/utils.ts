@@ -2,6 +2,8 @@
  * Utility functions for transaction parameter conversion
  */
 
+import { keccak256, toHex } from "viem";
+
 /**
  * Helper to convert boolean values (handles boolean, string "true"/"false")
  */
@@ -41,26 +43,30 @@ export function toAddress(value: any, paramName: string): `0x${string}` {
 }
 
 /**
- * Helper to convert bytes32 (role) string to bytes32 format
- * Accepts hex string (with or without 0x prefix) and ensures it's 66 chars (0x + 64 hex chars)
+ * Helper to convert bytes32 (role) string to bytes32 format.
+ * Accepts string input (e.g. "OPERATOR_ROLE") and hashes via keccak256 to match Solidity:
+ *   bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
+ * Also accepts raw hex (0x + 64 hex chars) for backward compatibility.
  */
 export function toBytes32(value: any, paramName: string): `0x${string}` {
 	if (!value || (typeof value === "string" && value.trim() === "")) {
 		throw new Error(`Parameter ${paramName} is required`);
 	}
 	const str = String(value).trim();
-	// If it starts with 0x, use as is (but validate length)
-	if (str.startsWith("0x")) {
-		if (str.length !== 66) {
-			throw new Error(`Parameter ${paramName} must be 66 characters (0x + 64 hex chars), got ${str.length}`);
-		}
+	// If valid hex bytes32 (0x + 64 hex chars), use as-is
+	if (str.startsWith("0x") && /^0x[0-9a-fA-F]{64}$/.test(str)) {
 		return str as `0x${string}`;
 	}
-	// If no 0x prefix, add it
-	if (str.length === 64) {
-		return `0x${str}` as `0x${string}`;
-	}
-	throw new Error(`Parameter ${paramName} must be 64 hex characters (with or without 0x prefix)`);
+	// Otherwise treat as string: keccak256(bytes(str)) to match Solidity
+	return keccak256(toHex(str)) as `0x${string}`;
+}
+
+/**
+ * Display label for param type in UI (bytes32 artık string girişi kabul ediyor)
+ */
+export function getParamTypeLabel(param: { type: string }): string {
+	if (param.type === "bytes32") return "string, örn. OPERATOR_ROLE";
+	return param.type;
 }
 
 /**

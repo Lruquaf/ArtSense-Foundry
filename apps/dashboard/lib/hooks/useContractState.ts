@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useActiveWalletChain } from "thirdweb/react";
 import { readContract } from "thirdweb";
-import { getArtSenseV3Contract } from "@fragmented-art/contracts";
+import { getArtSenseV3Contract, getErc20Contract } from "@fragmented-art/contracts";
 import { getClient, getAlchemyApiKey } from "../web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
-type ContractStateValue = bigint | boolean | string | null;
+type ContractStateValue = bigint | boolean | string | string[] | null;
 
 interface ContractState {
 	[key: string]: ContractStateValue;
@@ -131,6 +131,68 @@ export function useContractState(readChecks?: string[]) {
 									params: [],
 								});
 								break;
+							case "preSaleQuantity":
+								value = await readContract({
+									contract,
+									method: "function preSaleQuantity() view returns (uint256)",
+									params: [],
+								});
+								break;
+							case "openSaleQuantity":
+								value = await readContract({
+									contract,
+									method: "function openSaleQuantity() view returns (uint256)",
+									params: [],
+								});
+								break;
+							case "preSalePrice":
+								value = await readContract({
+									contract,
+									method: "function preSalePrice() view returns (uint256)",
+									params: [],
+								});
+								break;
+							case "openSalePrice":
+								value = await readContract({
+									contract,
+									method: "function openSalePrice() view returns (uint256)",
+									params: [],
+								});
+								break;
+							case "contractPaymentTokenBalance": {
+								const tokenAddress = await readContract({
+									contract,
+									method: "function paymentToken() view returns (address)",
+									params: [],
+								});
+								if (
+									typeof tokenAddress === "string" &&
+									tokenAddress !== "0x0000000000000000000000000000000000000000"
+								) {
+									const tokenContract = getErc20Contract({
+										client,
+										alchemyApiKey: getAlchemyApiKey(),
+										token: tokenAddress as `0x${string}`,
+									});
+									value = await readContract({
+										contract: tokenContract,
+										method: "function balanceOf(address owner) view returns (uint256)",
+										params: [contractAddress],
+									});
+								} else {
+									value = null;
+								}
+								break;
+							}
+							case "excludedWallets": {
+								const list = await readContract({
+									contract,
+									method: "function getWalletLimitExcludedAddresses() view returns (address[])",
+									params: [],
+								});
+								value = Array.isArray(list) ? list : [];
+								break;
+							}
 							default:
 								console.warn(`[useContractState] Unknown readCheck: ${check}`);
 								value = null;

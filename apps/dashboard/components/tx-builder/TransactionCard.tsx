@@ -12,13 +12,19 @@ import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
 import { getTransactionModeSync } from "@/lib/tx-builder/mode-detection";
 import { isSafeSigner, SAFE_CONFIG } from "@/lib/safe/config";
 import { formatNumber } from "@/lib/format";
-import { useActiveAccount } from "thirdweb/react";
+import { useActiveAccount, useActiveWallet, useActiveWalletChain } from "thirdweb/react";
 import { encodeTransaction, prepareTransactionParams } from "@/lib/tx-builder/encoding";
+import { getParamTypeLabel } from "@/lib/tx-builder/utils";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { useArtSenseContractList } from "@/lib/hooks/useArtSenseContractList";
+import { proposeSafeBatchTransaction } from "@/lib/safe/proposal";
+import { generateRoleBatchDescription } from "@/lib/tx-builder/description";
 import { validateParams } from "@/lib/tx-builder/validation";
 import { generateBatchDescription } from "@/lib/tx-builder/description";
 import { createAuditLog, updateAuditLog } from "@/lib/api";
 import { BatchTransactionModal } from "./BatchTransactionModal";
+import { supportsCsvImport, parseCsvForFunction } from "@/lib/tx-builder/csv-import";
+import { formatContractError } from "@/lib/tx-builder/decode-revert";
 
 /**
  * TransactionCard Component Props
@@ -33,6 +39,53 @@ interface TransactionCardProps {
 }
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+
+/**
+ * Returns border/background classes for the transaction card based on function and batch mode.
+ * - renounceRole: bordo (rose)
+ * - grantRole/revokeRole: yeşil–bordo iki renkli çerçeve (sol/üst yeşil, sağ/alt bordo)
+ * - requiresSafe: yeşil
+ * - supportsBatchMode: sarı (multi-row batch)
+ * - default: neutral
+ */
+function getCardBorderClass(
+	functionDef: FunctionDefinition,
+	batchMode: boolean
+): { wrapper: string; inner: string } {
+	const isRenounce = functionDef.name === "renounceRole";
+	const isGrantOrRevoke = functionDef.name === "grantRole" || functionDef.name === "revokeRole";
+
+	if (isRenounce) {
+		return {
+			wrapper: "rounded-xl p-[2px]",
+			inner: "rounded-[10px] border-2 border-rose-700 bg-rose-50/30 dark:bg-rose-950/20 dark:border-rose-700 hover:shadow-md transition-all duration-200",
+		};
+	}
+	// grant/revoke: yeşil–bordo iki renkli çerçeve (standart border-2, diğer kartlarla uyumlu)
+	if (isGrantOrRevoke) {
+		return {
+			wrapper: "rounded-xl p-[2px]",
+			inner:
+				"rounded-[10px] border-2 border-l-green-500 border-t-green-500 border-r-rose-700 border-b-rose-700 bg-white dark:bg-neutral-950 hover:shadow-md transition-all duration-200",
+		};
+	}
+	if (functionDef.requiresSafe) {
+		return {
+			wrapper: "rounded-xl p-[2px]",
+			inner: "rounded-[10px] border-2 border-green-500 bg-green-50/50 dark:bg-green-950/20 dark:border-green-500 hover:shadow-md transition-all duration-200",
+		};
+	}
+	if (functionDef.supportsBatchMode) {
+		return {
+			wrapper: "rounded-xl p-[2px]",
+			inner: "rounded-[10px] border-2 border-yellow-400 bg-yellow-50/30 dark:bg-yellow-950/10 dark:border-yellow-500 hover:shadow-md transition-all duration-200",
+		};
+	}
+	return {
+		wrapper: "rounded-xl p-[2px]",
+		inner: "rounded-[10px] border-2 border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 hover:shadow-md transition-all duration-200",
+	};
+}
 
 function shortenAddress(address: string): string {
 	if (!address) return "";
@@ -68,14 +121,19 @@ export function TransactionCard({
 	const [pendingNote, setPendingNote] = useState<string | undefined>();
 	const [batchMode, setBatchMode] = useState(false);
 	const [batchRows, setBatchRows] = useState<Record<string, any>[]>([{}]);
-	const [batchPayProceedsOnchain, setBatchPayProceedsOnchain] = useState(true);
 	const [batchTxHash, setBatchTxHash] = useState<string | null>(null);
 	const [batchTxStatus, setBatchTxStatus] = useState<"idle" | "pending" | "success" | "error">("idle");
 	const [batchError, setBatchError] = useState<string | null>(null);
 	const [batchAuditLogId, setBatchAuditLogId] = useState<string | null>(null);
+	const [batchSafeTxHash, setBatchSafeTxHash] = useState<string | null>(null);
+	const [csvImportError, setCsvImportError] = useState<string | null>(null);
+	const csvFileInputRef = useRef<HTMLInputElement>(null);
 	const batchAuditLogSyncedRef = useRef(false);
 	const account = useActiveAccount();
+	const wallet = useActiveWallet();
+	const chain = useActiveWalletChain();
 	const { isSafeConnected, safeAddress } = useSafeWallet();
+	const { list: contractList } = useArtSenseContractList();
 	const { sendBatchTransaction, isLoading: isBatchLoading, error: batchTxBuilderError } = useBatchTxBuilder();
 	const { status: batchReceiptStatus } = useTransactionStatus(batchTxHash);
 	const { selectedContract } = useSelectedContract();
@@ -118,6 +176,7 @@ export function TransactionCard({
 		gasError,
 		isValid,
 		isLoading,
+		depositBatch,
 		handleParamChange,
 		handleExecute,
 		handleRetry,
@@ -135,13 +194,30 @@ export function TransactionCard({
 	}, [functionDef.name, params, isValid]);
 
 	const supportsBatchMode = functionDef.supportsBatchMode ?? false;
+	const batchModeType = functionDef.batchModeType ?? "multi-row";
+	const isMultiContract = batchModeType === "multi-contract";
 	const isPayProceeds = functionDef.name === "payProceeds";
 
 	const buildBatchParamRows = useCallback((): Record<string, any>[] => {
+		if (isMultiContract) {
+			const row = batchRows[0] ?? {};
+			if (functionDef.name === "renounceRole") {
+				if (!account?.address || !row.role) return [];
+				return [{ role: row.role, callerConfirmation: account.address }];
+			}
+			if (functionDef.name === "grantRole" || functionDef.name === "revokeRole") {
+				if (row.role && row.account) return [row];
+				return [];
+			}
+			return [];
+		}
 		if (isPayProceeds) {
 			return batchRows
 				.filter((r) => r.tokenId !== undefined && r.tokenId !== "")
-				.map((r) => ({ tokenId: r.tokenId, isOnchain: batchPayProceedsOnchain }));
+				.map((r) => ({
+					tokenId: r.tokenId,
+					isOnchain: r.isOnchain !== undefined ? r.isOnchain : true,
+				}));
 		}
 		return batchRows.filter((row) =>
 			functionDef.params.every((p) => {
@@ -149,22 +225,26 @@ export function TransactionCard({
 				return v !== undefined && v !== "";
 			})
 		);
-	}, [batchRows, isPayProceeds, batchPayProceedsOnchain, functionDef.params]);
+	}, [batchRows, isPayProceeds, functionDef.params, functionDef.name, isMultiContract, account?.address]);
 
 	const isBatchValid = useMemo(() => {
 		if (!supportsBatchMode || !batchMode) return false;
+		if (isMultiContract && contractList.length === 0) return false;
 		const rows = buildBatchParamRows();
 		if (rows.length === 0) return false;
 		for (const row of rows) {
-			const validation = validateParams(functionDef.params, isPayProceeds ? { ...row, isOnchain: batchPayProceedsOnchain } : row);
+			const validation = validateParams(functionDef.params, row);
 			if (!validation.valid) return false;
 		}
 		return true;
-	}, [supportsBatchMode, batchMode, buildBatchParamRows, functionDef.params, isPayProceeds, batchPayProceedsOnchain]);
+	}, [supportsBatchMode, batchMode, buildBatchParamRows, functionDef.params, isPayProceeds, isMultiContract, contractList.length]);
 
 	const handleAddBatchRow = useCallback(() => {
-		setBatchRows((prev) => [...prev, {}]);
-	}, []);
+		setBatchRows((prev) => {
+			const defaultRow = isPayProceeds ? { isOnchain: true } : {};
+			return [...prev, defaultRow];
+		});
+	}, [isPayProceeds]);
 
 	const handleRemoveBatchRow = useCallback((index: number) => {
 		setBatchRows((prev) => prev.filter((_, i) => i !== index));
@@ -176,7 +256,32 @@ export function TransactionCard({
 			next[index] = { ...next[index], [paramName]: value };
 			return next;
 		});
+		setCsvImportError(null);
 	}, []);
+
+	const canImportCsv = supportsCsvImport(functionDef.name) && batchMode && !isMultiContract;
+	const handleCsvImport = useCallback(
+		(e: React.ChangeEvent<HTMLInputElement>) => {
+			const file = e.target.files?.[0];
+			if (!file || !canImportCsv) return;
+			setCsvImportError(null);
+			const reader = new FileReader();
+			reader.onload = () => {
+				const text = String(reader.result ?? "");
+				const { rows, errors } = parseCsvForFunction(text, functionDef.name);
+				if (errors.length > 0) {
+					setCsvImportError(errors.join("; "));
+					return;
+				}
+				if (rows.length > 0) {
+					setBatchRows(rows);
+				}
+			};
+			reader.readAsText(file, "UTF-8");
+			e.target.value = "";
+		},
+		[canImportCsv, functionDef.name]
+	);
 
 	const handleExecuteBatch = useCallback(async (note?: string) => {
 		const paramRows = buildBatchParamRows();
@@ -184,21 +289,76 @@ export function TransactionCard({
 			setBatchError("En az bir geçerli satır ekleyin");
 			return;
 		}
-		if (!selectedContract?.address || !account?.address) {
-			setBatchError("Kontrat seçili veya cüzdan bağlı değil");
+		if (!account?.address) {
+			setBatchError("Cüzdan bağlı değil");
+			return;
+		}
+		if (isMultiContract && contractList.length === 0) {
+			setBatchError("Bilinen kontrat bulunamadı");
+			return;
+		}
+		if (!isMultiContract && !selectedContract?.address) {
+			setBatchError("Kontrat seçili değil");
 			return;
 		}
 		setBatchError(null);
 		setBatchTxStatus("pending");
 		setBatchAuditLogId(null);
 
-		const description = generateBatchDescription(functionDef.name, paramRows);
+		const isSafeBatch = isMultiContract && requiresSafe;
+		const contractCount = isMultiContract ? contractList.length : paramRows.length;
+		const description = isMultiContract
+			? generateRoleBatchDescription(functionDef.name, contractCount)
+			: generateBatchDescription(functionDef.name, paramRows);
+
+		if (isSafeBatch) {
+			// Multi-contract + Safe: propose to Safe (grantRole, revokeRole)
+			try {
+				const contractAddresses = contractList.map((c) => c.artsense as `0x${string}`);
+				const hash = await proposeSafeBatchTransaction(
+					contractAddresses,
+					account.address,
+					functionDef.name,
+					paramRows[0],
+					wallet ?? undefined,
+					chain?.id
+				);
+				createAuditLog({
+					contractAddress: contractList[0]?.artsense ?? "",
+					contractName: contractList[0]?.name ?? undefined,
+					contractSymbol: contractList[0]?.symbol ?? undefined,
+					functionName: functionDef.name,
+					params: { batch: true, itemCount: contractCount, contracts: contractList.map((c) => c.artsense), ...paramRows[0] } as Record<string, unknown>,
+					description,
+					note,
+					mode: "safe",
+					safeActionType: "propose",
+					safeTxHash: hash,
+					fromAddress: account.address,
+					status: "pending",
+				}).catch((e) => console.warn("[TransactionCard] Failed to create Safe batch audit log", e));
+				if (typeof window !== "undefined") {
+					window.dispatchEvent(new CustomEvent("audit_log_updated"));
+					window.dispatchEvent(new CustomEvent("safe_proposal_created"));
+				}
+				setBatchSafeTxHash(hash);
+				setBatchTxStatus("success");
+				setShowBatchModal(false);
+				setBatchRows([{}]);
+			} catch (err) {
+				setBatchTxStatus("error");
+				setBatchError(formatContractError(err));
+			}
+			return;
+		}
+
+		// EOA batch: İşlemi gönder, hemen modalı kapat ve kartı success göster; audit log arka planda.
 		const auditPayload = {
-			contractAddress: selectedContract.address,
-			contractName: selectedContract.name ?? undefined,
-			contractSymbol: selectedContract.symbol ?? undefined,
+			contractAddress: isMultiContract ? (contractList[0]?.artsense ?? "") : selectedContract!.address,
+			contractName: isMultiContract ? contractList[0]?.name : selectedContract?.name,
+			contractSymbol: isMultiContract ? contractList[0]?.symbol : selectedContract?.symbol,
 			functionName: functionDef.name,
-			params: { batch: true, itemCount: paramRows.length, items: paramRows } as Record<string, unknown>,
+			params: { batch: true, itemCount: contractCount, items: isMultiContract ? contractList.map((c) => c.artsense) : paramRows, ...paramRows[0] } as Record<string, unknown>,
 			description,
 			note,
 			mode: "eoa" as const,
@@ -206,54 +366,45 @@ export function TransactionCard({
 			status: "pending" as const,
 		};
 
-		let auditLogId: string | null = null;
 		try {
-			const auditRes = await createAuditLog(auditPayload);
-			auditLogId = auditRes?.id ?? null;
-			if (auditLogId) setBatchAuditLogId(auditLogId);
-			if (typeof window !== "undefined") {
-				window.dispatchEvent(new CustomEvent("audit_log_updated"));
-			}
-
 			const hash = await sendBatchTransaction(functionDef, paramRows);
+			// UX: Hemen modalı kapat ve formu sıfırla; kartı success göster (receipt sonrası da güncellenir)
 			setBatchTxHash(hash);
-			if (auditLogId) {
-				await updateAuditLog(auditLogId, { transactionHash: hash });
-				if (typeof window !== "undefined") {
-					window.dispatchEvent(new CustomEvent("audit_log_updated"));
-				}
-			}
+			setBatchTxStatus("success");
 			setShowBatchModal(false);
 			setBatchRows([{}]);
+			setBatchError(null);
+			// Audit log arka planda; API yanıt vermese bile modal kapalı ve akış tamamlanmış olur
+			createAuditLog({ ...auditPayload, transactionHash: hash })
+				.then((res) => {
+					if (res?.id) setBatchAuditLogId(res.id);
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("audit_log_updated"));
+					}
+				})
+				.catch((e) => {
+					console.warn("[TransactionCard] Audit log kaydedilemedi (API erişilemiyor olabilir):", e);
+				});
 		} catch (err) {
+			const errMsg = formatContractError(err);
+			console.error("[TransactionCard] handleExecuteBatch error:", err);
 			setBatchTxStatus("error");
-			setBatchError(err instanceof Error ? err.message : "Batch failed");
-			if (auditLogId) {
-				updateAuditLog(auditLogId, { status: "fail" }).catch(() => {});
-				if (typeof window !== "undefined") {
-					window.dispatchEvent(new CustomEvent("audit_log_updated"));
-				}
-			}
+			setBatchError(errMsg);
 			return;
 		}
+	}, [buildBatchParamRows, functionDef, sendBatchTransaction, selectedContract, account?.address, isMultiContract, requiresSafe, contractList, wallet, chain?.id]);
 
-		// Keep status "pending" until receipt is in; effect below will set success/error
-		setBatchTxStatus("pending");
-	}, [buildBatchParamRows, functionDef, sendBatchTransaction, selectedContract, account?.address]);
-
-	// Sync batch tx receipt status to audit log and local batch status (once per batch)
+	// Sync batch tx receipt status: kartı receipt'e göre güncelle; audit log varsa onu da güncelle
 	useEffect(() => {
-		if (!batchTxHash) {
-			batchAuditLogSyncedRef.current = false;
+		if (!batchTxHash || (batchReceiptStatus !== "success" && batchReceiptStatus !== "error")) {
 			return;
 		}
-		if (!batchAuditLogId || (batchReceiptStatus !== "success" && batchReceiptStatus !== "error")) {
-			return;
-		}
+		// Kart durumunu her zaman receipt'e göre güncelle (audit log yoksa bile "Executing batch..." kalmasın)
+		setBatchTxStatus(batchReceiptStatus === "success" ? "success" : "error");
+		if (!batchAuditLogId) return;
 		if (batchAuditLogSyncedRef.current) return;
 		batchAuditLogSyncedRef.current = true;
 		const newStatus = batchReceiptStatus === "success" ? "success" : "fail";
-		setBatchTxStatus(batchReceiptStatus === "success" ? "success" : "error");
 		updateAuditLog(batchAuditLogId, { status: newStatus })
 			.catch((e) => console.warn("[TransactionCard] Failed to update batch audit log", e))
 			.finally(() => {
@@ -263,14 +414,27 @@ export function TransactionCard({
 			});
 	}, [batchTxHash, batchAuditLogId, batchReceiptStatus]);
 
+	// Batch success sonrası bir süre gösterip idle'a dön (hem Safe hem EOA; tek akış)
+	useEffect(() => {
+		if (batchTxStatus !== "success" || !batchMode) return;
+		const t = setTimeout(() => {
+			setBatchTxHash(null);
+			setBatchAuditLogId(null);
+			setBatchSafeTxHash(null);
+			setBatchTxStatus("idle");
+			batchAuditLogSyncedRef.current = false;
+		}, 8000);
+		return () => clearTimeout(t);
+	}, [batchTxStatus, batchMode]);
+
 	// Handle execute with modal for Safe transactions
 	const handleExecuteWithModal = () => {
-		if (requiresSafe && transactionMode === "safe") {
-			// Show modal for Safe transactions
-			setShowProposeModal(true);
-		} else if (supportsBatchMode && batchMode) {
-			// Batch mode: open batch confirm modal
+		if (supportsBatchMode && batchMode) {
+			// Batch mode: batch modal kullan (paramRows batchRows'dan gelir; Safe propose da handleExecuteBatch ile yapılır)
 			setShowBatchModal(true);
+		} else if (requiresSafe && transactionMode === "safe") {
+			// Single mode Safe: propose modal
+			setShowProposeModal(true);
 		} else {
 			// EOA işlemlerinde önce onay + not modal'ı aç
 			setShowEOAModal(true);
@@ -295,14 +459,11 @@ export function TransactionCard({
 		}
 	};
 
+	const borderClasses = getCardBorderClass(functionDef, batchMode);
+
 	return (
-		<div className={`rounded-xl border-2 bg-white hover:shadow-md transition-all duration-200 dark:bg-neutral-950 ${
-			requiresSafe
-				? "border-green-500 bg-green-50/50 dark:bg-green-950/20 dark:border-green-500"
-				: supportsBatchMode
-					? "border-yellow-400 bg-yellow-50/30 dark:bg-yellow-950/10 dark:border-yellow-500"
-					: "border-neutral-200 dark:border-neutral-800"
-		} ${collapsed ? "p-2" : "p-3"}`}>
+		<div className={borderClasses.wrapper}>
+			<div className={`${borderClasses.inner} ${collapsed ? "p-2" : "p-3"}`}>
 			{/* Function Header - Collapsible */}
 			<div
 				className="cursor-pointer"
@@ -328,8 +489,8 @@ export function TransactionCard({
 			{/* Parameters and Controls - Collapsible */}
 			{!collapsed && (
 				<div className="mt-2">
-				{/* Batch mode toggle - only for functions that support it */}
-				{supportsBatchMode && !requiresSafe && (
+				{/* Batch mode toggle - for functions that support it (including Safe-required role batch) */}
+				{supportsBatchMode && (
 					<div className="mb-3 flex items-center justify-between rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-neutral-50 dark:bg-neutral-900/50">
 						<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
 							Batch mode (EIP-5792 / 7702)
@@ -340,10 +501,14 @@ export function TransactionCard({
 							aria-checked={batchMode}
 							onClick={() => {
 								setBatchMode((v) => !v);
-								if (!batchMode) setBatchRows([{}]);
+								if (!batchMode) {
+									setBatchRows([{}]);
+									setCsvImportError(null);
+								}
 								setBatchTxHash(null);
 								setBatchTxStatus("idle");
 								setBatchError(null);
+								setBatchSafeTxHash(null);
 							}}
 							className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
 								batchMode ? "bg-blue-600" : "bg-neutral-300 dark:bg-neutral-600"
@@ -361,62 +526,164 @@ export function TransactionCard({
 				{/* Single mode: parameters */}
 				{!batchMode && functionDef.params.length > 0 && (
 					<div className="space-y-1.5 mb-2">
-						{functionDef.params.map((param) => (
-							<div key={param.name}>
-								<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
-									{param.name}{" "}
-									<span className="text-neutral-500 dark:text-neutral-500">
-										({param.type})
-									</span>
-								</label>
-								<ParameterInput
-									param={param}
-									value={params[param.name]}
-									onChange={(value) => handleParamChange(param.name, value)}
-									error={errors[param.name]}
-								/>
-								{param.description && (
-									<p className="text-xs text-neutral-500 mt-0.5 dark:text-neutral-500 line-clamp-1">
-										{param.description}
-									</p>
-								)}
-							</div>
-						))}
+						{functionDef.params.map((param) => {
+							// renounceRole: callerConfirmation read-only (bağlı cüzdan)
+							if (functionDef.name === "renounceRole" && param.name === "callerConfirmation") {
+								return (
+									<div key={param.name}>
+										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
+											{param.name}{" "}
+											<span className="text-neutral-500 dark:text-neutral-500">
+												(bağlı cüzdan)
+											</span>
+										</label>
+										<div className="px-3 py-2 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 text-xs font-mono text-neutral-600 dark:text-neutral-400">
+											{account?.address ? `${account.address.slice(0, 10)}...${account.address.slice(-8)}` : "Cüzdan bağlanmalı"}
+										</div>
+									</div>
+								);
+							}
+							return (
+								<div key={param.name}>
+									<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
+										{param.name}{" "}
+										<span className="text-neutral-500 dark:text-neutral-500">
+											({getParamTypeLabel(param)})
+										</span>
+									</label>
+									<ParameterInput
+										param={param}
+										value={params[param.name]}
+										onChange={(value) => handleParamChange(param.name, value)}
+										error={errors[param.name]}
+									/>
+									{param.description && (
+										<p className="text-xs text-neutral-500 mt-0.5 dark:text-neutral-500 line-clamp-1">
+											{param.description}
+										</p>
+									)}
+								</div>
+							);
+						})}
 					</div>
 				)}
 
-				{/* Batch mode: multiple rows */}
-				{batchMode && supportsBatchMode && (
+				{/* Batch mode: multi-contract (role batch) */}
+				{batchMode && supportsBatchMode && isMultiContract && (
 					<div className="mb-3 space-y-2">
-						{isPayProceeds && (
-							<div className="flex items-center gap-2 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2">
-								<label className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
-									Ödeme türü (tüm satırlar):
-								</label>
-								<button
-									type="button"
-									onClick={() => setBatchPayProceedsOnchain((v) => !v)}
-									className={`text-xs px-2 py-1 rounded ${batchPayProceedsOnchain ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"}`}
-								>
-									{batchPayProceedsOnchain ? "On-chain" : "Off-chain"}
-								</button>
+						<div className="rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-neutral-50 dark:bg-neutral-900/50">
+							<p className="text-xs text-neutral-600 dark:text-neutral-400">
+								Tüm bilinen kontratlara uygula ({contractList.length} kontrat)
+							</p>
+						</div>
+						<div className="space-y-2 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-white dark:bg-neutral-900">
+							{functionDef.name === "renounceRole" ? (
+								<>
+									<div>
+										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
+											role ({getParamTypeLabel(functionDef.params.find((p) => p.name === "role")!)})
+										</label>
+										<ParameterInput
+											param={functionDef.params.find((p) => p.name === "role")!}
+											value={batchRows[0]?.role}
+											onChange={(value) => handleBatchRowChange(0, "role", value)}
+											error={undefined}
+										/>
+									</div>
+									<div>
+										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
+											callerConfirmation (bağlı cüzdan)
+										</label>
+										<div className="px-3 py-2 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 text-xs font-mono text-neutral-600 dark:text-neutral-400">
+											{account?.address ? `${account.address.slice(0, 10)}...${account.address.slice(-8)}` : "Cüzdan bağlanmalı"}
+										</div>
+									</div>
+								</>
+							) : (
+								<>
+									<div>
+										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
+											role ({getParamTypeLabel(functionDef.params.find((p) => p.name === "role")!)})
+										</label>
+										<ParameterInput
+											param={functionDef.params.find((p) => p.name === "role")!}
+											value={batchRows[0]?.role}
+											onChange={(value) => handleBatchRowChange(0, "role", value)}
+											error={undefined}
+										/>
+									</div>
+									<div>
+										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
+											account (address)
+										</label>
+										<ParameterInput
+											param={functionDef.params.find((p) => p.name === "account")!}
+											value={batchRows[0]?.account}
+											onChange={(value) => handleBatchRowChange(0, "account", value)}
+											error={undefined}
+										/>
+									</div>
+								</>
+							)}
+						</div>
+						{contractList.length === 0 && (
+							<p className="text-xs text-amber-600 dark:text-amber-400">
+								Bilinen kontrat bulunamadı. Lütfen Worker API veya Factory bağlantısını kontrol edin.
+							</p>
+						)}
+						{(batchError || batchTxBuilderError) && (batchTxStatus === "error" || batchTxBuilderError) && (
+							<div className="text-xs text-red-600 dark:text-red-400">
+								{batchError || batchTxBuilderError}
 							</div>
 						)}
+						{batchTxStatus === "success" && batchTxHash && !requiresSafe && (
+							<div className="text-xs text-green-600 dark:text-green-400">
+								✅ Batch executed.{" "}
+								<a href={`${ETHERSCAN_BASE}/tx/${batchTxHash}`} target="_blank" rel="noreferrer" className="underline">
+									View tx
+								</a>
+							</div>
+						)}
+					</div>
+				)}
+
+				{/* Batch mode: multiple rows (multi-row) */}
+				{batchMode && supportsBatchMode && !isMultiContract && (
+					<div className="mb-3 space-y-2">
 						<div className="space-y-2 max-h-48 overflow-y-auto">
 							{batchRows.map((row, index) => (
 								<div key={index} className="flex gap-2 items-start rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-white dark:bg-neutral-900">
 									<div className="flex-1 grid grid-cols-1 gap-1.5 min-w-0">
-										{(isPayProceeds ? functionDef.params.filter((p) => p.name === "tokenId") : functionDef.params).map((param) => (
+										{(isPayProceeds ? functionDef.params : functionDef.params).map((param) => (
 											<div key={param.name}>
 												<label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400">
 													{param.name}
 												</label>
-												<ParameterInput
-													param={param}
-													value={row[param.name]}
-													onChange={(value) => handleBatchRowChange(index, param.name, value)}
-													error={undefined}
-												/>
+												{param.type === "bool" && isPayProceeds ? (
+													<div className="flex items-center gap-2">
+														<button
+															type="button"
+															onClick={() => handleBatchRowChange(index, param.name, true)}
+															className={`text-xs px-2 py-1 rounded ${row[param.name] !== false ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"}`}
+														>
+															On-chain
+														</button>
+														<button
+															type="button"
+															onClick={() => handleBatchRowChange(index, param.name, false)}
+															className={`text-xs px-2 py-1 rounded ${row[param.name] === false ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"}`}
+														>
+															Off-chain
+														</button>
+													</div>
+												) : (
+													<ParameterInput
+														param={param}
+														value={row[param.name]}
+														onChange={(value) => handleBatchRowChange(index, param.name, value)}
+														error={undefined}
+													/>
+												)}
 											</div>
 										))}
 									</div>
@@ -432,13 +699,45 @@ export function TransactionCard({
 								</div>
 							))}
 						</div>
-						<button
-							type="button"
-							onClick={handleAddBatchRow}
-							className="w-full py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-dashed border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30"
-						>
-							+ Add row
-						</button>
+						<div className="flex gap-2">
+							<button
+								type="button"
+								onClick={handleAddBatchRow}
+								className="flex-1 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-dashed border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/30"
+							>
+								+ Add row
+							</button>
+							{canImportCsv && (
+								<>
+									<input
+										ref={csvFileInputRef}
+										type="file"
+										accept=".csv"
+										onChange={handleCsvImport}
+										className="hidden"
+									/>
+									<button
+										type="button"
+										onClick={() => csvFileInputRef.current?.click()}
+										className="py-1.5 px-3 text-xs font-medium text-neutral-600 dark:text-neutral-400 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800"
+									>
+										Import CSV
+									</button>
+								</>
+							)}
+						</div>
+						{csvImportError && (
+							<div className="text-xs text-amber-600 dark:text-amber-400">
+								CSV hatası: {csvImportError}
+							</div>
+						)}
+						{canImportCsv && (
+							<p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+								CSV formatı: {functionDef.name === "purchaseForWeb2User" && "address, quantity"}
+								{functionDef.name === "refundForWeb2User" && "tokenId"}
+								{functionDef.name === "payProceeds" && "tokenId, isOnchain (true/false)"}
+							</p>
+						)}
 						{(batchError || batchTxBuilderError) && (batchTxStatus === "error" || batchTxBuilderError) && (
 							<div className="text-xs text-red-600 dark:text-red-400">
 								{batchError || batchTxBuilderError}
@@ -524,11 +823,6 @@ export function TransactionCard({
 				{/* Execute/Retry Button */}
 				{txStatus === "error" ? (
 					<div className="space-y-2">
-						{txError && (
-							<div className="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800 dark:bg-red-950/40 dark:border-red-800 dark:text-red-200">
-								<strong>Error:</strong> {txError}
-							</div>
-						)}
 						<button
 							onClick={handleRetry}
 							disabled={isLoading || isEstimatingGas}
@@ -629,6 +923,23 @@ export function TransactionCard({
 								</svg>
 								{requiresSafe && transactionMode === "safe" ? "Proposing..." : "Executing..."}
 							</span>
+						) : batchMode && batchSafeTxHash && requiresSafe && isMultiContract ? (
+							<span className="flex items-center justify-center gap-1.5">
+								✅ Proposed!
+								<span className="text-xs opacity-90">
+									(Safe TX:{" "}
+									<a
+										href={`https://app.safe.global/home?safe=sep:${safeAddress || ""}`}
+										target="_blank"
+										rel="noreferrer"
+										className="underline opacity-90 hover:opacity-100"
+										onClick={(e) => e.stopPropagation()}
+									>
+										{shortenAddress(batchSafeTxHash)}
+									</a>
+									)
+								</span>
+							</span>
 						) : txStatus === "success" ? (
 							<span className="flex items-center justify-center gap-1.5">
 								✅ {requiresSafe && transactionMode === "safe" ? "Proposed!" : "Success!"}
@@ -646,14 +957,21 @@ export function TransactionCard({
 									</a>
 								) : null}
 							</span>
+						) : batchMode && isMultiContract ? (
+							requiresSafe ? "Propose Transaction" : `Execute batch (${contractList.length} contracts)`
+						) : batchMode ? (
+							`Execute batch (${buildBatchParamRows().length} items)`
+						) : requiresSafe ? (
+							"Propose Transaction"
 						) : (
-							requiresSafe ? "Propose Transaction" : batchMode ? `Execute batch (${buildBatchParamRows().length} items)` : "Execute"
+							"Execute"
 						)}
 					</button>
 				)}
 
-				{/* Transaction Hash / Success Message - Only for Safe-required functions */}
-				{txHash && txStatus === "success" && requiresSafe && transactionMode === "safe" && (
+				{/* Transaction Hash / Success Message - Safe proposals (single or batch) */}
+				{((txHash && txStatus === "success" && requiresSafe && transactionMode === "safe" && !batchMode) ||
+					(batchSafeTxHash && batchMode && requiresSafe && isMultiContract)) && (
 					<div className="mt-2 rounded-lg border border-green-200 bg-green-50 p-2 text-xs dark:border-green-800 dark:bg-green-950/40">
 						<div className="space-y-1">
 							<div className="font-medium text-green-800 dark:text-green-200">
@@ -670,7 +988,7 @@ export function TransactionCard({
 									rel="noreferrer"
 									className="font-mono text-green-600 underline hover:text-green-800 dark:text-green-400 dark:hover:text-green-200"
 								>
-									{shortenAddress(txHash)}
+									{shortenAddress(batchSafeTxHash ?? txHash ?? "")}
 								</a>
 							</div>
 						</div>
@@ -695,6 +1013,7 @@ export function TransactionCard({
 					functionDef={functionDef}
 					params={params}
 					data={transactionData}
+					depositBatch={depositBatch ?? undefined}
 					error={txError || errors._general}
 				/>
 			)}
@@ -739,7 +1058,10 @@ export function TransactionCard({
 					functionDef={functionDef}
 					paramRows={buildBatchParamRows()}
 					isLoading={isBatchLoading}
-					error={batchError}
+					error={batchError || batchTxBuilderError}
+					batchModeType={batchModeType}
+					contractList={isMultiContract ? contractList : undefined}
+					isSafeFlow={isMultiContract && requiresSafe}
 					onConfirm={async (note) => {
 						try {
 							await handleExecuteBatch(note);
@@ -749,6 +1071,7 @@ export function TransactionCard({
 					}}
 				/>
 			)}
+			</div>
 		</div>
 	);
 }

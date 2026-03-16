@@ -21,6 +21,33 @@ export function ParameterInput({
 	error,
 }: ParameterInputProps) {
 	const [localError, setLocalError] = useState<string | undefined>();
+	const [tokenAmountHumanStr, setTokenAmountHumanStr] = useState<string>("");
+	const { info: paymentTokenInfo } = usePaymentToken();
+	const decimals = paymentTokenInfo?.decimals ?? 6;
+	const isTokenAmount = (param.type === "uint256" || param.type === "uint96") && param.tokenAmount === true;
+
+	// Sync human string from value when token amount (value = bigint string)
+	useEffect(() => {
+		if (!isTokenAmount) return;
+		if (!value || value === "") {
+			setTokenAmountHumanStr("");
+			return;
+		}
+		try {
+			const bigintValue = BigInt(value);
+			const divisor = BigInt(10 ** decimals);
+			const wholePart = bigintValue / divisor;
+			const fractionalPart = bigintValue % divisor;
+			if (fractionalPart === 0n) {
+				setTokenAmountHumanStr(wholePart.toString());
+			} else {
+				const fractionalStr = fractionalPart.toString().padStart(decimals, "0").replace(/0+$/, "");
+				setTokenAmountHumanStr(`${wholePart}.${fractionalStr}`);
+			}
+		} catch {
+			setTokenAmountHumanStr("");
+		}
+	}, [value, decimals, isTokenAmount]);
 
 	const handleChange = (newValue: any) => {
 		onChange(newValue);
@@ -173,64 +200,47 @@ export function ParameterInput({
 	}
 
 	if (param.type === "uint256" || param.type === "uint96") {
-		const { info: paymentTokenInfo } = usePaymentToken();
-		const [humanReadable, setHumanReadable] = useState<string>("");
-
-		// Convert to human-readable format when value changes
-		useEffect(() => {
-			if (!value || !paymentTokenInfo) {
-				setHumanReadable("");
-				return;
-			}
-
-			try {
-				const bigintValue = BigInt(value);
-				const decimals = paymentTokenInfo.decimals || 6;
-				const divisor = BigInt(10 ** decimals);
-				const wholePart = bigintValue / divisor;
-				const fractionalPart = bigintValue % divisor;
-				
-				if (fractionalPart === 0n) {
-					setHumanReadable(wholePart.toString());
-				} else {
-					const fractionalStr = fractionalPart.toString().padStart(decimals, "0");
-					const trimmed = fractionalStr.replace(/0+$/, "");
-					setHumanReadable(`${wholePart}.${trimmed}`);
+		if (isTokenAmount) {
+			const handleFloatChange = (inputValue: string) => {
+				const trimmed = inputValue.trim();
+				if (trimmed === "") {
+					handleChange("");
+					return;
 				}
-			} catch {
-				setHumanReadable("");
-			}
-		}, [value, paymentTokenInfo]);
+				const num = Number(trimmed);
+				if (!Number.isFinite(num) || num < 0) {
+					handleChange("");
+					return;
+				}
+				const factor = 10 ** decimals;
+				const raw = Math.floor(num * factor + 0.5);
+				handleChange(String(raw));
+			};
 
-		// Check if amount exceeds balance (for withdraw/deposit)
-		const exceedsBalance =
-			paymentTokenInfo &&
-			value &&
-			(param.name === "amount") &&
-			((param.name === "amount" && paymentTokenInfo.userBalance !== null) ||
-				paymentTokenInfo.contractBalance !== null);
+			const balanceToCheck =
+				param.name === "amount" && paymentTokenInfo
+					? paymentTokenInfo.userBalance !== null
+						? paymentTokenInfo.userBalance
+						: paymentTokenInfo.contractBalance
+					: null;
+			const exceedsBalanceError =
+				param.name === "amount" &&
+				balanceToCheck !== null &&
+				value &&
+				BigInt(value) > balanceToCheck;
 
-		const balanceToCheck =
-			param.name === "amount" && paymentTokenInfo
-				? paymentTokenInfo.userBalance !== null
-					? paymentTokenInfo.userBalance
-					: paymentTokenInfo.contractBalance
-				: null;
-
-		const exceedsBalanceError =
-			exceedsBalance &&
-			balanceToCheck !== null &&
-			value &&
-			BigInt(value) > balanceToCheck;
-
-		return (
-			<div>
-				<div className="flex gap-2">
-					<div className="flex-1">
+			return (
+				<div>
+					<div className="flex gap-2 items-center">
 						<input
-							type="text"
-							value={value || ""}
-							onChange={(e) => handleChange(e.target.value)}
+							type="number"
+							step="any"
+							min="0"
+							value={tokenAmountHumanStr}
+							onChange={(e) => {
+								setTokenAmountHumanStr(e.target.value);
+								handleFloatChange(e.target.value);
+							}}
 							placeholder={param.placeholder || "0"}
 							className={`w-full rounded border px-2 py-1 text-xs ${
 								displayError || exceedsBalanceError
@@ -238,23 +248,44 @@ export function ParameterInput({
 									: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
 							}`}
 						/>
+						{paymentTokenInfo && (
+							<span className="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">
+								{paymentTokenInfo.symbol}
+							</span>
+						)}
 					</div>
-					{paymentTokenInfo && humanReadable && (
-						<div className="flex items-center text-xs text-neutral-600 dark:text-neutral-400 px-2 py-1 border border-neutral-300 rounded dark:border-neutral-700">
-							≈ {humanReadable} {paymentTokenInfo.symbol}
-						</div>
+					{param.name === "amount" && paymentTokenInfo && balanceToCheck !== null && (
+						<p className="mt-0.5 text-xs text-neutral-500">
+							Balance: {formatNumber(balanceToCheck.toString())} {paymentTokenInfo.symbol}
+						</p>
+					)}
+					{exceedsBalanceError && (
+						<p className="mt-0.5 text-xs text-red-600">
+							⚠️ Amount exceeds available balance
+						</p>
+					)}
+					{displayError && (
+						<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
 					)}
 				</div>
-				{paymentTokenInfo && balanceToCheck !== null && (
-					<p className="mt-0.5 text-xs text-neutral-500">
-						Balance: {formatNumber(balanceToCheck.toString())} {paymentTokenInfo.symbol}
-					</p>
-				)}
-				{exceedsBalanceError && (
-					<p className="mt-0.5 text-xs text-red-600">
-						⚠️ Amount exceeds available balance
-					</p>
-				)}
+			);
+		}
+
+		// Plain numeric (quantity, tokenId, q1, q2, refundFeeBps, etc.): no token equivalent
+		return (
+			<div>
+				<input
+					type="text"
+					inputMode="numeric"
+					value={value || ""}
+					onChange={(e) => handleChange(e.target.value)}
+					placeholder={param.placeholder || "0"}
+					className={`w-full rounded border px-2 py-1 text-xs ${
+						displayError
+							? "border-red-500 focus:border-red-500 focus:ring-red-500"
+							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+					}`}
+				/>
 				{displayError && (
 					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
 				)}
@@ -306,6 +337,28 @@ export function ParameterInput({
 					value={value || ""}
 					onChange={(e) => handleChange(e.target.value)}
 					placeholder={param.placeholder || ""}
+					className={`w-full rounded border px-2 py-1 text-xs ${
+						displayError
+							? "border-red-500 focus:border-red-500 focus:ring-red-500"
+							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+					}`}
+				/>
+				{displayError && (
+					<p className="mt-0.5 text-xs text-red-600">{displayError}</p>
+				)}
+			</div>
+		);
+	}
+
+	// bytes32 (role): string input, keccak256 ile bytes32'e dönüştürülür (örn. OPERATOR_ROLE)
+	if (param.type === "bytes32") {
+		return (
+			<div>
+				<input
+					type="text"
+					value={value || ""}
+					onChange={(e) => handleChange(e.target.value)}
+					placeholder={param.placeholder || "OPERATOR_ROLE"}
 					className={`w-full rounded border px-2 py-1 text-xs ${
 						displayError
 							? "border-red-500 focus:border-red-500 focus:ring-red-500"

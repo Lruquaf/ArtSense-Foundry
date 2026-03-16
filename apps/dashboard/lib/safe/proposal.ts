@@ -4,10 +4,11 @@
  * Creates and proposes Safe multisig transactions to the Safe Transaction Service.
  */
 
-import { getAddress, isAddress } from "viem";
+import { getAddress, isAddress, encodeFunctionData, encodePacked } from "viem";
 import { encodeTransaction, prepareTransactionParams } from "../tx-builder/encoding";
 import { getSafeAddress, SAFE_CONFIG } from "./config";
 import { getSafeSDK } from "./client";
+import { getSafeService } from "./service";
 import { getBrowserEthereumProvider } from "./browser-signer";
 import type { OwnerFunction } from "../tx-builder/types";
 import type { Wallet } from "thirdweb/wallets";
@@ -60,8 +61,8 @@ export function normalizeSafeTransactionDataForApi(data: Record<string, unknown>
 }
 
 /**
- * Propose transaction by calling Safe Transaction Service API directly.
- * This gives us access to the actual 422 response body for better error messages.
+ * Propose transaction to Safe Transaction Service.
+ * Uses SafeApiKit for correct API format; falls back to direct fetch for detailed error messages.
  */
 export async function proposeTransactionDirect(
 	safeAddress: string,
@@ -71,81 +72,87 @@ export async function proposeTransactionDirect(
 	senderSignature: string,
 	origin: string
 ): Promise<void> {
-	const txServiceBaseUrl = SAFE_CONFIG.TX_SERVICE_URL;
-	// API Kit uses path: /v2/safes/{address}/multisig-transactions/
-	// address is EIP-3770 validated; for Sepolia custom URL we use plain address
-	const safe = safeAddress.replace(/^[a-z]+:/i, ""); // strip chain prefix if present
-	const url = `${txServiceBaseUrl.replace(/\/$/, "")}/v2/safes/${safe}/multisig-transactions/`;
-
-	const normalizedData = checksumTransactionData(safeTransactionData);
+	const safe = safeAddress.replace(/^[a-z]+:/i, ""); // strip chain prefix
+	const safeChecksummed = isAddress(safe) ? getAddress(safe) : safe;
 	const senderChecksummed = isAddress(senderAddress) ? getAddress(senderAddress.replace(/^[a-z]+:/i, "")) : senderAddress.replace(/^[a-z]+:/i, "");
 
-	const body = {
-		...normalizedData,
-		contractTransactionHash: safeTxHash,
-		sender: senderChecksummed,
-		signature: senderSignature,
-		origin,
-	};
+	const normalizedData = checksumTransactionData(safeTransactionData);
 
-	const headers: Record<string, string> = {
-		Accept: "application/json",
-		"Content-Type": "application/json",
-	};
-	if (SAFE_CONFIG.API_KEY) {
-		headers["Authorization"] = `Bearer ${SAFE_CONFIG.API_KEY}`;
+	try {
+		await getSafeService().proposeTransaction({
+			safeAddress: safeChecksummed,
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SafeApiKit expects SafeTransactionData; our normalized data matches API format
+			safeTransactionData: normalizedData as any,
+			safeTxHash,
+			senderAddress: senderChecksummed,
+			senderSignature,
+			origin,
+		});
+		return;
+	} catch (error) {
+		const err = error as { response?: { status?: number }; message?: string };
+		const status = err?.response?.status;
+		const message = err?.message ?? String(error);
+		console.error("[proposeTransactionDirect] Safe API error:", { status, message, error });
+		throw new Error(`Safe API (${status ?? "error"}): ${message}`);
 	}
+}
 
-	const response = await fetch(url, {
-		method: "POST",
-		headers,
-		body: JSON.stringify(body),
+/** Encode Safe MultiSend inner bytes: op(1) + to(20) + value(32) + dataLen(32) + data */
+function encodeMultiSendInner(to: `0x${string}`, value: bigint, data: `0x${string}`): `0x${string}` {
+	const op = 0; // Call
+	const dataHex = data === "0x" ? "0x" : data;
+	const dataLen = (dataHex.length - 2) / 2;
+	return encodePacked(
+		["uint8", "address", "uint256", "uint256", "bytes"],
+		[op, to as `0x${string}`, value, BigInt(dataLen), dataHex as `0x${string}`]
+	) as `0x${string}`;
+}
+
+/**
+ * Build Safe transaction data for deposit: approve(contract, amount) + deposit(amount) via MultiSendCallOnly.
+ * Safe executes this with operation = DELEGATECALL so that msg.sender = Safe in both inner calls:
+ * 1) Token.approve(contract, amount) → allowance[Safe][contract] = amount
+ * 2) Contract.deposit(amount) → transferFrom(Safe, contract, amount)
+ * Exported for use in the propose modal to display batch details and decoded data.
+ */
+export function buildDepositBatchData(
+	contractAddress: `0x${string}`,
+	paymentTokenAddress: `0x${string}`,
+	amount: bigint
+): { to: string; data: string } {
+	const approveData = encodeFunctionData({
+		abi: [
+			{
+				type: "function",
+				name: "approve",
+				inputs: [
+					{ name: "spender", type: "address" },
+					{ name: "amount", type: "uint256" },
+				],
+				outputs: [{ type: "bool" }],
+			},
+		],
+		functionName: "approve",
+		args: [contractAddress, amount],
+	});
+	const depositData = encodeTransaction("deposit", [amount]);
+
+	const inner1 = encodeMultiSendInner(paymentTokenAddress, 0n, approveData as `0x${string}`);
+	const inner2 = encodeMultiSendInner(contractAddress, 0n, depositData as `0x${string}`);
+	const innerBytes = (inner1 + inner2.slice(2)) as `0x${string}`;
+
+	const multiSendCalldata = encodeFunctionData({
+		abi: [{ type: "function", name: "multiSend", inputs: [{ name: "transactions", type: "bytes" }], outputs: [] }],
+		functionName: "multiSend",
+		args: [innerBytes],
 	});
 
-	let json: Record<string, unknown> | null = null;
-	try {
-		json = await response.json();
-	} catch {
-		// ignore
-	}
-
-	if (response.ok) {
-		return;
-	}
-
-	// Build a clear error message from the API response
-	const status = response.status;
-	const detail = json?.detail;
-	const data = json?.data;
-	const message = json?.message;
-	const nonFieldErrors = json?.nonFieldErrors;
-	const signatureErrors = json?.signature;
-	const parts: string[] = [];
-	if (typeof detail === "string") parts.push(detail);
-	else if (Array.isArray(detail)) parts.push(detail.join("; "));
-	else if (typeof data === "string") parts.push(data);
-	else if (typeof message === "string") parts.push(message);
-	else if (Array.isArray(nonFieldErrors)) parts.push(nonFieldErrors.join("; "));
-	else if (Array.isArray(signatureErrors) && signatureErrors.length > 0) parts.push(signatureErrors.join("; "));
-	else if (typeof detail === "object" && detail !== null) parts.push(JSON.stringify(detail));
-	// Fallback: collect field-level validation errors e.g. { to: ["Address ... is not checksumed"] }
-	if (parts.length === 0 && json !== null) {
-		const fieldErrors: string[] = [];
-		for (const [field, val] of Object.entries(json)) {
-			if (Array.isArray(val) && val.length > 0) {
-				fieldErrors.push(`${field}: ${val.join(", ")}`);
-			} else if (typeof val === "string") {
-				fieldErrors.push(`${field}: ${val}`);
-			}
-		}
-		if (fieldErrors.length > 0) parts.push(fieldErrors.join("; "));
-	}
-
-	if (parts.length === 0) parts.push(response.statusText || `HTTP ${status}`);
-
-	const errorText = parts.join(" ");
-	console.error("[proposeSafeTransaction] API error response:", { status, url, body: json, requestBody: body });
-	throw new Error(`Safe API (${status}): ${errorText}`);
+	const multiSendCallOnlyAddress = getAddress(SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendCallOnlyAddress);
+	return {
+		to: multiSendCallOnlyAddress,
+		data: multiSendCalldata,
+	};
 }
 
 /**
@@ -155,12 +162,15 @@ export async function proposeTransactionDirect(
  * 2. Signs with current signer (proposer)
  * 3. Submits to Safe Transaction Service
  *
+ * For deposit: pass paymentTokenForDeposit to propose approve+deposit as a single batch (MultiSend).
+ *
  * @param contractAddress - ArtSenseV3 contract address (from SelectedContractContext)
  * @param signerAddress - Address of the proposer (must be a Safe owner)
  * @param functionName - Owner function name
  * @param paramValues - Parameter values
  * @param wallet - Optional Thirdweb wallet instance. If provided, uses its provider and chain.
  * @param chainId - Optional chain ID. If provided, uses this instead of detecting from wallet.
+ * @param options - Optional. For deposit: { paymentTokenForDeposit } to propose approve+deposit batch.
  * @returns Safe transaction hash (safeTxHash)
  */
 export async function proposeSafeTransaction(
@@ -169,7 +179,8 @@ export async function proposeSafeTransaction(
 	functionName: OwnerFunction,
 	paramValues: Record<string, unknown>,
 	wallet?: Wallet,
-	chainId?: number
+	chainId?: number,
+	options?: { paymentTokenForDeposit?: `0x${string}` }
 ): Promise<string> {
 	if (!contractAddress) {
 		throw new Error("Lütfen navbar'dan kontrat seçin");
@@ -182,20 +193,40 @@ export async function proposeSafeTransaction(
 
 	const provider = getBrowserEthereumProvider(wallet);
 
-	// Prepare and encode transaction
-	const params = prepareTransactionParams(functionName, paramValues);
-	const data = encodeTransaction(functionName, params);
+	let safeTransactionData: { to: string; value: string; data: string; operation: number };
+
+	if (functionName === "deposit") {
+		if (!options?.paymentTokenForDeposit) {
+			throw new Error("Önce kontratın payment token bilgisi yüklenmeli. Sayfayı yenileyip tekrar deneyin.");
+		}
+		const amount = BigInt((paramValues.amount as string) ?? "0");
+		if (amount <= 0n) {
+			throw new Error("Deposit amount must be greater than 0");
+		}
+		const batch = buildDepositBatchData(
+			contractAddress,
+			options.paymentTokenForDeposit,
+			amount
+		);
+		safeTransactionData = {
+			to: batch.to,
+			value: "0",
+			data: batch.data,
+			operation: 1, // DELEGATECALL so inner calls see msg.sender = Safe (approve + deposit)
+		};
+	} else {
+		const params = prepareTransactionParams(functionName, paramValues);
+		const data = encodeTransaction(functionName, params);
+		const toChecksummed = getAddress(contractAddress);
+		safeTransactionData = {
+			to: toChecksummed,
+			value: "0",
+			data,
+			operation: 0,
+		};
+	}
 
 	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
-
-	// Create Safe transaction (use checksummed address; Safe API requires EIP-55)
-	const toChecksummed = getAddress(contractAddress);
-	const safeTransactionData = {
-		to: toChecksummed,
-		value: "0",
-		data,
-		operation: 0, // OperationType.Call
-	};
 
 	const safeTransaction = await safeSdk.createTransaction({
 		transactions: [safeTransactionData],
@@ -273,6 +304,98 @@ export async function proposeSafeTransaction(
 		// proposeTransactionDirect throws with message like "Safe API (422): ..."
 		throw error;
 	}
+
+	return safeTxHash;
+}
+
+/**
+ * Propose a Safe batch transaction (multi-contract).
+ * Same function call is sent to each contract address.
+ * Uses Safe MultiSend for atomic execution.
+ *
+ * @param contractAddresses - ArtSenseV3 contract addresses (from known contracts list)
+ * @param signerAddress - Address of the proposer (must be a Safe owner)
+ * @param functionName - Owner function name (e.g. grantRole, revokeRole)
+ * @param paramValues - Parameter values (same for all contracts)
+ * @param wallet - Optional Thirdweb wallet instance
+ * @param chainId - Optional chain ID
+ * @returns Safe transaction hash (safeTxHash)
+ */
+export async function proposeSafeBatchTransaction(
+	contractAddresses: readonly `0x${string}`[],
+	signerAddress: string,
+	functionName: OwnerFunction,
+	paramValues: Record<string, unknown>,
+	wallet?: Wallet,
+	chainId?: number
+): Promise<string> {
+	if (!contractAddresses?.length) {
+		throw new Error("En az bir kontrat adresi gerekli");
+	}
+
+	const safeAddress = getSafeAddress();
+	if (!safeAddress) {
+		throw new Error("Safe address not configured. Set NEXT_PUBLIC_SAFE_ADDRESS");
+	}
+
+	const provider = getBrowserEthereumProvider(wallet);
+
+	// Prepare and encode transaction (same data for all contracts)
+	const params = prepareTransactionParams(functionName, paramValues);
+	const data = encodeTransaction(functionName, params);
+
+	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
+
+	// Create batch transaction - one call per contract
+	const transactions = contractAddresses.map((addr) => ({
+		to: getAddress(addr),
+		value: "0",
+		data,
+		operation: 0 as const,
+	}));
+
+	const safeTransaction = await safeSdk.createTransaction({
+		transactions,
+	});
+
+	const safeTxHash = await safeSdk.getTransactionHash(safeTransaction);
+
+	const rawData = safeTransaction.data as unknown as Record<string, unknown>;
+	const transactionDataForService = normalizeSafeTransactionDataForApi(rawData);
+
+	let signedSafeTransaction;
+	try {
+		signedSafeTransaction = await safeSdk.signTransaction(safeTransaction);
+	} catch (error: unknown) {
+		const err = error as { message?: string; code?: number };
+		const errorMessage = err?.message ?? String(error);
+		const errorCode = err?.code;
+		const isUserRejection =
+			errorCode === 4001 ||
+			errorMessage?.toLowerCase().includes("user rejected") ||
+			errorMessage?.toLowerCase().includes("user denied") ||
+			errorMessage?.toLowerCase().includes("rejected") ||
+			errorMessage?.toLowerCase().includes("denied");
+		if (isUserRejection) {
+			throw new Error("Transaction rejected by user in MetaMask");
+		}
+		console.error("[proposeSafeBatchTransaction] Signing error:", error);
+		throw error;
+	}
+
+	const signatureObj = signedSafeTransaction.getSignature(signerAddress);
+	if (!signatureObj?.data || typeof signatureObj.data !== "string") {
+		throw new Error("Could not get signature hex from signed transaction");
+	}
+
+	await proposeTransactionDirect(
+		safeAddress,
+		transactionDataForService,
+		safeTxHash,
+		signerAddress,
+		signatureObj.data,
+		"ArtSenseV3 Admin Dashboard (Role Batch)"
+	);
 
 	return safeTxHash;
 }

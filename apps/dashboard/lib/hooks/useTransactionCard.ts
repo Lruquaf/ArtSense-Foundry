@@ -5,12 +5,14 @@ import { validateParams } from "../tx-builder/validation";
 import { useTxBuilder, useGasEstimate } from "./index";
 import { useTransactionStatus } from "./useTransactionStatus";
 import { detectTransactionMode } from "../tx-builder/mode-detection";
-import { proposeSafeTransaction } from "../safe/proposal";
+import { proposeSafeTransaction, buildDepositBatchData } from "../safe/proposal";
 import { useSafeWallet } from "./useSafeWallet";
 import { isSafeSigner, getSafeAddress } from "../safe/config";
 import { generateDescription } from "../tx-builder/description";
 import { createAuditLog, updateAuditLog } from "../api";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { usePaymentToken } from "./usePaymentToken";
+import { formatContractError } from "../tx-builder/decode-revert";
 
 /**
  * useTransactionCard Hook
@@ -37,6 +39,7 @@ export function useTransactionCard(
 	const wallet = useActiveWallet();
 	const chain = useActiveWalletChain();
 	const { selectedContract } = useSelectedContract();
+	const { info: paymentTokenInfo } = usePaymentToken();
 	const { safeAddress, isSafeConnected } = useSafeWallet();
 	const { sendTransaction, isLoading, error } = useTxBuilder();
 	
@@ -59,6 +62,16 @@ export function useTransactionCard(
 	const { status: receiptStatus, error: receiptError } = useTransactionStatus(
 		transactionMode === "safe" && functionDef.requiresSafe ? null : txHash,
 	);
+
+	// renounceRole: callerConfirmation = bağlı cüzdan (read-only, otomatik sync)
+	useEffect(() => {
+		if (functionDef.name === "renounceRole" && account?.address) {
+			setParams((prev) => {
+				if (prev.callerConfirmation === account.address) return prev;
+				return { ...prev, callerConfirmation: account.address };
+			});
+		}
+	}, [functionDef.name, account?.address]);
 
 	// Memoize params key to detect actual changes
 	const paramsKey = useMemo(() => JSON.stringify(params), [params]);
@@ -187,7 +200,10 @@ export function useTransactionCard(
 					functionDef.name,
 					params,
 					wallet,
-					chain?.id
+					chain?.id,
+					functionDef.name === "deposit" && paymentTokenInfo?.address
+						? { paymentTokenForDeposit: paymentTokenInfo.address as `0x${string}` }
+						: undefined
 				);
 				hash = safeTxHash; // Use Safe transaction hash
 
@@ -213,6 +229,7 @@ export function useTransactionCard(
 					// Trigger immediate refresh for any active useAuditLog hooks
 					if (typeof window !== "undefined") {
 						window.dispatchEvent(new CustomEvent("audit_log_updated"));
+						window.dispatchEvent(new CustomEvent("safe_proposal_created"));
 					}
 				}
 
@@ -275,9 +292,9 @@ export function useTransactionCard(
 			}
 		} catch (err) {
 			setLocalTxStatus("error");
-			const errorMessage = err instanceof Error ? err.message : "Transaction failed";
+			const errorMessage = formatContractError(err);
 			setErrors({ _general: errorMessage });
-			console.error("Transaction error:", err);
+			console.error("Transaction error:", errorMessage);
 		}
 	};
 
@@ -316,6 +333,23 @@ export function useTransactionCard(
 		? error
 		: receiptError || error;
 
+	// For Safe propose deposit: batch (approve + deposit) for modal display
+	const depositBatch = useMemo(() => {
+		if (functionDef.name !== "deposit" || !selectedContract?.address || !paymentTokenInfo?.address) return null;
+		const amount = params.amount;
+		if (amount === undefined || amount === "") return null;
+		try {
+			const value = typeof amount === "bigint" ? amount : BigInt(String(amount));
+			return buildDepositBatchData(
+				selectedContract.address as `0x${string}`,
+				paymentTokenInfo.address as `0x${string}`,
+				value
+			);
+		} catch {
+			return null;
+		}
+	}, [functionDef.name, selectedContract?.address, paymentTokenInfo?.address, params.amount]);
+
 	// Sync audit log status with on-chain receipt for EOA transactions
 	useEffect(() => {
 		if (!txHash || functionDef.requiresSafe || !auditLogId || auditLogStatusSynced) {
@@ -353,7 +387,9 @@ export function useTransactionCard(
 		gasError,
 		isValid,
 		isLoading,
-		
+		/** When deposit + Safe: { to, data } for MultiSend (approve + deposit) for modal display */
+		depositBatch,
+
 		// Actions
 		handleParamChange,
 		handleExecute,

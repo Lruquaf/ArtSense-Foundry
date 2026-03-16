@@ -72,6 +72,18 @@ export async function markAlertAsRead(id: string): Promise<void> {
 }
 
 /**
+ * Tüm okunmamış alert'leri okundu olarak işaretler.
+ * PATCH /api/alerts/read-all endpoint'i tarafından çağrılır.
+ */
+export async function markAllAlertsAsRead(): Promise<number> {
+	const result = await prisma.alert.updateMany({
+		where: { readAt: null },
+		data: { readAt: new Date() },
+	});
+	return result.count;
+}
+
+/**
  * Alert'leri filtreli listeler.
  * GET /api/alerts endpoint'i için kullanılır.
  */

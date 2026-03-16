@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchAlerts, markAlertRead, type AlertItem } from "@/lib/api";
+import { fetchAlerts, markAlertRead, markAllAlertsRead, type AlertItem } from "@/lib/api";
 
 /** Reconnect backoff: 1s → 2s → 4s → 8s → 16s → 30s (sabit üst sınır) */
 const RECONNECT_BASE_MS = 1000;
@@ -45,10 +45,13 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 	const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	/** reconnectKey değişince useEffect yeniden çalışarak yeni EventSource açar */
 	const [reconnectKey, setReconnectKey] = useState(0);
+	/** onopen'ta çift fetch önlemek için son fetch zamanı */
+	const lastFetchAtRef = useRef<number>(0);
 	const apiBase = getApiBase();
 
 	const fetchAlertsData = useCallback(async () => {
 		if (!apiBase) return;
+		lastFetchAtRef.current = Date.now();
 		try {
 			setLoading(true);
 			const data = await fetchAlerts({
@@ -93,10 +96,14 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		sseRef.current = eventSource;
 
 		eventSource.onopen = () => {
-			// Başarılı bağlantıda sayacı sıfırla
 			reconnectAttemptRef.current = 0;
 			setConnected(true);
-			fetchAlertsData();
+			// İlk mount'taki useEffect zaten fetch yapıyor; birkaç saniye içinde tekrar istek atma
+			const now = Date.now();
+			if (now - lastFetchAtRef.current > 2000) {
+				lastFetchAtRef.current = now;
+				fetchAlertsData();
+			}
 		};
 
 		eventSource.onmessage = (e) => {
@@ -109,6 +116,10 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 							if (prev.some((p) => p.id === alert.id)) return prev;
 							return [alert, ...prev];
 						});
+					}
+					// Kontrat listesi kullanan hook'ların tek SSE ile güncellenmesi için (bağlantı tekrarı önlenir)
+					if (alert.code === "artsense_created" && typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("artsense_contract_created"));
 					}
 				}
 			} catch {
@@ -208,6 +219,20 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		}
 	}, []);
 
+	/** Tüm okunmamış alert'leri okundu olarak işaretler. */
+	const markAllAsRead = useCallback(async () => {
+		const readAt = new Date().toISOString();
+		setItems((prev) =>
+			prev.map((a) => (a.readAt ? a : { ...a, readAt })),
+		);
+		try {
+			await markAllAlertsRead();
+		} catch (err) {
+			console.error("[useAlertStream] markAllAsRead failed:", err);
+			fetchAlertsData();
+		}
+	}, [fetchAlertsData]);
+
 	return {
 		items,
 		total,
@@ -219,5 +244,6 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		refetch: fetchAlertsData,
 		loadMore,
 		markAsRead,
+		markAllAsRead,
 	};
 }

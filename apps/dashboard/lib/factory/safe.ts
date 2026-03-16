@@ -6,6 +6,18 @@ import { getSafeSDK } from "@/lib/safe/client";
 import { getSafeAddress } from "@/lib/safe/config";
 import type { FactoryInitFormValues } from "@/components/factory/FactoryInitForm";
 
+const TOKEN_DECIMALS = 6; // ArtSenseV3 payment token (e.g. USDC)
+
+function parseTokenAmountToRaw(value: string): bigint {
+	const trimmed = value.trim();
+	if (!trimmed) return 0n;
+	const num = Number(trimmed);
+	if (!Number.isFinite(num) || num < 0) return 0n;
+	const factor = 10 ** TOKEN_DECIMALS;
+	const raw = Math.floor(num * factor + 0.5);
+	return BigInt(raw);
+}
+
 // Reuse helpers from Safe proposal module
 import {
 	normalizeSafeTransactionDataForApi,
@@ -34,8 +46,8 @@ export function buildInitParams(values: FactoryInitFormValues) {
 		maxPerWallet: BigInt(values.maxPerWallet),
 		preSaleQty: BigInt(values.preSaleQty),
 		openSaleQty: BigInt(values.openSaleQty),
-		preSalePrice: BigInt(values.preSalePrice),
-		openSalePrice: BigInt(values.openSalePrice),
+		preSalePrice: parseTokenAmountToRaw(values.preSalePrice),
+		openSalePrice: parseTokenAmountToRaw(values.openSalePrice),
 	} as const;
 }
 

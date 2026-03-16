@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
@@ -113,8 +114,16 @@ async function fetchKnownContractsFromApi(): Promise<ArtSenseContractItem[] | nu
  * Önce Worker API'den (known contracts – DB) alır; yeni deploy'larda webhook/sync ile otomatik güncellenir.
  * API ulaşılamazsa veya boşsa Factory kontratından getAllArtSense ile yedek alır.
  */
+/** Events veya Factory sekmesinde miyiz? Bu sekmelerde events/stream açılır; Actions'ta açılmaz (pending azaltmak için). */
+function useIsEventsOrFactoryPage(): boolean {
+	const pathname = usePathname();
+	if (!pathname) return false;
+	return pathname === "/events" || pathname.startsWith("/events/") || pathname === "/factory" || pathname.startsWith("/factory/");
+}
+
 export function useArtSenseContractList() {
 	const queryClient = useQueryClient();
+	const isEventsOrFactoryPage = useIsEventsOrFactoryPage();
 	const query = useQuery({
 		queryKey: ["artsense-contract-list"],
 		queryFn: async (): Promise<ArtSenseContractItem[]> => {
@@ -128,41 +137,23 @@ export function useArtSenseContractList() {
 	// Sıralama zaten en yeni en başta (b.deployedAt - a.deployedAt)
 	const lastContract = list.length > 0 ? list[0] : null;
 
-	// ArtSenseCreated eventi veya artsense_created alert'i geldiğinde kontrat listesini yenile
-	const alertSseRef = useRef<EventSource | null>(null);
 	const eventSseRef = useRef<EventSource | null>(null);
+
+	// ArtSenseCreated eventi veya artsense_created alert'i geldiğinde kontrat listesini yenile.
+	// alerts/stream tek bağlantıyı AlertsSidebar (useAlertStream) kullanıyor; artsense_created
+	// orada gelince global event fırlatılıyor, burada dinliyoruz (bağlantı tekrarı önlenir).
 	useEffect(() => {
-		const apiBase = getApiBase();
-		if (!apiBase || typeof window === "undefined") return;
-
-		const url = `${apiBase.replace(/\/$/, "")}/api/alerts/stream`;
-		const eventSource = new EventSource(url);
-		alertSseRef.current = eventSource;
-
-		eventSource.onmessage = (e) => {
-			try {
-				const data = JSON.parse(e.data);
-				if (
-					data.type === "newAlert" &&
-					data.alert?.code === "artsense_created"
-				) {
-					queryClient.invalidateQueries({
-						queryKey: ["artsense-contract-list"],
-					});
-				}
-			} catch {
-				// ignore
-			}
+		if (typeof window === "undefined") return;
+		const handler = () => {
+			queryClient.invalidateQueries({ queryKey: ["artsense-contract-list"] });
 		};
-
-		return () => {
-			eventSource.close();
-			alertSseRef.current = null;
-		};
+		window.addEventListener("artsense_contract_created", handler);
+		return () => window.removeEventListener("artsense_contract_created", handler);
 	}, [queryClient]);
 
-	// Factory ArtSenseCreated eventleri için SSE (contracts stream)
+	// Factory ArtSenseCreated eventleri için SSE – sadece Events ve Factory sekmelerinde (Actions'ta pending önlemek için kapalı)
 	useEffect(() => {
+		if (!isEventsOrFactoryPage) return;
 		const apiBase = getApiBase();
 		if (!apiBase || typeof window === "undefined") return;
 
@@ -190,7 +181,7 @@ export function useArtSenseContractList() {
 			eventSource.close();
 			eventSseRef.current = null;
 		};
-	}, [queryClient]);
+	}, [queryClient, isEventsOrFactoryPage]);
 
 	return {
 		list,

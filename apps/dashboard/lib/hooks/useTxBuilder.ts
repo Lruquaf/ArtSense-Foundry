@@ -1,11 +1,13 @@
 import { useState, useCallback } from "react";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
-import { sendTransaction as thirdwebSendTransaction, prepareTransaction } from "thirdweb";
-import { encodeTransaction, prepareTransactionParams } from "../tx-builder/encoding";
+import { sendTransaction as thirdwebSendTransaction, getContract, prepareContractCall } from "thirdweb";
+import { prepareTransactionParams } from "../tx-builder/encoding";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import { validateParams } from "../tx-builder/validation";
 import type { FunctionDefinition } from "../tx-builder/types";
 import { getClient } from "../web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { formatContractError } from "../tx-builder/decode-revert";
 
 export function useTxBuilder() {
 	const account = useActiveAccount();
@@ -53,26 +55,27 @@ export function useTxBuilder() {
 				// Step 3: Prepare parameters (convert to correct types)
 				const params = prepareTransactionParams(functionDef.name, paramValues);
 
-				// Step 4: Encode transaction data
-				const data = encodeTransaction(functionDef.name, params);
-
-				// Step 5: Get contract address from context
+				// Step 4: Get contract address from context
 				const contractAddress = selectedContract?.address;
 				if (!contractAddress) {
 					throw new Error("Lütfen navbar'dan kontrat seçin");
 				}
 
-				// Step 6: Prepare transaction using thirdweb's prepareTransaction
-				// This ensures the transaction object is properly formatted with chain info
-				const preparedTx = prepareTransaction({
+				// Step 5: Use prepareContractCall so thirdweb/viem get the full ABI (including custom errors).
+				// That way estimateGas revert is decoded with our ABI instead of "not found on ABI".
+				const contract = getContract({
 					client,
 					chain,
-					to: contractAddress as `0x${string}`,
-					data: data as `0x${string}`,
-					value: 0n,
+					address: contractAddress as `0x${string}`,
+					abi: ArtSenseV3ABI,
+				});
+				const preparedTx = prepareContractCall({
+					contract,
+					method: functionDef.name,
+					params,
 				});
 
-				// Step 7: Send transaction using thirdweb
+				// Step 6: Send transaction using thirdweb
 				const tx = await thirdwebSendTransaction({
 					account,
 					transaction: preparedTx,
@@ -80,23 +83,9 @@ export function useTxBuilder() {
 
 				return tx.transactionHash;
 			} catch (err) {
-				const errorMessage =
-					err instanceof Error ? err.message : "Unknown error";
+				const errorMessage = formatContractError(err);
 				setError(errorMessage);
-				console.error("[useTxBuilder] Transaction failed:", {
-					functionName: functionDef?.name,
-					error: errorMessage,
-					paramValues,
-					hasAccount: !!account,
-					hasChain: !!chain,
-					hasClient: !!client,
-					chainId: chain?.id,
-					chainName: chain?.name,
-					chainType: typeof chain,
-					chainConstructor: chain?.constructor?.name,
-					chainKeys: chain ? Object.keys(chain) : [],
-					chainStringified: chain ? JSON.stringify(chain, null, 2) : "null",
-				});
+				console.error("[useTxBuilder] Transaction failed:", functionDef?.name, errorMessage);
 				throw err;
 			} finally {
 				setIsLoading(false);

@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import type { FunctionDefinition } from "@/lib/tx-builder/types";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
-import { generateBatchDescription } from "@/lib/tx-builder/description";
+import { generateBatchDescription, generateRoleBatchDescription } from "@/lib/tx-builder/description";
+import type { ArtSenseContractItem } from "@/lib/hooks/useArtSenseContractList";
 
 interface BatchTransactionModalProps {
 	isOpen: boolean;
@@ -13,6 +14,12 @@ interface BatchTransactionModalProps {
 	onConfirm: (note?: string) => Promise<void> | void;
 	isLoading?: boolean;
 	error?: string | null;
+	/** multi-contract: role batch across all known contracts */
+	batchModeType?: "multi-row" | "multi-contract";
+	/** Contract list for multi-contract mode */
+	contractList?: ArtSenseContractItem[];
+	/** Safe flow: proposal instead of direct execute */
+	isSafeFlow?: boolean;
 }
 
 function shortenAddress(address: string): string {
@@ -39,9 +46,14 @@ export function BatchTransactionModal({
 	onConfirm,
 	isLoading = false,
 	error = null,
+	batchModeType = "multi-row",
+	contractList = [],
+	isSafeFlow = false,
 }: BatchTransactionModalProps) {
 	const { selectedContract } = useSelectedContract();
 	const [note, setNote] = useState<string>("");
+
+	const isMultiContract = batchModeType === "multi-contract" && contractList.length > 0;
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -62,10 +74,12 @@ export function BatchTransactionModal({
 
 	if (!isOpen) return null;
 
-	const contractAddress = selectedContract?.address ?? "";
-	const contractName = selectedContract?.name ?? "";
-	const contractSymbol = selectedContract?.symbol ?? "";
-	const description = generateBatchDescription(functionDef.name, paramRows);
+	const contractAddress = isMultiContract ? contractList[0]?.artsense ?? "" : (selectedContract?.address ?? "");
+	const contractName = isMultiContract ? contractList[0]?.name ?? "" : (selectedContract?.name ?? "");
+	const contractSymbol = isMultiContract ? contractList[0]?.symbol ?? "" : (selectedContract?.symbol ?? "");
+	const description = isMultiContract
+		? generateRoleBatchDescription(functionDef.name, contractList.length)
+		: generateBatchDescription(functionDef.name, paramRows);
 
 	return (
 		<div
@@ -81,10 +95,12 @@ export function BatchTransactionModal({
 				<div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between z-10">
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
-							Review & Execute Batch Transaction
+							{isSafeFlow ? "Review & Propose Batch Transaction" : "Review & Execute Batch Transaction"}
 						</h2>
 						<p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-							İşlem detaylarını kontrol edin; onay sonrası audit log’a kaydedilir.
+							{isSafeFlow
+								? "İşlem detaylarını kontrol edin; onay sonrası Safe’e proposal olarak gönderilir."
+								: "İşlem detaylarını kontrol edin; onay sonrası audit log’a kaydedilir."}
 						</p>
 					</div>
 					{!isLoading && (
@@ -110,16 +126,24 @@ export function BatchTransactionModal({
 					{/* Contract Info */}
 					<div>
 						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
-							Contract
+							{isMultiContract ? "Kontratlar" : "Contract"}
 						</h3>
-						<p className="text-sm text-neutral-900 dark:text-neutral-100">
-							{contractName || "Unknown contract"}
-							{contractSymbol ? ` (${contractSymbol})` : ""}
-						</p>
-						{contractAddress && (
-							<p className="text-xs font-mono text-neutral-500 dark:text-neutral-400 mt-1">
-								{contractAddress}
+						{isMultiContract ? (
+							<p className="text-sm text-neutral-900 dark:text-neutral-100">
+								{contractList.length} kontrata uygulanacak
 							</p>
+						) : (
+							<>
+								<p className="text-sm text-neutral-900 dark:text-neutral-100">
+									{contractName || "Unknown contract"}
+									{contractSymbol ? ` (${contractSymbol})` : ""}
+								</p>
+								{contractAddress && (
+									<p className="text-xs font-mono text-neutral-500 dark:text-neutral-400 mt-1">
+										{contractAddress}
+									</p>
+								)}
+							</>
 						)}
 					</div>
 
@@ -138,7 +162,7 @@ export function BatchTransactionModal({
 							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Batch:</span>
 								<span className="text-sm text-neutral-900 dark:text-neutral-100">
-									{paramRows.length} işlem
+									{isMultiContract ? `${contractList.length} kontrat` : `${paramRows.length} işlem`}
 								</span>
 							</div>
 							{functionDef.description && (
@@ -152,48 +176,89 @@ export function BatchTransactionModal({
 						</div>
 					</div>
 
-					{/* Batch rows summary */}
+					{/* Batch rows / Contract list summary */}
 					<div>
 						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
-							İşlem listesi
+							{isMultiContract ? "Kontrat listesi" : "İşlem listesi"}
 						</h3>
 						<div className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden max-h-48 overflow-y-auto">
-							<table className="w-full text-xs">
-								<thead className="bg-neutral-100 dark:bg-neutral-800 sticky top-0">
-									<tr>
-										<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300 w-8">
-											#
-										</th>
-										{functionDef.params.map((p) => (
-											<th
-												key={p.name}
-												className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300"
-											>
-												{p.name}
+							{isMultiContract ? (
+								<table className="w-full text-xs">
+									<thead className="bg-neutral-100 dark:bg-neutral-800 sticky top-0">
+										<tr>
+											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300 w-8">
+												#
 											</th>
-										))}
-									</tr>
-								</thead>
-								<tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
-									{paramRows.map((row, index) => (
-										<tr key={index} className="bg-white dark:bg-neutral-900">
-											<td className="py-1.5 px-3 text-neutral-500 dark:text-neutral-400">
-												{index + 1}
-											</td>
-											{functionDef.params.map((p) => (
-												<td
-													key={p.name}
-													className="py-1.5 px-3 font-mono text-neutral-800 dark:text-neutral-200 break-all"
-												>
-													{formatValue(row[p.name])}
+											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300">
+												Adres
+											</th>
+											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300">
+												İsim
+											</th>
+										</tr>
+									</thead>
+									<tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+										{contractList.map((c, index) => (
+											<tr key={c.artsense} className="bg-white dark:bg-neutral-900">
+												<td className="py-1.5 px-3 text-neutral-500 dark:text-neutral-400">
+													{index + 1}
 												</td>
+												<td className="py-1.5 px-3 font-mono text-neutral-800 dark:text-neutral-200 break-all">
+													{c.artsense}
+												</td>
+												<td className="py-1.5 px-3 text-neutral-800 dark:text-neutral-200">
+													{c.name || "-"}
+												</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							) : (
+								<table className="w-full text-xs">
+									<thead className="bg-neutral-100 dark:bg-neutral-800 sticky top-0">
+										<tr>
+											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300 w-8">
+												#
+											</th>
+											{functionDef.params.map((p) => (
+												<th
+													key={p.name}
+													className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300"
+												>
+													{p.name}
+												</th>
 											))}
 										</tr>
-									))}
-								</tbody>
-							</table>
+									</thead>
+									<tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+										{paramRows.map((row, index) => (
+											<tr key={index} className="bg-white dark:bg-neutral-900">
+												<td className="py-1.5 px-3 text-neutral-500 dark:text-neutral-400">
+													{index + 1}
+												</td>
+												{functionDef.params.map((p) => (
+													<td
+														key={p.name}
+														className="py-1.5 px-3 font-mono text-neutral-800 dark:text-neutral-200 break-all"
+													>
+														{formatValue(row[p.name])}
+													</td>
+												))}
+											</tr>
+										))}
+									</tbody>
+								</table>
+							)}
 						</div>
 						<p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+							{isMultiContract && paramRows.length > 0 && (
+								<span className="mr-2">
+									Parametreler: {Object.entries(paramRows[0])
+										.filter(([k]) => k !== "_contractAddress")
+										.map(([k, v]) => `${k}=${formatValue(v)}`)
+										.join(", ")}
+								</span>
+							)}
 							Özet: {description}
 						</p>
 					</div>
@@ -230,11 +295,25 @@ export function BatchTransactionModal({
 						{isLoading ? "İşleniyor..." : "İptal"}
 					</button>
 					<button
-						onClick={() => onConfirm(note || undefined)}
+						onClick={async () => {
+							try {
+								await onConfirm(note || undefined);
+							} catch (e) {
+								console.error("[BatchTransactionModal] onConfirm error:", e);
+							}
+						}}
 						disabled={isLoading}
-						className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+						className={`px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+							isSafeFlow ? "bg-green-600 hover:bg-green-700" : "bg-blue-600 hover:bg-blue-700"
+						}`}
 					>
-						{isLoading ? "Gönderiliyor..." : "Onayla ve batch gönder"}
+						{isLoading
+							? isSafeFlow
+								? "Propose ediliyor..."
+								: "Gönderiliyor..."
+							: isSafeFlow
+								? "Propose Transaction"
+								: "Onayla ve batch gönder"}
 					</button>
 				</div>
 			</div>

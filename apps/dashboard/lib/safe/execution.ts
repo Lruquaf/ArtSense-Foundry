@@ -11,6 +11,7 @@ import { getSafeService } from "./service";
 import { getBrowserEthereumProvider, getChainIdFromWallet } from "./browser-signer";
 import { SAFE_CONFIG } from "./config";
 import type { Wallet } from "thirdweb/wallets";
+import { formatContractError } from "../tx-builder/decode-revert";
 
 /**
  * Execute a Safe transaction
@@ -118,7 +119,7 @@ export async function executeSafeTransaction(
 			);
 			return hash;
 		} catch (directError) {
-			const reason = parseRevertReason(directError);
+			const reason = parseRevertReason(directError) || formatContractError(directError);
 			const isUserRejection =
 				directError instanceof Error &&
 				(directError.message.toLowerCase().includes("user rejected") ||
@@ -141,7 +142,7 @@ export async function executeSafeTransaction(
 					reason,
 				);
 			} else if (reason) {
-				throw new Error(`Transaction execution failed: ${reason}`);
+				throw new Error(reason);
 			} else {
 				console.warn("[executeSafeTransaction] Path1 failed without decoded reason, falling back to Protocol Kit path:", directError);
 			}
@@ -231,9 +232,9 @@ export async function executeSafeTransaction(
 				throw new Error("Transaction rejected by user in MetaMask");
 			}
 
-			const revertReason = parseRevertReason(execError);
+			const revertReason = parseRevertReason(execError) || formatContractError(execError);
 			if (revertReason) {
-				throw new Error(`Transaction execution failed: ${revertReason}`);
+				throw new Error(revertReason);
 			}
 			throw execError;
 		}

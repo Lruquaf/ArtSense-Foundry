@@ -39,6 +39,7 @@ import { executeSafeTransaction } from "../safe/execution";
 import { deleteProposalTransaction } from "../safe/service";
 import { proposeRejectionTransaction } from "../safe/proposal";
 import { isSafeSigner } from "../safe/config";
+import { formatContractError } from "../tx-builder/decode-revert";
 
 interface UseSafeTransactionState {
 	isSigning: boolean;
@@ -205,10 +206,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				}));
 				return txHash;
 			} catch (error) {
-				const errorMessage =
-					error instanceof Error
-						? error.message
-						: "Failed to execute transaction";
+				const errorMessage = formatContractError(error);
 				console.error("[useSafeTransaction] Execute error:", error);
 				setState((prev) => ({
 					...prev,

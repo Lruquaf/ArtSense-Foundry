@@ -64,9 +64,10 @@ function AlertsSidebarContent() {
 	const previousItemsRef = useRef<Set<string>>(new Set());
 	const flashTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-	// Tüm seviyelerdeki son alert'leri göster (en son 10 alert)
-	const recentAlerts = alertsItems.slice(0, 10);
-	const unreadCount = recentAlerts.filter((a) => a.readAt === null).length;
+	// Sadece okunmamış alert'leri listele (en son 10)
+	const unreadAlerts = alertsItems.filter((a) => a.readAt === null);
+	const recentAlerts = unreadAlerts.slice(0, 10);
+	const unreadCount = unreadAlerts.length;
 
 	// Yeni, okunmamış alert geldiğinde yanıp sönme efekti – her yeni id için tetiklenir
 	useEffect(() => {
@@ -153,18 +154,13 @@ function AlertsSidebarContent() {
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
 							Latest Alerts
 						</h2>
-						{recentAlerts.length > 0 && (
+						{unreadCount > 0 && (
 							<span className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
 								isFlashing && flashSeverity
 									? SEVERITY_CONFIG[flashSeverity]?.className || "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
 									: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
 							}`}>
-								{recentAlerts.length}
-							</span>
-						)}
-						{unreadCount > 0 && (
-							<span className="inline-flex items-center justify-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300">
-								{unreadCount} yeni
+								{unreadCount} okunmamış
 							</span>
 						)}
 					</div>
@@ -176,7 +172,7 @@ function AlertsSidebarContent() {
 						</Link>
 					</div>
 					<p className="text-xs text-neutral-500 dark:text-neutral-400">
-						Son 10 alert (tüm seviyeler)
+						Sadece okunmamış alertler
 					</p>
 				</div>
 				
@@ -185,7 +181,7 @@ function AlertsSidebarContent() {
 					{recentAlerts.length === 0 ? (
 						<div className="rounded-lg border border-neutral-200 bg-neutral-50 p-6 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
 							<p className="text-sm text-neutral-500 dark:text-neutral-400">
-								Henüz alert yok
+								Okunmamış alert yok
 							</p>
 						</div>
 					) : (

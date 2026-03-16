@@ -5,6 +5,7 @@ import type { SafeProposal } from "@/lib/hooks/useSafeProposals";
 import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { SafeTransactionModal } from "./SafeTransactionModal";
 import { ContractLabel } from "../ContractLabel";
+import { generateRoleBatchDescription } from "@/lib/tx-builder/description";
 
 const SAFE_APP_BASE = "https://app.safe.global";
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -149,7 +150,10 @@ export function SafeProposalCard({
 			(s) => s.toLowerCase() === currentSigner.toLowerCase()
 		);
 
-	const displayName = proposal.functionName ?? "Unknown";
+	const displayName =
+		proposal.isBatch && proposal.contractCount && proposal.functionName
+			? generateRoleBatchDescription(proposal.functionName, proposal.contractCount)
+			: (proposal.functionName ?? "Unknown");
 	const threshold = SAFE_CONFIG.THRESHOLD;
 	const isExecuted = !!executedTxHash;
 
@@ -228,14 +232,21 @@ export function SafeProposalCard({
 					<h3 className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
 						{displayName}
 					</h3>
-					{/* Contract info */}
+					{/* Contract info: batch için özet, tek kontrat için detay */}
 					{proposal.to && (
 						<div className="mt-1">
-							<ContractLabel
-								address={proposal.to as `0x${string}`}
-								name={proposal.contractName ?? undefined}
-								symbol={proposal.contractSymbol ?? undefined}
-							/>
+							{proposal.isBatch && proposal.contractCount ? (
+								<div className="text-xs text-neutral-600 dark:text-neutral-400">
+									<span className="font-medium">Batch:</span>{" "}
+									{proposal.contractCount} kontrat
+								</div>
+							) : (
+								<ContractLabel
+									address={proposal.to as `0x${string}`}
+									name={proposal.contractName ?? undefined}
+									symbol={proposal.contractSymbol ?? undefined}
+								/>
+							)}
 						</div>
 					)}
 					<div className="mt-0.5 flex items-center gap-2 flex-wrap">

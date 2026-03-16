@@ -50,3 +50,16 @@ export function generateBatchDescription(
 	return n > 0 ? `${String(functionName)} (batch × ${n})` : String(functionName);
 }
 
+/**
+ * Description for role batch (multi-contract) operations.
+ * e.g. "grantRole (batch × 5 contracts)"
+ */
+export function generateRoleBatchDescription(
+	functionName: OwnerFunction | string,
+	contractCount: number
+): string {
+	return contractCount > 0
+		? `${String(functionName)} (batch × ${contractCount} contracts)`
+		: String(functionName);
+}
+

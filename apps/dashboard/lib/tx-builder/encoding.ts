@@ -127,3 +127,67 @@ export function buildBatchCallsForEIP5792(
 		});
 	});
 }
+
+/**
+ * Build an array of PreparedTransaction for multi-contract batch execution.
+ * Same calldata (function + params) is sent to each contract address.
+ * Used for role batch mode (grantRole, revokeRole, renounceRole across all known contracts).
+ */
+export function buildMultiContractBatchTransactions(
+	client: Parameters<typeof prepareTransaction>[0]["client"],
+	chain: Parameters<typeof prepareTransaction>[0]["chain"],
+	contractAddresses: readonly `0x${string}`[],
+	functionName: OwnerFunction,
+	paramValues: Record<string, any>
+): ReturnType<typeof prepareTransaction>[] {
+	const functionDef = FUNCTION_DEFINITIONS[functionName];
+	if (!functionDef) {
+		throw new Error(`Unknown function: ${functionName}`);
+	}
+
+	const params = prepareTransactionParams(functionName, paramValues);
+	const data = encodeTransaction(functionName, params);
+
+	return contractAddresses.map((to) =>
+		prepareTransaction({
+			client,
+			chain,
+			to,
+			data: data as `0x${string}`,
+			value: 0n,
+		})
+	);
+}
+
+/**
+ * Build EIP-5792 compatible calls for multi-contract batch.
+ * Same function call to each contract address.
+ */
+export function buildMultiContractBatchCallsForEIP5792(
+	client: Parameters<typeof getContract>[0]["client"],
+	chain: Parameters<typeof getContract>[0]["chain"],
+	contractAddresses: readonly `0x${string}`[],
+	functionName: OwnerFunction,
+	paramValues: Record<string, any>
+): ReturnType<typeof prepareContractCall>[] {
+	const functionDef = FUNCTION_DEFINITIONS[functionName];
+	if (!functionDef) {
+		throw new Error(`Unknown function: ${functionName}`);
+	}
+
+	const params = prepareTransactionParams(functionName, paramValues);
+
+	return contractAddresses.map((address) => {
+		const contract = getContract({
+			client,
+			chain,
+			address,
+			abi: ArtSenseV3ABI,
+		});
+		return prepareContractCall({
+			contract,
+			method: functionName,
+			params,
+		});
+	});
+}

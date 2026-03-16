@@ -35,6 +35,8 @@ export interface FunctionParam {
 	type: "address" | "uint256" | "uint96" | "bool" | "string" | "bytes32";
 	description?: string;
 	placeholder?: string;
+	/** If true, input is shown as float (human-readable) and converted with decimals for encoding */
+	tokenAmount?: boolean;
 	validation?: (value: any) => ValidationResult;
 }
 
@@ -60,6 +62,11 @@ export interface FunctionDefinition {
 	 * In batch mode, multiple rows can be submitted in one go (EIP-7702 / smart wallet batch).
 	 */
 	supportsBatchMode?: boolean;
+	/**
+	 * Batch mode type. "multi-row" = multiple param rows to same contract (default).
+	 * "multi-contract" = same params applied to all known contracts (role batch).
+	 */
+	batchModeType?: "multi-row" | "multi-contract";
 }
 
 export interface TransactionPreview {

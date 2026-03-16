@@ -75,6 +75,22 @@ export function validateString(value: string): ValidationResult {
 	return { valid: true };
 }
 
+export function validateBytes32(value: string): ValidationResult {
+	if (!value || value.trim() === "") {
+		return { valid: false, error: "Role adı gereklidir (örn. OPERATOR_ROLE)" };
+	}
+	// String input: any non-empty string is valid (will be hashed via keccak256)
+	// Hex input: 0x + 64 hex chars also accepted
+	const trimmed = value.trim();
+	if (trimmed.startsWith("0x") && !/^0x[0-9a-fA-F]{64}$/.test(trimmed)) {
+		return {
+			valid: false,
+			error: "Invalid hex: must be 0x followed by 64 hex characters",
+		};
+	}
+	return { valid: true };
+}
+
 export function validateDueDate(value: string): ValidationResult {
 	const uint256Result = validateUint256(value);
 	if (!uint256Result.valid) {
@@ -135,6 +151,8 @@ export function validateParam(
 			return validateBool(value);
 		case "string":
 			return validateString(String(value));
+		case "bytes32":
+			return validateBytes32(String(value));
 		default:
 			return { valid: false, error: `Unknown parameter type: ${param.type}` };
 	}

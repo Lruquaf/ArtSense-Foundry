@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FactoryInitFormValues } from "./FactoryInitForm";
 import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
+import { formatContractError } from "@/lib/tx-builder/decode-revert";
 
 const SAFE_APP_BASE = "https://app.safe.global";
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
@@ -39,8 +40,8 @@ const PARAM_LABELS: Record<keyof FactoryInitFormValues, string> = {
 	preSaleQty: "Pre-sale Qty",
 	openSaleQty: "Open-sale Qty",
 	maxPerWallet: "Max per Wallet",
-	preSalePrice: "Pre-sale Price (wei)",
-	openSalePrice: "Open-sale Price (wei)",
+	preSalePrice: "Pre-sale Price",
+	openSalePrice: "Open-sale Price",
 	refundFeeBps: "Refund Fee (bps)",
 };
 
@@ -90,7 +91,7 @@ export function FactoryProposalModal({
 			await onConfirm(note || undefined);
 			setIsProcessing(false);
 		} catch (err) {
-			setLocalError(err instanceof Error ? err.message : "Transaction failed");
+			setLocalError(formatContractError(err));
 			setIsProcessing(false);
 		}
 	};

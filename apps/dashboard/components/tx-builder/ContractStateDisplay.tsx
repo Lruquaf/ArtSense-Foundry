@@ -1,7 +1,7 @@
 "use client";
 
 import { useContractState } from "@/lib/hooks";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatUnits } from "@/lib/format";
 import type { FunctionDefinition } from "@/lib/tx-builder/types";
 
 interface ContractStateDisplayProps {
@@ -38,32 +38,52 @@ export function ContractStateDisplay({ functionDef }: ContractStateDisplayProps)
 		);
 	}
 
+	/** Human-readable label for state keys */
+	const stateLabel: Record<string, string> = {
+		contractPaymentTokenBalance: "Payment token balance (contract)",
+		excludedWallets: "Limit dışı adresler",
+		preSaleQuantity: "preSaleQuantity",
+		openSaleQuantity: "openSaleQuantity",
+		preSalePrice: "preSalePrice",
+		openSalePrice: "openSalePrice",
+		paused: "Durum",
+	};
+
 	const formatValue = (key: string, value: any): string => {
 		if (value === null || value === undefined) {
 			return "N/A";
 		}
 
 		if (typeof value === "boolean") {
+			if (key === "paused") {
+				return value ? "⏸ Duraklatıldı (Paused)" : "▶ Aktif (Unpaused)";
+			}
 			return value ? "✓ Enabled" : "✗ Disabled";
 		}
 
+		if (key === "excludedWallets" && Array.isArray(value)) {
+			const n = value.length;
+			if (n === 0) return "0 adres";
+			return `${n} adres`;
+		}
+
 		if (typeof value === "bigint") {
-			// Format based on the key
+			// Full date/time for dueDate
 			if (key.includes("Date") || key === "dueDate") {
 				const date = new Date(Number(value) * 1000);
-				const now = Date.now();
-				const diff = Number(value) * 1000 - now;
-				const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-				const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-				
-				if (diff < 0) {
-					return `Expired (${date.toLocaleDateString()})`;
-				}
-				return `${days}d ${hours}h remaining (${date.toLocaleDateString()})`;
+				return date.toLocaleString("tr-TR", {
+					dateStyle: "medium",
+					timeStyle: "medium",
+				});
 			}
 
 			if (key === "refundFeeBps") {
 				return `${Number(value) / 100}%`;
+			}
+
+			// Token amount fields: human-readable (6 decimals)
+			if (key === "preSalePrice" || key === "openSalePrice" || key === "contractPaymentTokenBalance") {
+				return formatUnits(value, 6);
 			}
 
 			return formatNumber(value.toString());
@@ -84,12 +104,13 @@ export function ContractStateDisplay({ functionDef }: ContractStateDisplayProps)
 			<div className="space-y-1">
 				{functionDef.readChecks.map((check) => {
 					const value = state[check];
+					const label = stateLabel[check] ?? check;
 					return (
 						<div
 							key={check}
 							className="flex items-start justify-between gap-2 text-blue-800 dark:text-blue-200"
 						>
-							<span className="font-mono text-[10px]">{check}:</span>
+							<span className="font-mono text-[10px]">{label}:</span>
 							<span className="text-right font-medium">
 								{formatValue(check, value)}
 							</span>

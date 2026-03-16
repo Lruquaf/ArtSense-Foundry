@@ -22,7 +22,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { getSafeServiceReadOnly } from "../safe/service";
 import { getSafeCurrentNonce } from "../safe/client";
 import { getSafeAddress, SAFE_CONFIG, isSafeConfigured } from "../safe/config";
-import { parseArtSenseCalldata } from "../tx-builder/parse-calldata";
+import { parseArtSenseCalldata, decodeMultiSendTransactions } from "../tx-builder/parse-calldata";
 import { useArtSenseContractList } from "./useArtSenseContractList";
 import { getFactoryAddress } from "../contracts";
 import type { OwnerFunction } from "../tx-builder/types";
@@ -44,12 +44,16 @@ export interface SafeProposal {
 	isNextInLine: boolean;
 	nonce: number;
 	submissionDate: string;
-	to: string; // Contract address
+	to: string; // Contract address (ilk hedef; batch'te temsili)
 	contractName?: string; // Contract name (from Factory)
 	contractSymbol?: string; // Contract symbol (from Factory)
 	data: string;
 	value: string;
 	executedTxHash?: string | null; // On-chain transaction hash after Safe execution
+	/** Batch (MultiSend): aynı fonksiyon birden fazla kontrata uygulanıyor */
+	isBatch?: boolean;
+	/** Batch'te etkilenen kontrat sayısı */
+	contractCount?: number;
 }
 
 /**
@@ -146,6 +150,9 @@ export function useSafeProposals() {
 			// Factory not configured — skip
 		}
 
+		const multiSendAddress = SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendAddress.toLowerCase();
+		const multiSendCallOnlyAddress = SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendCallOnlyAddress.toLowerCase();
+
 		const now = Date.now();
 
 		// Check rate limit backoff
@@ -220,14 +227,19 @@ export function useSafeProposals() {
 			const results = response.results ?? [];
 
 			const formatted: SafeProposal[] = results
-				.filter((tx: { to?: string | null; transactions?: Array<{ to?: string | null }> | null }) => {
+				.filter((tx: { to?: string | null; data?: string | null; transactions?: Array<{ to?: string | null }> | null }) => {
 					// Show transactions to any ArtSense contract (not just selected one)
 					const txTo = (tx.to ?? "").toLowerCase();
 					const hasArtSenseTarget = contractMap.has(txTo);
 					if (hasArtSenseTarget) return true;
-					// Check batched transactions
+					// Check batched transactions (API decoded)
 					if (tx.transactions?.length) {
 						return tx.transactions.some((t) => contractMap.has((t.to ?? "").toLowerCase()));
+					}
+					// Batch (MultiSend): tx.to = MultiSend, decode tx.data to find ArtSense targets
+					if (txTo === multiSendAddress || txTo === multiSendCallOnlyAddress) {
+						const inner = decodeMultiSendTransactions(tx.data ?? "0x");
+						return inner.some((t) => contractMap.has((t.to ?? "").toLowerCase()));
 					}
 					return false;
 				})
@@ -250,15 +262,35 @@ export function useSafeProposals() {
 					let txData = tx.data ?? "0x";
 					let txTo = tx.to ?? "";
 					let txValue = tx.value ?? "0";
+					let isBatch = false;
+					let contractCount = 0;
 
 					if (tx.transactions?.length) {
-						const artSenseTx = tx.transactions.find(
+						const artSenseTxs = tx.transactions.filter(
 							(t) => contractMap.has((t.to ?? "").toLowerCase())
 						);
+						contractCount = artSenseTxs.length;
+						isBatch = contractCount > 1;
+						const artSenseTx = artSenseTxs[0];
 						if (artSenseTx) {
 							txData = artSenseTx.data ?? "0x";
 							txTo = artSenseTx.to ?? "";
 							txValue = artSenseTx.value ?? "0";
+						}
+					} else {
+						// MultiSend batch: decode tx.data to get ArtSense inner txs
+						const txToLower = (tx.to ?? "").toLowerCase();
+						if (txToLower === multiSendAddress || txToLower === multiSendCallOnlyAddress) {
+							const inner = decodeMultiSendTransactions(tx.data ?? "0x");
+							const artSenseInners = inner.filter((t) => contractMap.has((t.to ?? "").toLowerCase()));
+							contractCount = artSenseInners.length;
+							isBatch = contractCount > 1;
+							const artSenseInner = artSenseInners[0];
+							if (artSenseInner) {
+								txData = artSenseInner.data ?? "0x";
+								txTo = artSenseInner.to ?? "";
+								txValue = artSenseInner.value ?? "0";
+							}
 						}
 					}
 
@@ -292,6 +324,7 @@ export function useSafeProposals() {
 						data: txData,
 						value: txValue,
 						executedTxHash: tx.transactionHash ?? null,
+						...(isBatch && contractCount > 0 && { isBatch, contractCount }),
 					};
 				})
 				// Sort by nonce ascending so the next-in-line (execution order) proposal appears first
@@ -379,6 +412,14 @@ export function useSafeProposals() {
 			setIsLoading(false);
 		}
 
+		// Proposal oluşturulduğunda (batch dahil) pending listesini hemen yenile
+		const onProposalCreated = () => {
+			fetchProposals(true);
+		};
+		if (typeof window !== "undefined") {
+			window.addEventListener("safe_proposal_created", onProposalCreated);
+		}
+
 		// Initial load: delay API call to show cache first, then refresh in background
 		const initialLoadTimer = setTimeout(() => {
 			hasInitialLoadRef.current = true;
@@ -393,6 +434,9 @@ export function useSafeProposals() {
 		}, POLL_INTERVAL_MS);
 
 		return () => {
+			if (typeof window !== "undefined") {
+				window.removeEventListener("safe_proposal_created", onProposalCreated);
+			}
 			clearTimeout(initialLoadTimer);
 			clearInterval(interval);
 			// Do NOT set isMountedRef.current = false here: this cleanup runs when

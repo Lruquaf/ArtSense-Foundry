@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { getAlerts, markAlertAsRead } from "@fragmented-art/db";
+import { getAlerts, markAlertAsRead, markAllAlertsAsRead } from "@fragmented-art/db";
 import { alertEmitter } from "../lib/sse-emitter.js";
 
 const router = Router();
@@ -80,6 +80,22 @@ router.get("/", async (req: Request, res: Response) => {
 		});
 	} catch (error) {
 		console.error("[alerts] API error:", error);
+		return res.status(500).json({
+			error: "Internal server error",
+			message: error instanceof Error ? error.message : "Unknown error",
+		});
+	}
+});
+
+/**
+ * PATCH /api/alerts/read-all - Tüm okunmamış alert'leri okundu olarak işaretle
+ */
+router.patch("/read-all", async (req: Request, res: Response) => {
+	try {
+		const count = await markAllAlertsAsRead();
+		return res.json({ success: true, count });
+	} catch (error) {
+		console.error("[alerts] markAllAsRead error:", error);
 		return res.status(500).json({
 			error: "Internal server error",
 			message: error instanceof Error ? error.message : "Unknown error",
