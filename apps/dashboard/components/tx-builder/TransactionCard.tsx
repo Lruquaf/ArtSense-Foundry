@@ -13,9 +13,8 @@ import { useContractState } from "@/lib/hooks/useContractState";
 import { useErc20Metadata } from "@/lib/hooks/useErc20Metadata";
 import { useBatchTxBuilder } from "@/lib/hooks/useBatchTxBuilder";
 import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
-import { getTransactionModeSync } from "@/lib/tx-builder/mode-detection";
-import { isSafeSigner, SAFE_CONFIG } from "@/lib/safe/config";
-import { formatNumber } from "@/lib/format";
+import { useTransactionMode } from "@/lib/hooks/useTransactionMode";
+import { isSafeSigner, SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { useActiveAccount, useActiveWallet, useActiveWalletChain } from "thirdweb/react";
 import { encodeTransaction, prepareTransactionParams } from "@/lib/tx-builder/encoding";
 import { getParamTypeLabel } from "@/lib/tx-builder/utils";
@@ -29,6 +28,8 @@ import { createAuditLog, updateAuditLog } from "@/lib/api";
 import { BatchTransactionModal } from "./BatchTransactionModal";
 import { supportsCsvImport, parseCsvForFunction } from "@/lib/tx-builder/csv-import";
 import { formatContractError } from "@/lib/tx-builder/decode-revert";
+import { getExplorerTxUrl } from "@/lib/config/explorer";
+import { SAFE_APP_BASE, getSafeAppUrl } from "@/lib/safe/config";
 
 /**
  * TransactionCard Component Props
@@ -40,10 +41,9 @@ interface TransactionCardProps {
 	defaultCollapsed?: boolean;
 	/** Whether there is already a pending Safe proposal for this contract */
 	hasPendingSafeProposal?: boolean;
+	/** Whether Safe proposal list is still loading (blocks Safe-required actions until known) */
+	isSafeProposalLoading?: boolean;
 }
-
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
-const SAFE_APP_BASE = "https://app.safe.global";
 
 /**
  * Returns border/background classes for the transaction card based on function and batch mode.
@@ -108,7 +108,6 @@ function shortenAddress(address: string): string {
  * - Automatic mode detection (EOA vs Safe)
  * - Visual differentiation for Safe-only functions (green border + badge)
  * - Parameter input validation
- * - Gas estimation
  * - Transaction execution with proper error handling
  * 
  * @param functionDef - Function definition containing name, params, and metadata
@@ -118,6 +117,7 @@ export function TransactionCard({
 	functionDef,
 	defaultCollapsed = false,
 	hasPendingSafeProposal = false,
+	isSafeProposalLoading = false,
 }: TransactionCardProps) {
 	const [collapsed, setCollapsed] = useState(defaultCollapsed);
 	const [showProposeModal, setShowProposeModal] = useState(false);
@@ -153,12 +153,9 @@ export function TransactionCard({
 	const isSafeSignerConnected = useMemo(() => {
 		return account?.address ? isSafeSigner(account.address) : false;
 	}, [account?.address]);
-	
-	// Detect transaction mode synchronously for UI
-	const transactionMode = useMemo(
-		() => getTransactionModeSync(functionDef.name, account?.address, isSafeConnected, isSafeSignerConnected),
-		[functionDef.name, account?.address, isSafeConnected, isSafeSignerConnected]
-	);
+
+	// E-7: Single source for mode - async detection, UI and execute use same result
+	const { mode: transactionMode, modeDetection, isResolving: isModeResolving } = useTransactionMode(functionDef);
 
 	// AccessControl-based guard (OPERATOR_ROLE / DEFAULT_ADMIN_ROLE)
 	const accessGuard = useFunctionAccessGuard(functionDef, transactionMode);
@@ -178,15 +175,18 @@ export function TransactionCard({
 			return false;
 		}
 
+		// E-7: Block until mode is resolved (async Safe detection)
+		if (isModeResolving) return false;
+
 		if (requiresSafe) {
-			// Safe-required functions: can execute if Safe signer/Safe wallet connected
-			// and there is no other pending Safe proposal for this contract.
+			// Safe-required functions: block until proposal state is known
+			if (isSafeProposalLoading) return false;
 			if (hasPendingSafeProposal) return false;
 			return isSafeSignerConnected || isSafeConnected;
 		}
 		// Other functions: always executable (role guard already applied above)
 		return true;
-	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, accessGuard.status, safeSignerAllowed]);
+	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, isSafeProposalLoading, isModeResolving, accessGuard.status, safeSignerAllowed]);
 
 	// Use custom hook for all state and logic
 	const {
@@ -195,16 +195,13 @@ export function TransactionCard({
 		txHash,
 		txStatus,
 		txError,
-		gasEstimate,
-		isEstimatingGas,
-		gasError,
 		isValid,
 		isLoading,
 		depositBatch,
 		handleParamChange,
 		handleExecute,
 		handleRetry,
-	} = useTransactionCard(functionDef, transactionMode);
+	} = useTransactionCard(functionDef, transactionMode, modeDetection);
 
 	// Read on-chain state for additional UI guards/warnings based on readChecks
 	const { state: contractState } = useContractState(functionDef.readChecks);
@@ -245,8 +242,10 @@ export function TransactionCard({
 	} = useTokenDetails(singleTokenId);
 
 	// Derive per-function UI warnings & hard-blocks from params + contractState
-	const { uiWarnings, uiHardBlock } = useMemo(() => {
-		const warnings: string[] = [];
+	// L-1: Ayrı diziler — uyarılar amber, hard block mesajları kırmızı
+	const { uiWarnings, uiHardBlockMessages, uiHardBlock } = useMemo(() => {
+		const softWarnings: string[] = [];
+		const hardBlockMessages: string[] = [];
 		let hardBlock = false;
 
 		const nowSec = Math.floor(Date.now() / 1000);
@@ -279,6 +278,15 @@ export function TransactionCard({
 			return typeof v === "boolean" ? v : null;
 		};
 
+		const push = (msg: string, isHard: boolean) => {
+			if (isHard) {
+				hardBlockMessages.push(msg);
+				hardBlock = true;
+			} else {
+				softWarnings.push(msg);
+			}
+		};
+
 		switch (functionDef.name) {
 			case "ownerMint": {
 				const qty = getBigInt(params.quantity);
@@ -286,17 +294,16 @@ export function TransactionCard({
 				const reserveSupply = getStateBigInt("RESERVE_SUPPLY");
 
 				if (qty !== null && qty === 0n) {
-					warnings.push("Quantity must be greater than zero.");
-					hardBlock = true;
+					push("Quantity must be greater than zero.", true);
 				}
 
 				if (qty !== null && reservedMinted !== null && reserveSupply !== null) {
 					const remaining = reserveSupply - reservedMinted;
 					if (qty > remaining) {
-						warnings.push(
+						push(
 							`Quantity exceeds remaining reserve supply (${remaining.toString()}).`,
+							true,
 						);
-						hardBlock = true;
 					}
 				}
 				break;
@@ -309,32 +316,31 @@ export function TransactionCard({
 				const dueDate = getStateBigInt("dueDate");
 
 				if (qty !== null && qty === 0n) {
-					warnings.push("Quantity must be greater than zero.");
-					hardBlock = true;
+					push("Quantity must be greater than zero.", true);
 				}
 
 				// Approximate supply guard: publicMinted + qty <= PUBLIC_SUPPLY
 				if (qty !== null && publicMinted !== null && publicSupply !== null) {
 					const remaining = publicSupply - publicMinted;
 					if (qty > remaining) {
-						warnings.push(
+						push(
 							`Requested quantity exceeds remaining public supply (${remaining.toString()}).`,
+							true,
 						);
-						hardBlock = true;
 					}
 				}
 
 				// Due date passed → sale/refund period over
 				if (dueDate !== null && BigInt(nowSec) > dueDate) {
-					warnings.push("Sale and refund period has ended (dueDate passed).");
-					hardBlock = true;
+					push("Sale and refund period has ended (dueDate passed).", true);
 				}
 
 				// Wallet maxPerWallet guard using per-wallet capacity hook
 				if (qty !== null && purchaseToAddress) {
 					if (walletCapacityError) {
-						warnings.push(
+						push(
 							`Failed to read wallet mint capacity for ${purchaseToAddress}: ${walletCapacityError}`,
+							false,
 						);
 					} else if (
 						walletRemainingCapacity !== null &&
@@ -342,15 +348,15 @@ export function TransactionCard({
 						maxPerWallet !== null
 					) {
 						if (walletRemainingCapacity === 0n) {
-							warnings.push(
+							push(
 								`This wallet already reached maxPerWallet (${maxPerWallet.toString()}).`,
+								true,
 							);
-							hardBlock = true;
 						} else if (qty > walletRemainingCapacity) {
-							warnings.push(
+							push(
 								`Requested quantity exceeds this wallet's remaining capacity (${walletRemainingCapacity.toString()} of maxPerWallet ${maxPerWallet.toString()}).`,
+								true,
 							);
-							hardBlock = true;
 						}
 					}
 				}
@@ -364,10 +370,10 @@ export function TransactionCard({
 
 				if (q1 !== null && q2 !== null && publicSupply !== null) {
 					if (q1 + q2 !== publicSupply) {
-						warnings.push(
+						push(
 							"preSaleQty (q1) + openSaleQty (q2) must equal PUBLIC_SUPPLY.",
+							true,
 						);
-						hardBlock = true;
 					}
 				}
 				break;
@@ -377,10 +383,10 @@ export function TransactionCard({
 				const p1 = getBigInt(params.p1);
 				const p2 = getBigInt(params.p2);
 				if (p1 !== null && p2 !== null && p2 < p1) {
-					warnings.push(
+					push(
 						"Open-sale price (p2) is lower than pre-sale price (p1); please confirm this pricing is intended.",
+						false,
 					);
-					// Only a warning, do not hard block
 				}
 				break;
 			}
@@ -388,10 +394,10 @@ export function TransactionCard({
 			case "setMaxPerWallet": {
 				const v = getBigInt(params.newLimit);
 				if (v !== null && v === 0n) {
-					warnings.push(
+					push(
 						"Setting maxPerWallet to 0 will effectively prevent new mints.",
+						false,
 					);
-					// Only warning, no hard block
 				}
 				break;
 			}
@@ -399,22 +405,22 @@ export function TransactionCard({
 			case "refundForWeb2User": {
 				const dueDate = getStateBigInt("dueDate");
 				if (dueDate !== null && BigInt(nowSec) > dueDate) {
-					warnings.push("Refund period has ended (dueDate passed).");
-					hardBlock = true;
+					push("Refund period has ended (dueDate passed).", true);
 				}
 
 				// Token-level guard via getTokenDetails: salePrice must be non-zero (refundable)
 				if (singleTokenId !== undefined && singleTokenId !== null) {
 					if (singleTokenDetailsError) {
-						warnings.push(
+						push(
 							`Failed to read token details for refund: ${singleTokenDetailsError}`,
+							false,
 						);
 					} else if (singleTokenDetails) {
-						if (singleTokenDetails.salePrice === 0n) {
-							warnings.push(
+						if (singleTokenDetails.tokenInfo.salePrice === 0n) {
+							push(
 								"Token has no recorded salePrice; it is not refundable.",
+								true,
 							);
-							hardBlock = true;
 						}
 					}
 				}
@@ -427,17 +433,17 @@ export function TransactionCard({
 				const balance = getStateBigInt("contractPaymentTokenBalance");
 
 				if (dueDate !== null && BigInt(nowSec) <= dueDate) {
-					warnings.push(
+					push(
 						"Proceeds are not available yet. dueDate must be in the past.",
+						true,
 					);
-					hardBlock = true;
 				}
 
 				if (proceedsPerToken !== null && proceedsPerToken === 0n) {
-					warnings.push(
+					push(
 						"Proceeds per token is not set. Please call setAuctionProceeds first.",
+						true,
 					);
-					hardBlock = true;
 				}
 
 				const isOnchainParam = params.isOnchain;
@@ -452,24 +458,25 @@ export function TransactionCard({
 					balance !== null &&
 					proceedsPerToken > balance
 				) {
-					warnings.push(
+					push(
 						`Contract paymentToken balance (${balance.toString()}) is lower than auctionProceedsPerToken (${proceedsPerToken.toString()}). On-chain payment will revert.`,
+						true,
 					);
-					hardBlock = true;
 				}
 
 				// Token-level guard via getTokenDetails: proceedStatus must be false
 				if (singleTokenId !== undefined && singleTokenId !== null) {
 					if (singleTokenDetailsError) {
-						warnings.push(
+						push(
 							`Failed to read token details for proceeds: ${singleTokenDetailsError}`,
+							false,
 						);
 					} else if (singleTokenDetails) {
-						if (singleTokenDetails.proceedStatus) {
-							warnings.push(
+						if (singleTokenDetails.tokenInfo.proceedStatus) {
+							push(
 								"Proceeds have already been paid for this token (proceedStatus == true).",
+								true,
 							);
-							hardBlock = true;
 						}
 					}
 				}
@@ -483,14 +490,13 @@ export function TransactionCard({
 				if (newDue !== null) {
 					const now = BigInt(nowSec);
 					if (newDue <= now) {
-						warnings.push("New dueDate must be in the future.");
-						hardBlock = true;
+						push("New dueDate must be in the future.", true);
 					}
 					if (currentDueDate !== null && newDue < currentDueDate) {
-						warnings.push(
+						push(
 							"New dueDate is earlier than current one. Changing it backwards may impact ongoing sale/refund flows.",
+							false,
 						);
-						// only warning, no hard block
 					}
 				}
 				break;
@@ -501,8 +507,7 @@ export function TransactionCard({
 				const balance = getStateBigInt("contractPaymentTokenBalance");
 
 				if (amount !== null && amount === 0n) {
-					warnings.push("Amount must be greater than zero.");
-					hardBlock = true;
+					push("Amount must be greater than zero.", true);
 				}
 
 				if (
@@ -511,10 +516,10 @@ export function TransactionCard({
 					amount > balance &&
 					balance >= 0n
 				) {
-					warnings.push(
+					push(
 						`Amount exceeds contract paymentToken balance (${balance.toString()}).`,
+						true,
 					);
-					hardBlock = true;
 				}
 				break;
 			}
@@ -522,8 +527,7 @@ export function TransactionCard({
 			case "deposit": {
 				const amount = getBigInt(params.amount);
 				if (amount !== null && amount === 0n) {
-					warnings.push("Amount must be greater than zero.");
-					hardBlock = true;
+					push("Amount must be greater than zero.", true);
 				}
 				break;
 			}
@@ -536,8 +540,7 @@ export function TransactionCard({
 						(w) => w.toLowerCase() === wallet.toLowerCase(),
 					);
 					if (exists) {
-						warnings.push("Wallet is already in the excluded list.");
-						hardBlock = true;
+						push("Wallet is already in the excluded list.", true);
 					}
 				}
 				break;
@@ -545,19 +548,18 @@ export function TransactionCard({
 
 			case "setPaymentToken": {
 				if (newPaymentTokenAddress && newPaymentTokenError) {
-					warnings.push(
+					push(
 						`Could not read token metadata: ${newPaymentTokenError}`,
+						true,
 					);
-					// metadata error → block, çünkü decimals doğrulanamıyor
-					hardBlock = true;
 				}
 
 				if (newPaymentTokenAddress && newPaymentTokenDecimals !== undefined) {
 					if (newPaymentTokenDecimals !== 6) {
-						warnings.push(
+						push(
 							`New payment token must have 6 decimals, but reported decimals = ${newPaymentTokenDecimals}.`,
+							true,
 						);
-						hardBlock = true;
 					}
 				}
 				break;
@@ -566,8 +568,9 @@ export function TransactionCard({
 			case "setBaseContractURI": {
 				const uri = (params.newContractURI as string | undefined)?.trim();
 				if (uri && !uri.startsWith("ipfs://") && !uri.startsWith("https://")) {
-					warnings.push(
+					push(
 						"Contract URI does not start with ipfs:// or https://; please verify the format.",
+						false,
 					);
 				}
 				break;
@@ -577,13 +580,15 @@ export function TransactionCard({
 				const base = (params.newBaseTokenURI as string | undefined)?.trim();
 				const fin = (params.newFinalTokenURI as string | undefined)?.trim();
 				if (base && !base.startsWith("ipfs://") && !base.startsWith("https://")) {
-					warnings.push(
+					push(
 						"Base token URI does not start with ipfs:// or https://; please verify the format.",
+						false,
 					);
 				}
 				if (fin && !fin.startsWith("ipfs://") && !fin.startsWith("https://")) {
-					warnings.push(
+					push(
 						"Final token URI does not start with ipfs:// or https://; please verify the format.",
+						false,
 					);
 				}
 				break;
@@ -597,8 +602,7 @@ export function TransactionCard({
 						(w) => w.toLowerCase() === wallet.toLowerCase(),
 					);
 					if (!exists) {
-						warnings.push("Wallet is not in the excluded list.");
-						hardBlock = true;
+						push("Wallet is not in the excluded list.", true);
 					}
 				}
 				break;
@@ -608,11 +612,31 @@ export function TransactionCard({
 				break;
 		}
 
-		return { uiWarnings: warnings, uiHardBlock: hardBlock };
-	}, [functionDef.name, functionDef.readChecks, params, contractState]);
+		return {
+			uiWarnings: softWarnings,
+			uiHardBlockMessages,
+			uiHardBlock,
+		};
+	}, [
+		functionDef.name,
+		functionDef.readChecks,
+		params,
+		contractState,
+		purchaseToAddress,
+		walletCapacityError,
+		walletRemainingCapacity,
+		maxPerWallet,
+		singleTokenId,
+		singleTokenDetailsError,
+		singleTokenDetails,
+		newPaymentTokenAddress,
+		newPaymentTokenError,
+		newPaymentTokenDecimals,
+	]);
 
-	// Prepare transaction data for modal (for propose mode)
+	// Prepare transaction data for Safe propose modal only (skip encoding in EOA mode)
 	const transactionData = useMemo(() => {
+		if (transactionMode !== "safe" || !requiresSafe) return "0x";
 		if (!isValid || Object.keys(params).length === 0) return "0x";
 		try {
 			const preparedParams = prepareTransactionParams(functionDef.name, params);
@@ -620,7 +644,7 @@ export function TransactionCard({
 		} catch {
 			return "0x";
 		}
-	}, [functionDef.name, params, isValid]);
+	}, [transactionMode, requiresSafe, functionDef.name, params, isValid]);
 
 	const supportsBatchMode = functionDef.supportsBatchMode ?? false;
 	const batchModeType = functionDef.batchModeType ?? "multi-row";
@@ -691,8 +715,14 @@ export function TransactionCard({
 	const handleRemoveBatchRow = useCallback((index: number) => {
 		setBatchRows((prev) => prev.filter((_, i) => i !== index));
 		setBatchRowGuards((prev) => {
-			const next = { ...prev };
-			delete next[index];
+			// Keep guards aligned with shifted row indices after removal.
+			const next: typeof prev = {};
+			for (const [key, guard] of Object.entries(prev)) {
+				const rowIndex = Number(key);
+				if (Number.isNaN(rowIndex) || rowIndex === index) continue;
+				const remappedIndex = rowIndex > index ? rowIndex - 1 : rowIndex;
+				next[remappedIndex] = guard;
+			}
 			return next;
 		});
 	}, []);
@@ -733,19 +763,19 @@ export function TransactionCard({
 	const handleExecuteBatch = useCallback(async (note?: string) => {
 		const paramRows = buildBatchParamRows();
 		if (paramRows.length === 0) {
-			setBatchError("En az bir geçerli satır ekleyin");
+			setBatchError("Add at least one valid row");
 			return;
 		}
 		if (!account?.address) {
-			setBatchError("Cüzdan bağlı değil");
+			setBatchError("Wallet not connected");
 			return;
 		}
 		if (isMultiContract && contractList.length === 0) {
-			setBatchError("Bilinen kontrat bulunamadı");
+			setBatchError("No known contracts found");
 			return;
 		}
 		if (!isMultiContract && !selectedContract?.address) {
-			setBatchError("Kontrat seçili değil");
+			setBatchError("No contract selected");
 			return;
 		}
 		setBatchError(null);
@@ -819,7 +849,7 @@ export function TransactionCard({
 
 		try {
 			const hash = await sendBatchTransaction(functionDef, paramRows);
-			// UX: Hemen modalı kapat ve formu sıfırla; kartı success göster (receipt sonrası da güncellenir)
+			// UX: Close modal immediately and reset form; show card as success (also updated after receipt)
 			setBatchTxHash(hash);
 			setBatchTxStatus("success");
 			setShowBatchModal(false);
@@ -887,7 +917,7 @@ export function TransactionCard({
 			// Single mode Safe: propose modal
 			setShowProposeModal(true);
 		} else {
-			// EOA işlemlerinde önce onay + not modal'ı aç
+			// For EOA transactions, open confirmation + note modal first
 			setShowEOAModal(true);
 		}
 	};
@@ -952,8 +982,10 @@ export function TransactionCard({
 							aria-checked={batchMode}
 							onClick={() => {
 								setBatchMode((v) => !v);
+								// L-2: Batch mode kapatılıp açılınca satırları sıfırlama — form girişi korunur
 								if (!batchMode) {
-									setBatchRows([{}]);
+									// Sadece batch'e ilk geçişte boş satır; zaten veri varsa koru
+									setBatchRows((prev) => (prev.length === 0 ? [{}] : prev));
 									setCsvImportError(null);
 								}
 								setBatchTxHash(null);
@@ -978,18 +1010,18 @@ export function TransactionCard({
 				{!batchMode && functionDef.params.length > 0 && (
 					<div className="space-y-1.5 mb-2">
 						{functionDef.params.map((param) => {
-							// renounceRole: callerConfirmation read-only (bağlı cüzdan)
+							// renounceRole: callerConfirmation read-only (connected wallet)
 							if (functionDef.name === "renounceRole" && param.name === "callerConfirmation") {
 								return (
 									<div key={param.name}>
 										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
 											{param.name}{" "}
 											<span className="text-neutral-500 dark:text-neutral-500">
-												(bağlı cüzdan)
+												(connected wallet)
 											</span>
 										</label>
 										<div className="px-3 py-2 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 text-xs font-mono text-neutral-600 dark:text-neutral-400">
-											{account?.address ? `${account.address.slice(0, 10)}...${account.address.slice(-8)}` : "Cüzdan bağlanmalı"}
+											{account?.address ? `${account.address.slice(0, 10)}...${account.address.slice(-8)}` : "Connect wallet"}
 										</div>
 									</div>
 								);
@@ -1007,6 +1039,11 @@ export function TransactionCard({
 										value={params[param.name]}
 										onChange={(value) => handleParamChange(param.name, value)}
 										error={errors[param.name]}
+										balancePayerAddress={
+											functionDef.name === "deposit" && param.name === "amount"
+												? (getSafeAddress() ?? undefined)
+												: undefined
+										}
 									/>
 									{param.description && (
 										<p className="text-xs text-neutral-500 mt-0.5 dark:text-neutral-500 line-clamp-1">
@@ -1024,7 +1061,7 @@ export function TransactionCard({
 					<div className="mb-3 space-y-2">
 						<div className="rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-neutral-50 dark:bg-neutral-900/50">
 							<p className="text-xs text-neutral-600 dark:text-neutral-400">
-								Tüm bilinen kontratlara uygula ({contractList.length} kontrat)
+								Apply to all known contracts ({contractList.length} contracts)
 							</p>
 						</div>
 						<div className="space-y-2 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-white dark:bg-neutral-900">
@@ -1043,10 +1080,10 @@ export function TransactionCard({
 									</div>
 									<div>
 										<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
-											callerConfirmation (bağlı cüzdan)
+											callerConfirmation (connected wallet)
 										</label>
 										<div className="px-3 py-2 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 text-xs font-mono text-neutral-600 dark:text-neutral-400">
-											{account?.address ? `${account.address.slice(0, 10)}...${account.address.slice(-8)}` : "Cüzdan bağlanmalı"}
+											{account?.address ? `${account.address.slice(0, 10)}...${account.address.slice(-8)}` : "Connect wallet"}
 										</div>
 									</div>
 								</>
@@ -1079,7 +1116,7 @@ export function TransactionCard({
 						</div>
 						{contractList.length === 0 && (
 							<p className="text-xs text-amber-600 dark:text-amber-400">
-								Bilinen kontrat bulunamadı. Lütfen Worker API veya Factory bağlantısını kontrol edin.
+								No known contracts found. Please check Worker API or Factory connection.
 							</p>
 						)}
 						{(batchError || batchTxBuilderError) && (batchTxStatus === "error" || batchTxBuilderError) && (
@@ -1090,7 +1127,7 @@ export function TransactionCard({
 						{batchTxStatus === "success" && batchTxHash && !requiresSafe && (
 							<div className="text-xs text-green-600 dark:text-green-400">
 								✅ Batch executed.{" "}
-								<a href={`${ETHERSCAN_BASE}/tx/${batchTxHash}`} target="_blank" rel="noreferrer" className="underline">
+								<a href={getExplorerTxUrl(chain?.id, batchTxHash)} target="_blank" rel="noreferrer" className="underline">
 									View tx
 								</a>
 							</div>
@@ -1164,12 +1201,12 @@ export function TransactionCard({
 						</div>
 						{csvImportError && (
 							<div className="text-xs text-amber-600 dark:text-amber-400">
-								CSV hatası: {csvImportError}
+								CSV error: {csvImportError}
 							</div>
 						)}
 						{canImportCsv && (
 							<p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-								CSV formatı: {functionDef.name === "purchaseForWeb2User" && "address, quantity"}
+								CSV format: {functionDef.name === "purchaseForWeb2User" && "address, quantity"}
 								{functionDef.name === "refundForWeb2User" && "tokenId"}
 								{functionDef.name === "payProceeds" && "tokenId, isOnchain (true/false)"}
 							</p>
@@ -1182,7 +1219,7 @@ export function TransactionCard({
 						{batchTxStatus === "success" && batchTxHash && (
 							<div className="text-xs text-green-600 dark:text-green-400">
 								✅ Batch executed.{" "}
-								<a href={`${ETHERSCAN_BASE}/tx/${batchTxHash}`} target="_blank" rel="noreferrer" className="underline">
+								<a href={getExplorerTxUrl(chain?.id, batchTxHash)} target="_blank" rel="noreferrer" className="underline">
 									View tx
 								</a>
 							</div>
@@ -1193,7 +1230,19 @@ export function TransactionCard({
 				{/* Contract State Display */}
 				<ContractStateDisplay functionDef={functionDef} />
 
-				{/* Derived UI warnings based on on-chain state & params */}
+				{/* Derived UI warnings & hard blocks (L-1: uyarılar amber, bloklar kırmızı) */}
+				{uiHardBlockMessages.length > 0 && (
+					<div className="mb-2 space-y-1 rounded-lg p-2 bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800">
+						{uiHardBlockMessages.map((msg, idx) => (
+							<p
+								key={`hard-${idx}`}
+								className="text-xs text-red-800 dark:text-red-200 font-medium"
+							>
+								🚫 {msg}
+							</p>
+						))}
+					</div>
+				)}
 				{uiWarnings.length > 0 && (
 					<div className="mb-2 space-y-1">
 						{uiWarnings.map((w, idx) => (
@@ -1201,7 +1250,7 @@ export function TransactionCard({
 								key={idx}
 								className="text-xs text-amber-600 dark:text-amber-400"
 							>
-								{w}
+								⚠️ {w}
 							</p>
 						))}
 					</div>
@@ -1215,7 +1264,10 @@ export function TransactionCard({
 				)}
 
 				{/* Safe Wallet Requirement / Pending Proposal Warning */}
-				{requiresSafe && !canExecute && (
+				{requiresSafe &&
+					!canExecute &&
+					safeSignerAllowed !== false &&
+					accessGuard.status !== "misconfigured" && (
 					<div className="mb-2 rounded-lg p-2 bg-amber-50 border border-amber-200 text-xs text-amber-800 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200">
 						{hasPendingSafeProposal
 							? "⚠️ There is already a pending Safe proposal for this contract. Please execute or cancel the existing proposal before creating a new one."
@@ -1227,38 +1279,21 @@ export function TransactionCard({
 				{!requiresSafe && accessGuard.status === "forbidden" && (
 					<div className="mb-2 rounded-lg p-2 bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
 						{accessGuard.reason ??
-							"Bu fonksiyonu çağırmak için gerekli role sahip değilsiniz."}
+							"You do not have the required role to call this function."}
 					</div>
 				)}
 				{requiresSafe && accessGuard.status === "misconfigured" && (
 					<div className="mb-2 rounded-lg p-2 bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
 						{accessGuard.reason ??
-							"Safe konfigurasyonu bu fonksiyon için gerekli role sahip değil. Lütfen Safe & kontrat rollerini kontrol edin."}
+							"Safe configuration does not have the required role for this function. Please check Safe & contract roles."}
 					</div>
 				)}
 				{requiresSafe && safeSignerAllowed === false && (
 					<div className="mb-2 rounded-lg p-2 bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
-						Bu cüzdan, bağlı Safe cüzdanının owner/signer listesinde değil. Lütfen Safe signer olarak bağlanın.
+						This wallet is not in the connected Safe&apos;s owner/signer list. Please connect as a Safe signer.
 					</div>
 				)}
 
-
-				{/* Gas Estimate */}
-				{isEstimatingGas && (
-					<div className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
-						<strong>Gas:</strong> Estimating...
-					</div>
-				)}
-				{gasEstimate && !isEstimatingGas && (
-					<div className="mb-2 text-xs text-neutral-600 dark:text-neutral-400">
-						<strong>Gas:</strong> ~{formatNumber(gasEstimate.toString())}
-					</div>
-				)}
-				{gasError && !isEstimatingGas && (
-					<div className="mb-2 text-xs text-amber-600 dark:text-amber-400">
-						⚠️ Gas estimation unavailable
-					</div>
-				)}
 
 				{/* Error Display */}
 				{(txError || errors._general) && txStatus === "error" && (
@@ -1293,8 +1328,8 @@ export function TransactionCard({
 				{txStatus === "error" ? (
 					<div className="space-y-2">
 						<button
-							onClick={handleRetry}
-							disabled={isLoading || isEstimatingGas}
+							onClick={() => handleRetry(pendingNote)}
+							disabled={isLoading}
 							className="w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors bg-red-600 hover:bg-red-700 text-white disabled:bg-neutral-200 disabled:text-neutral-500 disabled:cursor-not-allowed dark:bg-red-500 dark:hover:bg-red-600 dark:disabled:bg-neutral-800 dark:disabled:text-neutral-400"
 						>
 							{isLoading ? (
@@ -1402,7 +1437,7 @@ export function TransactionCard({
 								<span className="text-xs opacity-90">
 									(Safe TX:{" "}
 									<a
-										href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${safeAddress || ""}&id=multisig_${safeAddress || ""}_${batchSafeTxHash}`}
+										href={getSafeAppUrl(safeAddress || "", "transaction", `multisig_${safeAddress || ""}_${batchSafeTxHash}`)}
 										target="_blank"
 										rel="noreferrer"
 										className="underline opacity-90 hover:opacity-100"
@@ -1420,7 +1455,7 @@ export function TransactionCard({
 									<span className="text-xs opacity-90">
 										(Safe TX:{" "}
 										<a
-											href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${safeAddress || ""}&id=multisig_${safeAddress || ""}_${txHash}`}
+											href={getSafeAppUrl(safeAddress || "", "transaction", `multisig_${safeAddress || ""}_${txHash}`)}
 											target="_blank"
 											rel="noreferrer"
 											className="underline opacity-90 hover:opacity-100"
@@ -1432,7 +1467,7 @@ export function TransactionCard({
 									</span>
 								) : txHash ? (
 									<a
-										href={`${ETHERSCAN_BASE}/tx/${txHash}`}
+										href={getExplorerTxUrl(chain?.id, txHash)}
 										target="_blank"
 										rel="noreferrer"
 										className="underline opacity-90 hover:opacity-100"
@@ -1468,7 +1503,7 @@ export function TransactionCard({
 							<div className="flex items-center gap-2 pt-1">
 								<span className="text-green-600 dark:text-green-400">Safe TX:</span>
 								<a
-									href={`https://app.safe.global/home?safe=sep:${safeAddress || ""}`}
+									href={getSafeAppUrl(safeAddress || "", "home")}
 									target="_blank"
 									rel="noreferrer"
 									className="font-mono text-green-600 underline hover:text-green-800 dark:text-green-400 dark:hover:text-green-200"
@@ -1510,7 +1545,7 @@ export function TransactionCard({
 					onClose={() => {
 						if (!isLoading) {
 							setShowEOAModal(false);
-							setPendingNote(undefined);
+							// pendingNote korunur — Retry'da kullanılır (C-4)
 						}
 					}}
 					functionDef={functionDef}

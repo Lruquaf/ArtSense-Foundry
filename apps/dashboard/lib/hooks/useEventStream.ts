@@ -18,7 +18,7 @@ export interface UseEventStreamParams {
 	filterTxHash?: string;
 	filterTokenId?: string | number;
 	filterUser?: string;
-	/** type filtresi varken aynı tx'teki diğer eventleri de getir (Events sekmesi). false = sadece filtrelenen tip (Factory sekmesi). */
+	/** When type filter exists, also fetch other events from same tx (Events tab). false = only filtered type (Factory tab). */
 	includeSiblings?: boolean;
 	pollingIntervalMs?: number;
 	/** Called when a new event arrives via SSE (stats refetch için) */
@@ -142,8 +142,8 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 	}, [hasMore, loadingMore, apiBase, buildQueryString]);
 
 	/**
-	 * SSE event'in aktif filtrelere uyup uymadığını kontrol eder.
-	 * Anlık önizleme için kullanılır; address ve zaman filtrelerini kontrol eder.
+	 * Checks whether SSE event matches active filters.
+	 * Used for live preview; checks address and time filters.
 	 */
 	const matchesFilter = useCallback(
 		(event: ParsedEvent) => {

@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useActiveAccount, useActiveWallet, useActiveWalletChain } from "thirdweb/react";
 import type { FunctionDefinition, TransactionMode } from "../tx-builder/types";
 import { validateParams } from "../tx-builder/validation";
-import { useTxBuilder, useGasEstimate } from "./index";
+import { useTxBuilder } from "./index";
 import { useTransactionStatus } from "./useTransactionStatus";
-import { detectTransactionMode } from "../tx-builder/mode-detection";
+import type { ModeDetectionResult } from "../tx-builder/mode-detection";
 import { proposeSafeTransaction, buildDepositBatchData } from "../safe/proposal";
 import { useSafeWallet } from "./useSafeWallet";
 import { isSafeSigner, getSafeAddress } from "../safe/config";
@@ -33,7 +33,9 @@ import { formatContractError } from "../tx-builder/decode-revert";
  */
 export function useTransactionCard(
 	functionDef: FunctionDefinition,
-	transactionMode: TransactionMode = "eoa"
+	transactionMode: TransactionMode = "eoa",
+	/** E-7: Pre-computed mode detection so UI and execute use same source. If null, will call detectTransactionMode. */
+	modeDetection: ModeDetectionResult | null = null
 ) {
 	const account = useActiveAccount();
 	const wallet = useActiveWallet();
@@ -95,13 +97,6 @@ export function useTransactionCard(
 		[functionDef.params, paramsKey]
 	);
 
-	// Gas estimation using hook
-	const {
-		gasEstimate,
-		isEstimating: isEstimatingGas,
-		error: gasError,
-	} = useGasEstimate(functionDef, params, validation.valid && allParamsFilled);
-
 	// Update errors when validation actually changes (using string comparison)
 	const errorsKey = useMemo(() => JSON.stringify(validation.errors), [validation.errors]);
 	const prevErrorsKeyRef = useRef<string>("");
@@ -152,16 +147,20 @@ export function useTransactionCard(
 
 	const handleExecute = async (options?: { note?: string }) => {
 		if (!account) {
-			alert("Please connect your wallet");
+			setErrors({ _general: "Please connect your wallet to execute transactions." });
 			return;
 		}
 
-		// Detect transaction mode
-		const modeDetection = await detectTransactionMode(functionDef.name, account.address);
-		
-		if (!modeDetection.canExecute) {
+		// E-7: Use pre-computed modeDetection when available; otherwise detect (fallback)
+		const detection =
+			modeDetection ??
+			(await import("../tx-builder/mode-detection").then((m) =>
+				m.detectTransactionMode(functionDef.name, account.address)
+			));
+
+		if (!detection || !detection.canExecute) {
 			setLocalTxStatus("error");
-			const errorMessage = modeDetection.error || "Cannot execute transaction";
+			const errorMessage = detection?.error || "Cannot execute transaction";
 			setErrors({ _general: errorMessage });
 			return;
 		}
@@ -177,7 +176,7 @@ export function useTransactionCard(
 			let hash: string;
 
 			// Execute based on detected mode
-			if (modeDetection.mode === "safe") {
+			if (detection.mode === "safe") {
 				// Safe transaction: propose to Safe Transaction Service
 				// Works if:
 				// 1. Safe wallet is connected directly, OR
@@ -191,7 +190,7 @@ export function useTransactionCard(
 					throw new Error("Safe address not configured");
 				}
 				if (!selectedContract?.address) {
-					throw new Error("Lütfen navbar'dan kontrat seçin");
+					throw new Error("Please select a contract from the navbar");
 				}
 				
 				const safeTxHash = await proposeSafeTransaction(
@@ -217,7 +216,7 @@ export function useTransactionCard(
 						functionName: functionDef.name,
 						params,
 						description,
-						note: options?.note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						note: options?.note ?? "Urgent transaction - detailed explanation could not be added due to urgency",
 						mode: "safe",
 						safeActionType: "propose",
 						safeTxHash,
@@ -225,7 +224,7 @@ export function useTransactionCard(
 						status: "pending",
 					})
 						.then(() => {
-							// Audit log başarıyla yazıldıktan sonra widget'ları tetikle
+							// After audit log is successfully written, trigger widgets
 							if (typeof window !== "undefined") {
 								window.dispatchEvent(new CustomEvent("audit_log_updated"));
 								window.dispatchEvent(new CustomEvent("safe_proposal_created"));
@@ -285,7 +284,7 @@ export function useTransactionCard(
 			// For Safe-required transactions, mark as success immediately after proposal
 			// The actual execution will happen later when threshold is met
 			// Only show Safe success messages for functions that require Safe
-			if (modeDetection.mode === "safe" && functionDef.requiresSafe) {
+			if (detection.mode === "safe" && functionDef.requiresSafe) {
 				// Safe transaction proposed successfully - show success message immediately
 				setLocalTxStatus("success");
 			} else {
@@ -301,12 +300,12 @@ export function useTransactionCard(
 		}
 	};
 
-	const handleRetry = () => {
-		// Reset error state and retry
+	const handleRetry = (note?: string) => {
+		// C-4: Retry'da önceki not korunur
 		setLocalTxStatus("idle");
 		setTxHash(null);
 		setErrors({});
-		handleExecute();
+		handleExecute({ note });
 	};
 
 	const isValid =
@@ -385,9 +384,6 @@ export function useTransactionCard(
 		txHash,
 		txStatus,
 		txError,
-		gasEstimate,
-		isEstimatingGas,
-		gasError,
 		isValid,
 		isLoading,
 		/** When deposit + Safe: { to, data } for MultiSend (approve + deposit) for modal display */

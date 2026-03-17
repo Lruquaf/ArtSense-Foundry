@@ -52,7 +52,7 @@ export interface ContractStates {
 
 export type UseContractStatesOptions = {
 	/**
-	 * Opsiyonel; verilmezse context'teki seçili kontrat kullanılır
+	 * Optional; if not provided, uses the selected contract from context
 	 */
 	address?: HexAddress;
 };

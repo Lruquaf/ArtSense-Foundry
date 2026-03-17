@@ -91,7 +91,7 @@ export function FactoryEventsList() {
 				{!loading && events.length === 0 && !error && (
 					<div className="rounded-xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
 						<p className="text-neutral-500 dark:text-neutral-400">
-							Henüz <code>ArtSenseCreated</code> eventi yok. Webhook ile eklenir.
+							No <code>ArtSenseCreated</code> events yet. Added via webhook.
 						</p>
 					</div>
 				)}
@@ -100,7 +100,7 @@ export function FactoryEventsList() {
 
 				{events.length > 0 && (
 					<div className="pt-2 text-center text-sm text-neutral-500 dark:text-neutral-400">
-						{events.length} event gösteriliyor
+						{events.length} events shown
 					</div>
 				)}
 			</div>

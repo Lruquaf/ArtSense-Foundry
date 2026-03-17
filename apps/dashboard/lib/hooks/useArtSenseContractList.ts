@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
 import { getArtSenseFactoryAddress, type HexAddress } from "@fragmented-art/contracts";
-import { getAlchemyApiKey } from "@/lib/web3";
+import { getRpcUrl } from "@/lib/config/network";
 
 export interface ArtSenseContractItem {
 	artsense: HexAddress;
@@ -43,11 +43,6 @@ function getFactoryAddress(): HexAddress | null {
 	return getArtSenseFactoryAddress("sepolia");
 }
 
-function getRpcUrl(): string {
-	const key = getAlchemyApiKey();
-	return `https://eth-sepolia.g.alchemy.com/v2/${key}`;
-}
-
 async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
 	const factoryAddress = getFactoryAddress();
 	if (!factoryAddress) {
@@ -55,7 +50,7 @@ async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
 	}
 	const client = createPublicClient({
 		chain: sepolia,
-		transport: http(getRpcUrl()),
+		transport: http(getRpcUrl(11155111)),
 	});
 	const raw = await client.readContract({
 		address: factoryAddress,
@@ -69,7 +64,7 @@ async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
 		symbol: row.symbol,
 		deployedAt: Number(row.deployedAt),
 	}));
-	// En yeni kontrat en başta (dropdown’da zamansal sıra: en son deploy üstte)
+	// Newest contract first (temporal order in dropdown: latest deploy on top)
 	list.sort((a, b) => b.deployedAt - a.deployedAt);
 	return list;
 }
@@ -79,7 +74,7 @@ function getApiBase(): string {
 	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 }
 
-/** Worker API'den known contracts listesini alır (DB – webhook/sync ile güncellenir). */
+/** Fetches known contracts list from Worker API (DB – updated via webhook/sync). */
 async function fetchKnownContractsFromApi(): Promise<ArtSenseContractItem[] | null> {
 	const apiBase = getApiBase();
 	if (!apiBase) return null;
@@ -110,11 +105,11 @@ async function fetchKnownContractsFromApi(): Promise<ArtSenseContractItem[] | nu
 }
 
 /**
- * Bilinen ArtSense kontrat listesini döner.
- * Önce Worker API'den (known contracts – DB) alır; yeni deploy'larda webhook/sync ile otomatik güncellenir.
- * API ulaşılamazsa veya boşsa Factory kontratından getAllArtSense ile yedek alır.
+ * Returns the list of known ArtSense contracts.
+ * First fetches from Worker API (known contracts – DB); auto-updated via webhook/sync on new deploys.
+ * If API is unreachable or empty, falls back to getAllArtSense from the Factory contract.
  */
-/** Events veya Factory sekmesinde miyiz? Bu sekmelerde events/stream açılır; Actions'ta açılmaz (pending azaltmak için). */
+/** Are we on Events or Factory tab? These tabs open events/stream; not opened on Actions (to reduce pending). */
 function useIsEventsOrFactoryPage(): boolean {
 	const pathname = usePathname();
 	if (!pathname) return false;
@@ -134,14 +129,13 @@ export function useArtSenseContractList() {
 		staleTime: 60_000,
 	});
 	const list = query.data ?? [];
-	// Sıralama zaten en yeni en başta (b.deployedAt - a.deployedAt)
+	// Sorting already puts newest first (b.deployedAt - a.deployedAt)
 	const lastContract = list.length > 0 ? list[0] : null;
 
 	const eventSseRef = useRef<EventSource | null>(null);
 
-	// ArtSenseCreated eventi veya artsense_created alert'i geldiğinde kontrat listesini yenile.
-	// alerts/stream tek bağlantıyı AlertsSidebar (useAlertStream) kullanıyor; artsense_created
-	// orada gelince global event fırlatılıyor, burada dinliyoruz (bağlantı tekrarı önlenir).
+	// Refresh contract list when ArtSenseCreated event or artsense_created alert is received.
+	// alerts/stream uses single connection via AlertsSidebar (useAlertStream); when artsense_created arrives there, global event is fired, we listen here (avoids duplicate connection).
 	useEffect(() => {
 		if (typeof window === "undefined") return;
 		const handler = () => {
@@ -151,7 +145,7 @@ export function useArtSenseContractList() {
 		return () => window.removeEventListener("artsense_contract_created", handler);
 	}, [queryClient]);
 
-	// Factory ArtSenseCreated eventleri için SSE – sadece Events ve Factory sekmelerinde (Actions'ta pending önlemek için kapalı)
+	// SSE for Factory ArtSenseCreated events – only on Events and Factory tabs (closed on Actions to avoid pending)
 	useEffect(() => {
 		if (!isEventsOrFactoryPage) return;
 		const apiBase = getApiBase();

@@ -25,6 +25,9 @@ NEXT_PUBLIC_ALCHEMY_API_KEY=senin_alchemy_api_key
 # Faz 5: Kontrat listesi Factory'den; belirtilmezse LatestDeployment.json kullanılır
 NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=0x...
 
+# RPC URL override (opsiyonel – belirtilmezse Alchemy kullanılır)
+# NEXT_PUBLIC_RPC_URL=https://eth-sepolia.g.alchemy.com/v2/your-key
+
 # Worker için (docker-compose.dev.yaml'da kullanılır)
 # Factory webhook için: Alchemy Dashboard → Webhooks → /api/webhook/factory URL'ine sahip webhook → AUTH TOKEN (Signing Key) kopyala – başka webhook'un key'i çalışmaz
 ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=senin_factory_webhook_signing_key
@@ -32,6 +35,18 @@ ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=senin_factory_webhook_signing_key
 # Worker API URL (dashboard frontend'in worker'a erişmesi için)
 # Tarayıcı host'tan worker'a erişeceği için localhost:3000
 NEXT_PUBLIC_API_URL=http://localhost:3000
+
+# Dashboard server-side route handler'larının worker container'a erişimi için
+WORKER_API_URL=http://worker:3000
+
+# Dashboard (proxy) ve Worker (audit-log route) arasında paylaşılan secret
+AUDIT_LOG_API_KEY=replace-with-a-long-random-secret
+
+# Safe Transaction Service API key (yalnızca server-side)
+SAFE_API_KEY=your_safe_builder_api_key
+
+# Safe chain (opsiyonel): NEXT_PUBLIC_SAFE_CHAIN_ID=1 (mainnet) veya 11155111 (Sepolia, varsayılan)
+# Safe threshold (opsiyonel): NEXT_PUBLIC_SAFE_THRESHOLD=2
 ```
 
 **Not:** Bu dosya `docker-compose.dev.yaml` ile aynı dizinde olmalı. Docker Compose otomatik olarak bu dosyayı okur.
@@ -52,6 +67,8 @@ THIRDWEB_CLIENT_ID=senin_thirdweb_client_id
 
 # Alchemy API Key (RPC ve webhook için)
 ALCHEMY_API_KEY=senin_alchemy_api_key
+
+# RPC override (opsiyonel): WORKER_RPC_URL veya WORKER_NETWORK=mainnet
 
 # Alchemy Webhook Signing Key (webhook signature verification için)
 ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=senin_artsense_webhook_signing_key
@@ -129,6 +146,9 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 - `${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS}` → Dashboard container (Faz 5)
 - `${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY}` → Worker container
 - `${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY}` → Worker container
+- `${WORKER_API_URL}` → Dashboard container (server-side proxy -> worker)
+- `${AUDIT_LOG_API_KEY}` → Dashboard + Worker container
+- `${SAFE_API_KEY}` → Dashboard container (Safe proxy)
 - `${DATABASE_URL}` → Worker container (otomatik oluşturulur: `postgresql://artsense:${POSTGRES_PASSWORD}@postgres:5432/artsense_dev`)
 
 ### Worker (`apps/worker/.env.local`)

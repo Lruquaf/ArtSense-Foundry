@@ -54,8 +54,7 @@ function ChainGuard({ children }: { children: React.ReactNode }) {
 			<div className="mt-8 rounded-2xl border border-red-500 bg-red-50 p-6 text-red-800 dark:bg-red-950/30 dark:text-red-200">
 				<h2 className="text-lg font-semibold">Wrong Network</h2>
 				<p className="mt-2 text-sm">
-					Lütfen wallet'ını <b>Ethereum Sepolia</b> veya <b>Ethereum Mainnet</b>{" "}
-					ağına geçir.
+					Please switch your wallet to <b>Ethereum Sepolia</b> or <b>Ethereum Mainnet</b>.
 				</p>
 			</div>
 		);
@@ -109,7 +108,7 @@ export default function Page() {
 		};
 	}, [exportMenuOpen]);
 
-	// Ağ veya kontrat değiştiğinde açık token modalını kapat
+	// Close token modal when chain or contract changes
 	useEffect(() => {
 		setSelectedTokenId(null);
 	}, [activeNetwork, selectedContract?.address]);
@@ -143,11 +142,10 @@ export default function Page() {
 				</header>
 				<div className="rounded-2xl border border-amber-500 bg-amber-50 p-6 text-amber-800 dark:border-amber-600 dark:bg-amber-950/30 dark:text-amber-200">
 					<p className="font-medium">
-						Lütfen navbar'dan kontrat seçin.
+						Please select a contract from the navbar.
 					</p>
 					<p className="mt-2 text-sm opacity-90">
-						Kontrat listesi yükleniyor veya henüz bir kontrat
-						seçilmedi.
+						Contract list is loading or no contract has been selected yet.
 					</p>
 				</div>
 			</main>
@@ -628,7 +626,7 @@ export default function Page() {
 						<div className="mt-3 rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/50">
 							{totalMinted === 0 ? (
 								<div className="text-xs text-neutral-500 dark:text-neutral-400">
-									Henüz mint edilmiş token yok.
+									No tokens minted yet.
 								</div>
 							) : (
 								<div className="flex flex-wrap gap-1 max-h-48 overflow-y-auto">
@@ -638,7 +636,7 @@ export default function Page() {
 											type="button"
 											onClick={() => setSelectedTokenId(id)}
 											className="inline-flex min-w-[44px] items-center justify-center rounded bg-white px-2 py-1 text-[11px] font-mono shadow-sm hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
-											title={`Token #${id} detayını aç`}
+											title={`Open token #${id} details`}
 										>
 											#{id}
 										</button>
@@ -773,7 +771,7 @@ export default function Page() {
 								</>
 							) : (
 								<div className="text-neutral-500 dark:text-neutral-400">
-									Token bilgisi için listeden bir ID seç.
+									Select an ID from the list for token info.
 								</div>
 							)}
 						</div>

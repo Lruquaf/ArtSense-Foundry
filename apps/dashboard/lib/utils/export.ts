@@ -1,7 +1,7 @@
 import type { ContractStates } from "@/lib/hooks/useContractStates";
 
 /**
- * Contract states'i CSV formatına çevirir
+ * Converts contract states to CSV format
  */
 export function exportContractStatesToCSV(states: ContractStates): void {
 	const rows: string[][] = [
@@ -38,7 +38,7 @@ export function exportContractStatesToCSV(states: ContractStates): void {
 		rows.push(["Treasury Balance", states.treasuryBalance.toString()]);
 	}
 
-	// CSV formatına çevir
+	// Convert to CSV format
 	const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(",")).join("\n");
 
 	// Blob oluştur ve indir
@@ -54,7 +54,7 @@ export function exportContractStatesToCSV(states: ContractStates): void {
 }
 
 /**
- * Contract states'i JSON formatına çevirir
+ * Converts contract states to JSON format
  */
 export function exportContractStatesToJSON(states: ContractStates): void {
 	// BigInt'leri string'e çevir (JSON.stringify BigInt'leri desteklemez)

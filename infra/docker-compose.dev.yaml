@@ -39,8 +39,11 @@ services:
             - NEXT_PUBLIC_SAFE_SIGNER_1=${NEXT_PUBLIC_SAFE_SIGNER_1:-}
             - NEXT_PUBLIC_SAFE_SIGNER_2=${NEXT_PUBLIC_SAFE_SIGNER_2:-}
             - NEXT_PUBLIC_SAFE_SIGNER_3=${NEXT_PUBLIC_SAFE_SIGNER_3:-}
-            # Safe API Key - required for Transaction Service (https://developer.safe.global/)
-            - NEXT_PUBLIC_SAFE_API_KEY=${NEXT_PUBLIC_SAFE_API_KEY:-}
+            # Server-only secrets for Next.js route handlers
+            - SAFE_API_KEY=${SAFE_API_KEY:-}
+            - AUDIT_LOG_API_KEY=${AUDIT_LOG_API_KEY:-}
+            # Container-to-container URL (server-side fetch in dashboard route handlers)
+            - WORKER_API_URL=${WORKER_API_URL:-http://worker:3000}
         env_file:
             - ../apps/dashboard/.env.local
         depends_on:
@@ -74,6 +77,7 @@ services:
             - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
             - ETHERSCAN_BASE=${ETHERSCAN_BASE:-https://sepolia.etherscan.io}
             - ART_SENSE_FACTORY_ADDRESS=${ART_SENSE_FACTORY_ADDRESS:-}
+            - AUDIT_LOG_API_KEY=${AUDIT_LOG_API_KEY:-}
             # Alchemy Notify API (Custom webhook variable güncelleme)
             - ALCHEMY_NOTIFY_TOKEN=${ALCHEMY_NOTIFY_TOKEN:-}
             - ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME=${ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME:-artsenseAddresses}

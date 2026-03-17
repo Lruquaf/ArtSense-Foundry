@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useActiveAccount } from "thirdweb/react";
 import { useSafeProposals, useSafeWallet, useSafeTransaction } from "@/lib/hooks";
 import { SafeProposalCard } from "./SafeProposalCard";
@@ -52,10 +52,14 @@ export function SafeProposalList() {
 		clearExecutionSuccess,
 	} = useSafeTransaction();
 
-	// Reset errors when proposals change
+	// Reset errors when proposal set actually changes (stable deps to avoid infinite loop)
+	const proposalIdsKey = useMemo(
+		() => proposals.map((p) => p.safeTxHash).join(","),
+		[proposals]
+	);
 	useEffect(() => {
 		resetErrors();
-	}, [proposals, resetErrors]);
+	}, [proposalIdsKey, resetErrors]);
 
 	// Clear execution success after 10 seconds
 	useEffect(() => {
@@ -86,19 +90,21 @@ export function SafeProposalList() {
 						functionName: (proposal.functionName ?? "unknown") as any,
 						params: proposal.params,
 						description,
-						note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						note: note ?? "Urgent transaction - detailed explanation could not be added due to urgency",
 						mode: "safe",
 						safeActionType: "sign",
 						safeTxHash: proposal.safeTxHash,
 						fromAddress: account.address,
 						status: "pending",
-					}).catch((e) => {
-						console.warn("[SafeProposalList] Failed to create sign audit log", e);
-					}).then(() => {
-						if (typeof window !== "undefined") {
-							window.dispatchEvent(new CustomEvent("audit_log_updated"));
-						}
-					});
+					})
+						.catch((e) => {
+							console.warn("[SafeProposalList] Failed to create sign audit log", e);
+						})
+						.finally(() => {
+							if (typeof window !== "undefined") {
+								window.dispatchEvent(new CustomEvent("audit_log_updated"));
+							}
+						});
 				}
 			}
 			// Refresh proposals after successful sign
@@ -132,7 +138,7 @@ export function SafeProposalList() {
 						functionName: (proposal.functionName ?? "unknown") as any,
 						params: proposal.params,
 						description,
-						note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						note: note ?? "Urgent transaction - detailed explanation could not be added due to urgency",
 						mode: "safe",
 						safeActionType: "execute",
 						safeTxHash: proposal.safeTxHash,
@@ -143,7 +149,7 @@ export function SafeProposalList() {
 						.catch((e) => {
 							console.warn("[SafeProposalList] Failed to create execute audit log", e);
 						})
-						.then(() => {
+						.finally(() => {
 							if (typeof window !== "undefined") {
 								window.dispatchEvent(new CustomEvent("audit_log_updated"));
 							}
@@ -180,7 +186,7 @@ export function SafeProposalList() {
 					functionName: (proposal.functionName ?? "unknown") as any,
 					params: proposal.params,
 					description,
-					note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+					note: note ?? "Urgent transaction - detailed explanation could not be added due to urgency",
 					mode: "safe",
 					safeActionType: "delete",
 					safeTxHash: proposal.safeTxHash,
@@ -190,7 +196,7 @@ export function SafeProposalList() {
 					.catch((e) => {
 						console.warn("[SafeProposalList] Failed to create delete audit log", e);
 					})
-					.then(() => {
+					.finally(() => {
 						if (typeof window !== "undefined") {
 							window.dispatchEvent(new CustomEvent("audit_log_updated"));
 						}
@@ -219,7 +225,7 @@ export function SafeProposalList() {
 						functionName: (proposal.functionName ?? "unknown") as any,
 						params: proposal.params,
 						description,
-						note: note ?? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi",
+						note: note ?? "Urgent transaction - detailed explanation could not be added due to urgency",
 						mode: "safe",
 						safeActionType: "reject",
 						safeTxHash: proposal.safeTxHash,
@@ -229,7 +235,7 @@ export function SafeProposalList() {
 						.catch((e) => {
 							console.warn("[SafeProposalList] Failed to create reject audit log", e);
 						})
-						.then(() => {
+						.finally(() => {
 							if (typeof window !== "undefined") {
 								window.dispatchEvent(new CustomEvent("audit_log_updated"));
 							}

@@ -365,7 +365,7 @@ export function FactoryInitForm({
 					/>
 					{values.dueDate && /^[0-9]+$/.test(values.dueDate) && (
 						<p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-							Seçilen:{" "}
+							Selected:{" "}
 							<span className="font-medium">
 								{new Date(Number(values.dueDate) * 1000).toLocaleString("tr-TR", {
 									year: "numeric",
@@ -406,7 +406,7 @@ export function FactoryInitForm({
 				{renderInput("preSalePrice", "Pre-sale price", {
 					type: "number",
 					placeholder: "1",
-					helper: "Örn. 1 veya 1.5 (ödeme token 6 ondalık)",
+					helper: "e.g. 1 or 1.5 (payment token 6 decimals)",
 				})}
 				{renderInput("openSalePrice", "Open-sale price", {
 					type: "number",

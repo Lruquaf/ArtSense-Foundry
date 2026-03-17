@@ -75,14 +75,12 @@ export interface CreateAuditLogResponse {
 export async function createAuditLog(
 	input: CreateAuditLogInput,
 ): Promise<CreateAuditLogResponse | null> {
-	const apiBase = getApiBaseUrl();
-
-	if (!apiBase || typeof window === "undefined") {
-		console.warn("[audit-log] API URL not configured or running on server, skipping audit log create");
+	if (typeof window === "undefined") {
+		console.warn("[audit-log] Running on server, skipping audit log create");
 		return null;
 	}
 
-	const url = `${apiBase.replace(/\/$/, "")}/api/audit-log`;
+	const url = "/api/audit-log";
 	const res = await fetch(url, {
 		method: "POST",
 		headers: {
@@ -110,14 +108,12 @@ export async function updateAuditLog(
 		note?: string;
 	},
 ): Promise<void> {
-	const apiBase = getApiBaseUrl();
-
-	if (!apiBase || typeof window === "undefined") {
-		console.warn("[audit-log] API URL not configured or running on server, skipping audit log update");
+	if (typeof window === "undefined") {
+		console.warn("[audit-log] Running on server, skipping audit log update");
 		return;
 	}
 
-	const url = `${apiBase.replace(/\/$/, "")}/api/audit-log/${id}`;
+	const url = `/api/audit-log/${id}`;
 	const res = await fetch(url, {
 		method: "PATCH",
 		headers: {

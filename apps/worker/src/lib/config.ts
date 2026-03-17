@@ -40,12 +40,24 @@ export function getFactoryAddress(): `0x${string}` | null {
 	return getArtSenseFactoryAddress("sepolia");
 }
 
+const ALCHEMY_BASE = "https://eth-{network}.g.alchemy.com/v2";
+
+/**
+ * Merkezi RPC URL getter.
+ * - WORKER_RPC_URL set ise doğrudan kullanılır (tam override)
+ * - WORKER_NETWORK: "sepolia" | "mainnet" (varsayılan: sepolia)
+ * - Aksi halde ALCHEMY_API_KEY ile Alchemy URL oluşturulur
+ */
 export function getRpcUrl(): string {
+	const override = process.env.WORKER_RPC_URL?.trim();
+	if (override) return override;
+
 	const key = process.env.ALCHEMY_API_KEY;
 	if (!key) {
 		throw new Error("ALCHEMY_API_KEY is required for historical events");
 	}
-	return `https://eth-sepolia.g.alchemy.com/v2/${key}`;
+	const network = process.env.WORKER_NETWORK === "mainnet" ? "mainnet" : "sepolia";
+	return ALCHEMY_BASE.replace("{network}", network) + `/${key}`;
 }
 
 // --- Backfill rate limit parametreleri (Alchemy Free tier için) ---

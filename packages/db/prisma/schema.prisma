@@ -105,6 +105,8 @@ model KnownContract {
 	
 	createdAtDb   DateTime @default(now())
 	updatedAtDb   DateTime @updatedAt
+
+	auditLogs     AuditLog[]
 	
 	@@index([createdAtBlock])
 	@@map("known_contracts")
@@ -194,6 +196,8 @@ model AuditLog {
   
   // Kontrat bilgisi
   contractAddress   String   @db.VarChar(42)
+  knownContractId   String?  @db.VarChar(42)   // Opsiyonel FK: bilinen kontratlar için KnownContract.id
+  knownContract     KnownContract? @relation(fields: [knownContractId], references: [id])
   contractName      String?  @db.VarChar(128) // ArtSense kontrat name (arayüzde önemli gösterim alanı)
   contractSymbol    String?  @db.VarChar(20)  // ArtSense kontrat symbol (arayüzde önemli gösterim alanı)
   

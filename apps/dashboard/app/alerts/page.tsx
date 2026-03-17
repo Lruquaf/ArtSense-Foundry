@@ -8,7 +8,7 @@ import { shortenAddress } from "@/lib/format";
 import { ContractLabel } from "@/components/ContractLabel";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+import { getExplorerTxUrl } from "@/lib/config/explorer";
 
 const ROW_GLOW_DURATION_MS = 10_000;
 
@@ -17,17 +17,17 @@ const SEVERITY_CONFIG: Record<
 	{ label: string; className: string }
 > = {
 	critical: { label: "Kritik", className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200" },
-	high: { label: "Yüksek", className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200" },
+	high: { label: "High", className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200" },
 	medium: { label: "Orta", className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200" },
 	low: { label: "Bilgi", className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200" },
 };
 
 const TYPE_LABELS: Record<string, string> = {
-	operational: "Operasyonel",
+	operational: "Operational",
 	event_financial: "Finansal",
-	event_sales: "Satış",
+	event_sales: "Sales",
 	event_admin: "Admin",
-	event_security: "Güvenlik",
+	event_security: "Security",
 };
 
 function formatDate(iso: string): string {
@@ -118,7 +118,7 @@ function AlertRow({
 				<td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
 					<div className="flex items-center gap-2">
 						{!isRead && (
-							<span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" title="Okunmadı" />
+							<span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" title="Unread" />
 						)}
 						{formatDate(alert.createdAt)}
 					</div>
@@ -153,7 +153,7 @@ function AlertRow({
 				<td className="px-4 py-3 text-sm">
 					{txHash ? (
 						<a
-							href={`${ETHERSCAN_BASE}/tx/${txHash}`}
+							href={getExplorerTxUrl(undefined, txHash)}
 							target="_blank"
 							rel="noreferrer"
 							className="text-blue-600 hover:underline dark:text-blue-400 font-mono"
@@ -169,7 +169,7 @@ function AlertRow({
 					<div className="flex items-center justify-end gap-2">
 						{!isRead && onMarkAsRead && (
 							<button
-								title="Okundu olarak işaretle"
+								title="Mark as read"
 								onClick={(e) => {
 									e.stopPropagation();
 									onMarkAsRead(alert.id);
@@ -280,7 +280,7 @@ export default function AlertsPage() {
 				<div className="text-sm text-neutral-500 dark:text-neutral-400">
 					ArtSenseV3 • Admin Dashboard • Alerts
 				</div>
-				<h1 className="mt-2 text-3xl font-semibold">Uyarılar</h1>
+				<h1 className="mt-2 text-3xl font-semibold">Alerts</h1>
 			</header>
 
 			{/* Filtreler */}
@@ -294,7 +294,7 @@ export default function AlertsPage() {
 					>
 						<option value="all">Tümü</option>
 						<option value="critical">Kritik</option>
-						<option value="high">Yüksek</option>
+						<option value="high">High</option>
 						<option value="medium">Orta</option>
 						<option value="low">Bilgi</option>
 					</select>
@@ -307,11 +307,11 @@ export default function AlertsPage() {
 						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
 					>
 						<option value="all">Tümü</option>
-						<option value="operational">Operasyonel</option>
+						<option value="operational">Operational</option>
 						<option value="event_financial">Finansal</option>
-						<option value="event_sales">Satış</option>
+						<option value="event_sales">Sales</option>
 						<option value="event_admin">Admin</option>
-						<option value="event_security">Güvenlik</option>
+						<option value="event_security">Security</option>
 					</select>
 				</div>
 				<div className="flex items-center gap-2">
@@ -322,8 +322,8 @@ export default function AlertsPage() {
 						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
 					>
 						<option value="24h">Son 24 saat</option>
-						<option value="7d">Son 7 gün</option>
-						<option value="30d">Son 30 gün</option>
+						<option value="7d">Last 7 days</option>
+						<option value="30d">Last 30 days</option>
 					</select>
 				</div>
 				<div className="flex items-center gap-2">
@@ -350,7 +350,7 @@ export default function AlertsPage() {
 				{items.some((a) => a.readAt === null) && (
 					<button
 						onClick={() => markAllAsRead()}
-						title="Tümünü okundu işaretle"
+						title="Mark all as read"
 						className="rounded-lg border border-green-300 bg-green-50 p-2 text-green-800 hover:bg-green-100 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200 dark:hover:bg-green-900/50 transition-colors"
 					>
 						<svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -362,28 +362,28 @@ export default function AlertsPage() {
 				{connected && (
 					<span className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
 						<span className="h-2 w-2 rounded-full bg-green-500" />
-						Canlı
+						Live
 					</span>
 				)}
 			</div>
 
 			{loading && items.length === 0 && (
 				<div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-8 text-center text-neutral-500">
-					Yükleniyor...
+					Loading...
 				</div>
 			)}
 
 			{error && (
 				<div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-6 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
-					<p className="font-medium">Hata</p>
+					<p className="font-medium">Error</p>
 					<p className="mt-1 text-sm">
-						{typeof error === "string" ? error : "Alert'ler yüklenemedi"}
+						{typeof error === "string" ? error : "Failed to load alerts"}
 					</p>
 					<button
 						onClick={() => refetch()}
 						className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
 					>
-						Tekrar Dene
+						Retry
 					</button>
 				</div>
 			)}
@@ -422,7 +422,7 @@ export default function AlertsPage() {
 							{items.length === 0 && !loading ? (
 								<tr>
 									<td colSpan={7} className="px-4 py-12 text-center text-neutral-500">
-										Alert bulunamadı
+										Alert not found
 									</td>
 								</tr>
 							) : (
@@ -449,7 +449,7 @@ export default function AlertsPage() {
 								disabled={loadingMore}
 								className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
 							>
-								{loadingMore ? "Yükleniyor…" : "Daha Fazla Yükle"}
+								{loadingMore ? "Loading…" : "Load More"}
 							</button>
 						)}
 					</div>

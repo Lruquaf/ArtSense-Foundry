@@ -41,12 +41,12 @@ export function ContractStateDisplay({ functionDef }: ContractStateDisplayProps)
 	/** Human-readable label for state keys */
 	const stateLabel: Record<string, string> = {
 		contractPaymentTokenBalance: "Payment token balance (contract)",
-		excludedWallets: "Limit dışı adresler",
+		excludedWallets: "Excluded addresses",
 		preSaleQuantity: "preSaleQuantity",
 		openSaleQuantity: "openSaleQuantity",
 		preSalePrice: "preSalePrice",
 		openSalePrice: "openSalePrice",
-		paused: "Durum",
+		paused: "Status",
 	};
 
 	const formatValue = (key: string, value: any): string => {
@@ -56,15 +56,15 @@ export function ContractStateDisplay({ functionDef }: ContractStateDisplayProps)
 
 		if (typeof value === "boolean") {
 			if (key === "paused") {
-				return value ? "⏸ Duraklatıldı (Paused)" : "▶ Aktif (Unpaused)";
+				return value ? "⏸ Paused" : "▶ Active (Unpaused)";
 			}
 			return value ? "✓ Enabled" : "✗ Disabled";
 		}
 
 		if (key === "excludedWallets" && Array.isArray(value)) {
 			const n = value.length;
-			if (n === 0) return "0 adres";
-			return `${n} adres`;
+			if (n === 0) return "0 addresses";
+			return `${n} addresses`;
 		}
 
 		if (typeof value === "bigint") {

@@ -59,44 +59,44 @@ const SELECTOR_TO_ERROR_NAME: Record<string, string> = (() => {
 /** User-friendly messages for known ArtSenseV3 / AccessControl / ERC721A errors */
 const ERROR_MESSAGES: Record<string, string> = {
 	// ArtSenseV3
-	ArtSenseV3__ZeroAddress: "Geçersiz adres: sıfır adresi kullanılamaz.",
-	ArtSenseV3__InvalidPaymentTokenDecimals: "Ödeme token'ı 6 decimal olmalı.",
-	ArtSenseV3__MaxSupplyZero: "Maksimum arz sıfır olamaz.",
-	ArtSenseV3__SupplyMismatch: "Rezerv + public arz, toplam arza eşit olmalı.",
-	ArtSenseV3__DueDateInPast: "Bitiş tarihi geçmişte olamaz.",
-	ArtSenseV3__RefundFeeTooHigh: "İade kesinti oranı çok yüksek.",
-	ArtSenseV3__TierQuantityMismatch: "Kademe miktarları public arz ile uyuşmuyor.",
-	ArtSenseV3__ZeroQuantity: "Miktar sıfırdan büyük olmalı.",
-	ArtSenseV3__ReserveExceeded: "Rezerv miktarı aşıldı.",
-	ArtSenseV3__SaleOff: "Satış kapalı.",
-	ArtSenseV3__WalletLimitExceeded: "Cüzdan başına limit aşıldı.",
-	ArtSenseV3__AlreadyExcluded: "Bu cüzdan zaten limit dışında.",
-	ArtSenseV3__NotExcluded: "Bu cüzdan limit dışında değil.",
-	ArtSenseV3__PublicSoldOut: "Public satış tükendi.",
-	ArtSenseV3__RefundEnded: "İade süresi sona erdi.",
-	ArtSenseV3__NotRefundable: "Bu token iade edilemez (satış fiyatı kaydı yok veya zaten iade edilmiş).",
-	ArtSenseV3__InsufficientBalance: "Sözleşme bakiyesi yetersiz.",
-	ArtSenseV3__RefundOngoing: "İade işlemi devam ediyor.",
-	ArtSenseV3__ProceedsNotAvailableYet: "Nihai ödeme henüz açılmadı (dueDate sonrası gerekli).",
-	ArtSenseV3__ProceedsNotSet: "Token başına nihai ödeme tutarı belirlenmemiş.",
-	ArtSenseV3__ProceedsAlreadyPaid: "Bu token için nihai ödeme zaten yapıldı.",
-	ArtSenseV3__RefundTransferOnly: "Sadece iade akışında transfer yapılabilir.",
-	ArtSenseV3__UntransferrableToken: "Nihai ödeme yapılmış token transfer edilemez.",
+	ArtSenseV3__ZeroAddress: "Invalid address: zero address is not allowed.",
+	ArtSenseV3__InvalidPaymentTokenDecimals: "Payment token must have 6 decimals.",
+	ArtSenseV3__MaxSupplyZero: "Maximum supply cannot be zero.",
+	ArtSenseV3__SupplyMismatch: "Reserve + public supply must equal total supply.",
+	ArtSenseV3__DueDateInPast: "Due date cannot be in the past.",
+	ArtSenseV3__RefundFeeTooHigh: "Refund fee rate is too high.",
+	ArtSenseV3__TierQuantityMismatch: "Tier quantities do not match public supply.",
+	ArtSenseV3__ZeroQuantity: "Quantity must be greater than zero.",
+	ArtSenseV3__ReserveExceeded: "Reserve quantity exceeded.",
+	ArtSenseV3__SaleOff: "Sale is off.",
+	ArtSenseV3__WalletLimitExceeded: "Wallet limit exceeded.",
+	ArtSenseV3__AlreadyExcluded: "This wallet is already excluded.",
+	ArtSenseV3__NotExcluded: "This wallet is not excluded.",
+	ArtSenseV3__PublicSoldOut: "Public sale sold out.",
+	ArtSenseV3__RefundEnded: "Refund period has ended.",
+	ArtSenseV3__NotRefundable: "This token is not refundable (no sale price record or already refunded).",
+	ArtSenseV3__InsufficientBalance: "Contract balance is insufficient.",
+	ArtSenseV3__RefundOngoing: "Refund is in progress.",
+	ArtSenseV3__ProceedsNotAvailableYet: "Proceeds not yet available (required after dueDate).",
+	ArtSenseV3__ProceedsNotSet: "Proceeds per token not set.",
+	ArtSenseV3__ProceedsAlreadyPaid: "Proceeds already paid for this token.",
+	ArtSenseV3__RefundTransferOnly: "Transfer only allowed during refund flow.",
+	ArtSenseV3__UntransferrableToken: "Token with paid proceeds cannot be transferred.",
 	// AccessControl (OpenZeppelin)
-	AccessControlUnauthorizedAccount: "Bu işlem için gerekli role sahip değilsiniz.",
-	AccessControlBadConfirmation: "Erişim kontrolü onayı geçersiz.",
+	AccessControlUnauthorizedAccount: "You do not have the required role for this operation.",
+	AccessControlBadConfirmation: "Access control confirmation is invalid.",
 	// ERC721A / common
-	URIQueryForNonexistentToken: "Token mevcut değil.",
-	OwnerQueryForNonexistentToken: "Token mevcut değil.",
-	ApprovalQueryForNonexistentToken: "Token mevcut değil.",
-	MintToZeroAddress: "Sıfır adresine mint yapılamaz.",
-	MintZeroQuantity: "Miktar sıfır olamaz.",
-	BalanceQueryForZeroAddress: "Sıfır adres için bakiye sorgulanamaz.",
+	URIQueryForNonexistentToken: "Token does not exist.",
+	OwnerQueryForNonexistentToken: "Token does not exist.",
+	ApprovalQueryForNonexistentToken: "Token does not exist.",
+	MintToZeroAddress: "Cannot mint to zero address.",
+	MintZeroQuantity: "Quantity cannot be zero.",
+	BalanceQueryForZeroAddress: "Cannot query balance for zero address.",
 	// Pausable
-	EnforcedPause: "Sözleşme duraklatıldı; işlem şu an yapılamaz.",
-	ExpectedPause: "Sözleşme duraklatılmamış.",
+	EnforcedPause: "Contract is paused; operation cannot be performed at this time.",
+	ExpectedPause: "Contract is not paused.",
 	// SafeERC20
-	SafeERC20FailedOperation: "Token transferi başarısız.",
+	SafeERC20FailedOperation: "Token transfer failed.",
 };
 
 /**
@@ -154,9 +154,12 @@ export function decodeRevertData(data: `0x${string}`): { name: string; args?: Re
 			abi: ArtSenseV3ABI as readonly unknown[],
 			data,
 		});
+		const decodedArgs: Record<string, unknown> | undefined = Array.isArray(decoded.args)
+			? Object.fromEntries(decoded.args.map((value, index) => [String(index), value]))
+			: (decoded.args as unknown as Record<string, unknown> | undefined);
 		return {
 			name: decoded.errorName,
-			args: decoded.args as Record<string, unknown>,
+			args: decodedArgs,
 		};
 	} catch {
 		// Fallback: Error(string) (EIP-838)
@@ -266,17 +269,17 @@ export function formatContractError(error: unknown): string {
 				return formatDecodedError({ name: errorName });
 			}
 		}
-		return "İşlem kontrat tarafından reddedildi. Olası nedenler: yetki yok, süre dolmuş, limit aşıldı veya iade koşulları sağlanmıyor. Detay için işlemi Etherscan üzerinden kontrol edebilirsiniz.";
+		return "Transaction was rejected by the contract. Possible reasons: insufficient permissions, deadline passed, limit exceeded, or refund conditions not met. Check the transaction on Etherscan for details.";
 	}
 
 	// Timeout
 	if (msg.includes("timeout") || msg.includes("Timeout")) {
-		return "İşlem zaman aşımına uğradı. Zincirde hâlâ bekliyor olabilir; durumu Etherscan üzerinden kontrol edin.";
+		return "Transaction timed out. It may still be pending on-chain; check the status on Etherscan.";
 	}
 
 	// Insufficient funds
 	if (msg.includes("insufficient funds") || msg.includes("exceeds balance")) {
-		return "Cüzdan bakiyesi yetersiz (gas veya gönderilen tutar).";
+		return "Insufficient wallet balance (gas or sent amount).";
 	}
 
 	// Generic fallback: cap length so UI doesn’t break

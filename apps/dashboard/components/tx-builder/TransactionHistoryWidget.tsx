@@ -3,10 +3,8 @@
 import { useAuditLog } from "@/lib/hooks";
 import type { AuditLog } from "@/lib/hooks/useAuditLog";
 import { getFactoryAddress } from "@/lib/contracts";
-import { getSafeAddress } from "@/lib/safe/config";
-
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
-const SAFE_APP_BASE = "https://app.safe.global";
+import { getSafeAddress, getSafeAppUrl } from "@/lib/safe/config";
+import { getExplorerTxUrl } from "@/lib/config/explorer";
 
 function shortenAddress(address?: string | null): string {
 	if (!address) return "";
@@ -68,7 +66,7 @@ function isFactoryDeployLog(log: AuditLog): boolean {
 
 function getTxLink(log: AuditLog): string | null {
 	if (log.transactionHash) {
-		return `${ETHERSCAN_BASE}/tx/${log.transactionHash}`;
+		return getExplorerTxUrl(undefined, log.transactionHash);
 	}
 	return null;
 }
@@ -77,9 +75,7 @@ function getSafeTxLink(log: AuditLog): string | null {
 	if (log.mode !== "safe" || !log.safeTxHash) return null;
 	const safeAddress = getSafeAddress();
 	if (!safeAddress) return null;
-	// Safe transaction details deep link: /transactions/tx?safe=...&id=multisig_<safe>_<safeTxHash>
-	const baseId = `multisig_${safeAddress}_${log.safeTxHash}`;
-	return `${SAFE_APP_BASE}/transactions/tx?safe=sep:${safeAddress}&id=${baseId}`;
+	return getSafeAppUrl(safeAddress, "transaction", `multisig_${safeAddress}_${log.safeTxHash}`);
 }
 
 export function TransactionHistoryWidget() {
@@ -167,7 +163,7 @@ export function TransactionHistoryWidget() {
 							const txLink = getTxLink(log);
 							const safeLink = getSafeTxLink(log);
 							const displayHash = log.transactionHash ?? log.safeTxHash ?? "";
-							// Öncelik: on-chain tx varsa Etherscan, yoksa Safe detay linki
+							// Priority: Etherscan if on-chain tx exists, otherwise Safe detail link
 							const hashLink = txLink ?? safeLink;
 							const contractLabel =
 								log.contractName || log.contractSymbol

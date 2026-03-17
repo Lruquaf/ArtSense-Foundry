@@ -65,7 +65,7 @@ export function toBytes32(value: any, paramName: string): `0x${string}` {
  * Display label for param type in UI (bytes32 artık string girişi kabul ediyor)
  */
 export function getParamTypeLabel(param: { type: string }): string {
-	if (param.type === "bytes32") return "string, örn. OPERATOR_ROLE";
+	if (param.type === "bytes32") return "string, e.g. OPERATOR_ROLE";
 	return param.type;
 }
 

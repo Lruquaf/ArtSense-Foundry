@@ -72,7 +72,6 @@ export interface FunctionDefinition {
 export interface TransactionPreview {
 	to: string;
 	data: string;
-	gasEstimate: bigint | null;
 	value: bigint;
 }
 

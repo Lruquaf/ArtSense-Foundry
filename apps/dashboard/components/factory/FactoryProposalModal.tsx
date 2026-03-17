@@ -4,9 +4,8 @@ import { useEffect, useState } from "react";
 import type { FactoryInitFormValues } from "./FactoryInitForm";
 import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { formatContractError } from "@/lib/tx-builder/decode-revert";
-
-const SAFE_APP_BASE = "https://app.safe.global";
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+import { getExplorerAddressUrl } from "@/lib/config/explorer";
+import { SAFE_APP_BASE } from "@/lib/safe/config";
 
 function shortenAddress(address: string): string {
 	if (!address) return "";
@@ -30,6 +29,7 @@ const PARAM_LABELS: Record<keyof FactoryInitFormValues, string> = {
 	symbol: "Symbol",
 	baseTokenURI: "Base Token URI",
 	finalTokenURI: "Final Token URI",
+	contractURI: "Contract URI",
 	multisigAdmin: "Multisig Admin (DEFAULT_ADMIN_ROLE)",
 	operators: "Operators (OPERATOR_ROLE)",
 	paymentToken: "Payment Token (ERC20)",
@@ -201,7 +201,7 @@ export function FactoryProposalModal({
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Address:</span>
 								{safeAddress ? (
 									<a
-										href={`${ETHERSCAN_BASE}/address/${safeAddress}`}
+										href={getExplorerAddressUrl(SAFE_CONFIG.CHAIN_ID, safeAddress)}
 										target="_blank"
 										rel="noreferrer"
 										className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
@@ -215,7 +215,7 @@ export function FactoryProposalModal({
 							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">To (Factory):</span>
 								<a
-									href={`${ETHERSCAN_BASE}/address/${factoryAddress}`}
+									href={getExplorerAddressUrl(SAFE_CONFIG.CHAIN_ID, factoryAddress)}
 									target="_blank"
 									rel="noreferrer"
 									className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
@@ -283,12 +283,12 @@ export function FactoryProposalModal({
 					{/* Note */}
 					<div>
 						<label className="block text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
-							Açıklama / Not (Opsiyonel)
+							Description / Note (Optional)
 						</label>
 						<textarea
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
-							placeholder="İşlem gerekçesi veya açıklama ekleyin (opsiyonel)..."
+							placeholder="Add transaction reason or description (optional)..."
 							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
 						/>

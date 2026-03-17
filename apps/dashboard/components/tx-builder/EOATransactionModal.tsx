@@ -187,12 +187,12 @@ export function EOATransactionModal({
 					{/* Note / Explanation */}
 					<div>
 						<label className="block text-sm font-semibold mb-2 text-neutral-900 dark:text-neutral-100">
-							Açıklama / Not (Opsiyonel)
+							Explanation / Note (Optional)
 						</label>
 						<textarea
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
-							placeholder="İşlem gerekçesi veya açıklama ekleyin (opsiyonel)..."
+							placeholder="Add transaction rationale or explanation (optional)..."
 							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
 						/>

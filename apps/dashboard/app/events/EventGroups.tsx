@@ -140,7 +140,7 @@ function EventGroup({ group }: { group: GroupedEvent }) {
 									d="M9 5l7 7-7 7"
 								/>
 							</svg>
-							İlişkili eventler ({group.related.length})
+							Related events ({group.related.length})
 						</summary>
 						<div className="mt-3 space-y-3 pl-6">
 							{group.related.map((event) => (

@@ -99,6 +99,12 @@ touch .env.local
 NEXT_PUBLIC_THIRDWEB_CLIENT_ID=your_thirdweb_client_id
 NEXT_PUBLIC_ALCHEMY_API_KEY=your_alchemy_api_key
 NEXT_PUBLIC_CONTRACT_ADDRESS=0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0
+NEXT_PUBLIC_API_URL=http://localhost:3000
+
+# Server-side proxy secret'leri (client bundle'a girmez)
+AUDIT_LOG_API_KEY=replace-with-the-same-secret-as-worker
+SAFE_API_KEY=your_safe_builder_api_key
+WORKER_API_URL=http://localhost:3000
 
 # Webhook signing key (şimdilik boş bırakın, sonra dolduracağız)
 ALCHEMY_WEBHOOK_SIGNING_KEY=

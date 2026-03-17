@@ -81,7 +81,7 @@ export function SelectedContractProvider({ children }: { children: ReactNode }) 
 			const found = addressInList(preferred);
 			if (found) {
 				setSelectedContractState(itemToSelected(found));
-				// URL'den seçildiyse localStorage'a yaz; böylece sonraki ziyarette (URL olmadan) aynı seçim kalır
+				// If selected from URL, write to localStorage so the same selection persists on next visit (without URL)
 				if (typeof window !== "undefined" && fromUrl) {
 					localStorage.setItem(SELECTED_CONTRACT_STORAGE_KEY, found.artsense);
 				}

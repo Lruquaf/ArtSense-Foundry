@@ -6,9 +6,11 @@ import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { SafeTransactionModal } from "./SafeTransactionModal";
 import { ContractLabel } from "../ContractLabel";
 import { generateRoleBatchDescription } from "@/lib/tx-builder/description";
-
-const SAFE_APP_BASE = "https://app.safe.global";
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+import { FUNCTION_DEFINITIONS } from "@/lib/tx-builder/functions";
+import type { OwnerFunction } from "@/lib/tx-builder/types";
+import { formatToken, formatBps } from "@/lib/format";
+import { getExplorerTxUrl } from "@/lib/config/explorer";
+import { SAFE_APP_BASE, getSafeAppUrl } from "@/lib/safe/config";
 
 function shortenAddress(address: string): string {
 	if (!address) return "";
@@ -34,6 +36,46 @@ function formatTimeAgo(dateString: string | null): string {
 	} catch {
 		return "";
 	}
+}
+
+/** G-2: Param değerlerini okunabilir formatta göster (token amount, dueDate, refundFeeBps) */
+function formatProposalParamValue(
+	functionName: string,
+	key: string,
+	value: unknown,
+	symbol?: string
+): string {
+	if (value === null || value === undefined) return "-";
+	const functionDef = FUNCTION_DEFINITIONS[functionName as OwnerFunction];
+	const param = functionDef?.params?.find((p) => p.name === key);
+	if (param?.tokenAmount) {
+		try {
+			const v = typeof value === "string" ? BigInt(value) : typeof value === "bigint" ? value : undefined;
+			if (v !== undefined) return formatToken(v, 6, symbol, 4);
+		} catch {
+			// fall through to String(value)
+		}
+	}
+	if (key === "dueDate") {
+		try {
+			const ts = typeof value === "bigint" ? Number(value) : typeof value === "string" ? Number(value) : NaN;
+			if (!Number.isNaN(ts)) return new Date(ts * 1000).toLocaleString();
+		} catch {
+			// fall through
+		}
+	}
+	if (key === "refundFeeBps") {
+		try {
+			const v = typeof value === "string" ? BigInt(value) : typeof value === "bigint" ? value : undefined;
+			if (v !== undefined) return formatBps(v);
+		} catch {
+			// fall through
+		}
+	}
+	if (typeof value === "string" && value.startsWith("0x") && value.length === 42) {
+		return shortenAddress(value);
+	}
+	return String(value);
 }
 
 /**
@@ -232,13 +274,13 @@ export function SafeProposalCard({
 					<h3 className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
 						{displayName}
 					</h3>
-					{/* Contract info: batch için özet, tek kontrat için detay */}
+					{/* Contract info: summary for batch, detail for single contract */}
 					{proposal.to && (
 						<div className="mt-1">
 							{proposal.isBatch && proposal.contractCount ? (
 								<div className="text-xs text-neutral-600 dark:text-neutral-400">
 									<span className="font-medium">Batch:</span>{" "}
-									{proposal.contractCount} kontrat
+									{proposal.contractCount} contracts
 								</div>
 							) : (
 								<ContractLabel
@@ -290,7 +332,7 @@ export function SafeProposalCard({
 					</div>
 					<div className="mt-1 flex items-center gap-1.5">
 						<a
-							href={`${ETHERSCAN_BASE}/tx/${executedTxHash}`}
+							href={getExplorerTxUrl(SAFE_CONFIG.CHAIN_ID, executedTxHash)}
 							target="_blank"
 							rel="noreferrer"
 							className="font-mono text-xs text-green-600 underline hover:text-green-800 dark:text-green-400 dark:hover:text-green-200"
@@ -301,7 +343,7 @@ export function SafeProposalCard({
 				</div>
 			)}
 
-			{/* Params - Compact */}
+			{/* Params - Compact (G-2: token amount, dueDate, refundFeeBps formatlanır) */}
 			{Object.keys(proposal.params).length > 0 && (
 				<div className="mb-2 space-y-0.5 text-xs flex-1 min-h-0">
 					{Object.entries(proposal.params).slice(0, 2).map(([key, value]) => (
@@ -310,7 +352,12 @@ export function SafeProposalCard({
 								{key}:
 							</span>
 							<span className="truncate text-neutral-700 dark:text-neutral-300 min-w-0">
-								{String(value)}
+								{formatProposalParamValue(
+									proposal.functionName ?? "unknown",
+									key,
+									value,
+									proposal.contractSymbol
+								)}
 							</span>
 						</div>
 					))}
@@ -506,7 +553,7 @@ export function SafeProposalCard({
 				)}
 				{proposal.safeTxHash ? (
 					<a
-						href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${getSafeAddress() ?? proposal.proposer}&id=multisig_${getSafeAddress() ?? proposal.proposer}_${proposal.safeTxHash}`}
+						href={getSafeAppUrl(getSafeAddress() ?? proposal.proposer ?? "", "transaction", `multisig_${getSafeAddress() ?? proposal.proposer}_${proposal.safeTxHash}`)}
 						target="_blank"
 						rel="noreferrer"
 						className="rounded border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
@@ -515,7 +562,7 @@ export function SafeProposalCard({
 					</a>
 				) : (
 					<a
-						href={`${SAFE_APP_BASE}/home?safe=sep:${getSafeAddress() ?? proposal.proposer}`}
+						href={getSafeAppUrl(getSafeAddress() ?? proposal.proposer ?? "", "home")}
 						target="_blank"
 						rel="noreferrer"
 						className="rounded border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"

@@ -69,3 +69,4 @@ lcov-artsense.info
 lcov.info
 *.log
 npm-debug.log*
+.pnpm-store/

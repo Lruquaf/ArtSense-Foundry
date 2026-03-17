@@ -10,14 +10,19 @@ import { generateRoleBatchDescription } from "@/lib/tx-builder/description";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { decodeMultiSendTransactions } from "@/lib/tx-builder/parse-calldata";
 import { formatUnits } from "@/lib/format";
+import { getExplorerTxUrl, getExplorerAddressUrl } from "@/lib/config/explorer";
+import { SAFE_APP_BASE, getSafeAppUrl } from "@/lib/safe/config";
 
-const SAFE_APP_BASE = "https://app.safe.global";
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+const CHAIN_ID = SAFE_CONFIG.CHAIN_ID;
 
 function shortenAddress(address: string): string {
 	if (!address) return "";
 	if (address.length < 10) return address;
 	return `${address.slice(0, 6)}...${address.slice(-4)}`;
+}
+
+function isOwnerFunctionName(name: string): name is OwnerFunction {
+	return name in FUNCTION_DEFINITIONS;
 }
 
 interface SafeTransactionModalProps {
@@ -77,7 +82,7 @@ export function SafeTransactionModal({
 	const [note, setNote] = useState<string>(
 		defaultNote ??
 			(mode === "propose" || mode === "sign" || mode === "execute"
-				? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi"
+				? "Urgent transaction - detailed explanation could not be added due to urgency"
 				: ""),
 	);
 
@@ -89,7 +94,7 @@ export function SafeTransactionModal({
 			setNote(
 				defaultNote ??
 					(mode === "propose" || mode === "sign" || mode === "execute"
-						? "Acil işlem - aciliyet nedeniyle detaylı açıklama eklenemedi"
+						? "Urgent transaction - detailed explanation could not be added due to urgency"
 						: ""),
 			);
 		}
@@ -115,7 +120,7 @@ export function SafeTransactionModal({
 	const functionDef =
 		mode === "propose" && propFunctionDef
 			? propFunctionDef
-			: proposal?.functionName
+			: proposal?.functionName && isOwnerFunctionName(proposal.functionName)
 				? FUNCTION_DEFINITIONS[proposal.functionName]
 				: null;
 
@@ -350,7 +355,7 @@ export function SafeTransactionModal({
 							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Address:</span>
 								<a
-									href={`${ETHERSCAN_BASE}/address/${getSafeAddress()}`}
+									href={getExplorerAddressUrl(CHAIN_ID, getSafeAddress() ?? "")}
 									target="_blank"
 									rel="noreferrer"
 									className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
@@ -368,11 +373,11 @@ export function SafeTransactionModal({
 								</span>
 									{proposal?.isBatch && proposal?.contractCount ? (
 									<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
-										{proposal.contractCount} kontrat
+										{proposal.contractCount} contracts
 									</span>
 								) : toAddress ? (
 									<a
-										href={`${ETHERSCAN_BASE}/address/${toAddress}`}
+										href={getExplorerAddressUrl(CHAIN_ID, toAddress)}
 										target="_blank"
 										rel="noreferrer"
 										className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"
@@ -403,7 +408,7 @@ export function SafeTransactionModal({
 										<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 											<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Tx Hash:</span>
 											<a
-												href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${getSafeAddress() || ""}&id=multisig_${getSafeAddress() || ""}_${proposal.safeTxHash}`}
+												href={getSafeAppUrl(getSafeAddress() || "", "transaction", `multisig_${getSafeAddress() || ""}_${proposal.safeTxHash}`)}
 												target="_blank"
 												rel="noreferrer"
 												className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline break-all"
@@ -424,7 +429,7 @@ export function SafeTransactionModal({
 								Batch: Approve + Deposit
 							</h3>
 							<p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">
-								Safe, bu batch&#39;i DELEGATECALL ile çalıştırır; böylece her iki çağrıda da msg.sender = Safe olur. Önce token kontratında approve(ArtSense, amount), ardından ArtSense.deposit(amount) ile tokenlar Safe cüzdanından kontrata aktarılır.
+								Safe runs this batch via DELEGATECALL so msg.sender = Safe in both calls. First approve(ArtSense, amount) on the token contract, then ArtSense.deposit(amount) transfers tokens from the Safe wallet to the contract.
 							</p>
 							<div className="space-y-4 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-4">
 								<div>
@@ -435,7 +440,7 @@ export function SafeTransactionModal({
 										<div>
 											<span className="text-neutral-500 dark:text-neutral-400">Target (token):</span>{" "}
 											<a
-												href={`${ETHERSCAN_BASE}/address/${depositBatchDecoded.approve.to}`}
+												href={getExplorerAddressUrl(CHAIN_ID, depositBatchDecoded.approve.to)}
 												target="_blank"
 												rel="noreferrer"
 												className="font-mono text-blue-600 dark:text-blue-400 underline"
@@ -444,7 +449,7 @@ export function SafeTransactionModal({
 											</a>
 										</div>
 										<div>
-											<span className="text-neutral-500 dark:text-neutral-400">Spender (kontrat):</span>{" "}
+											<span className="text-neutral-500 dark:text-neutral-400">Spender (contract):</span>{" "}
 											<span className="font-mono">{shortenAddress(depositBatchDecoded.approve.spender ?? "")}</span>
 										</div>
 										<div>
@@ -459,9 +464,9 @@ export function SafeTransactionModal({
 									</div>
 									<div className="text-xs space-y-1 ml-2">
 										<div>
-											<span className="text-neutral-500 dark:text-neutral-400">Target (kontrat):</span>{" "}
+											<span className="text-neutral-500 dark:text-neutral-400">Target (contract):</span>{" "}
 											<a
-												href={`${ETHERSCAN_BASE}/address/${depositBatchDecoded.deposit.to}`}
+												href={getExplorerAddressUrl(CHAIN_ID, depositBatchDecoded.deposit.to)}
 												target="_blank"
 												rel="noreferrer"
 												className="font-mono text-blue-600 dark:text-blue-400 underline"
@@ -482,15 +487,15 @@ export function SafeTransactionModal({
 					{/* Note / Explanation */}
 					<div>
 						<label className="block text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
-							Açıklama / Not (Opsiyonel)
+							Description / Note (Optional)
 						</label>
 						<textarea
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
 							placeholder={
 								mode === "reject" || mode === "delete"
-									? "Reject/Delete gerekçesini ekleyin (opsiyonel)..."
-									: "İşlem gerekçesi veya açıklama ekleyin (opsiyonel)..."
+									? "Add reason for Reject/Delete (optional)..."
+									: "Add transaction reason or description (optional)..."
 							}
 							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
@@ -697,7 +702,7 @@ export function SafeTransactionModal({
 										Transaction Executed
 									</p>
 									<a
-										href={`${ETHERSCAN_BASE}/tx/${proposal.executedTxHash}`}
+										href={getExplorerTxUrl(CHAIN_ID, proposal.executedTxHash)}
 										target="_blank"
 										rel="noreferrer"
 										className="text-xs text-green-700 dark:text-green-300 underline mt-1 block"

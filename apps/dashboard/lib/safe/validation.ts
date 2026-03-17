@@ -6,7 +6,7 @@
 
 import { ethers } from "ethers";
 import { getSafeAddress } from "./config";
-import { getRpcUrl } from "./client";
+import { getSafeRpcUrl } from "./client";
 
 /**
  * Check if a Safe wallet is deployed on Sepolia
@@ -16,7 +16,7 @@ import { getRpcUrl } from "./client";
  */
 export async function isSafeDeployed(safeAddress: string): Promise<boolean> {
 	try {
-		const rpcUrl = getRpcUrl();
+		const rpcUrl = getSafeRpcUrl();
 		const provider = new ethers.JsonRpcProvider(rpcUrl);
 		
 		// Check if address has code (is a contract)

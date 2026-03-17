@@ -7,8 +7,7 @@ import { type AlertItem } from "@/lib/api";
 import { useAlertStream } from "@/lib/hooks";
 import { shortenAddress } from "@/lib/format";
 import { ContractLabel } from "@/components/ContractLabel";
-
-const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+import { getExplorerTxUrl } from "@/lib/config/explorer";
 
 const SIDEBAR_GLOW_DURATION_MS = 10_000;
 
@@ -22,7 +21,7 @@ const SEVERITY_CONFIG: Record<
 		borderColor: "border-red-500",
 	},
 	high: {
-		label: "Yüksek",
+		label: "High",
 		className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200",
 		borderColor: "border-orange-500",
 	},
@@ -77,13 +76,13 @@ function AlertsSidebarContent() {
 			alertsItems.filter((a) => a.readAt === null).map((a) => a.id),
 		);
 
-		// Yeni ve okunmamış alert var mı kontrol et
+		// Check if there are new and unread alerts
 		for (const alert of alertsItems) {
 			if (!previousIds.has(alert.id) && unreadIds.has(alert.id)) {
 				setFlashSeverity(alert.severity);
 				setIsFlashing(true);
 
-				// Önceki timeout'u temizle
+				// Clear previous timeout
 				if (flashTimeoutRef.current) {
 					clearTimeout(flashTimeoutRef.current);
 				}
@@ -160,7 +159,7 @@ function AlertsSidebarContent() {
 									? SEVERITY_CONFIG[flashSeverity]?.className || "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
 									: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
 							}`}>
-								{unreadCount} okunmamış
+								{unreadCount} unread
 							</span>
 						)}
 					</div>
@@ -168,11 +167,11 @@ function AlertsSidebarContent() {
 							href="/alerts"
 							className="text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
 						>
-							Tümü →
+							All →
 						</Link>
 					</div>
 					<p className="text-xs text-neutral-500 dark:text-neutral-400">
-						Sadece okunmamış alertler
+						Unread alerts only
 					</p>
 				</div>
 				
@@ -181,7 +180,7 @@ function AlertsSidebarContent() {
 					{recentAlerts.length === 0 ? (
 						<div className="rounded-lg border border-neutral-200 bg-neutral-50 p-6 text-center dark:border-neutral-700 dark:bg-neutral-800/50">
 							<p className="text-sm text-neutral-500 dark:text-neutral-400">
-								Okunmamış alert yok
+								No unread alerts
 							</p>
 						</div>
 					) : (
@@ -219,7 +218,7 @@ function AlertsSidebarContent() {
 												{contractInfo.address && (
 													<div className="flex items-start gap-2 text-xs">
 														<span className="font-semibold text-neutral-600 dark:text-neutral-400 shrink-0">
-															Kontrat:
+															Contract:
 														</span>
 														<div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
 															<ContractLabel
@@ -236,7 +235,7 @@ function AlertsSidebarContent() {
 															Tx:
 														</span>
 														<a
-															href={`${ETHERSCAN_BASE}/tx/${txHash}`}
+															href={getExplorerTxUrl(undefined, txHash)}
 															target="_blank"
 															rel="noreferrer"
 															className="font-mono text-blue-600 hover:underline dark:text-blue-400 break-all"

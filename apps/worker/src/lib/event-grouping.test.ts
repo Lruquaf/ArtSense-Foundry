@@ -90,7 +90,7 @@ describe("event-grouping", () => {
 			assert.strictEqual(g2.primary.type, "Purchased");
 			assert.strictEqual((g2.primary.args as Record<string, unknown>).buyer, buyerB);
 			assert.strictEqual(g2.related.length, 1);
-			assert.strictEqual(g2.related[0]!.event.type, "Transfer");
+			assert.strictEqual(g2.related[0]!.type, "Transfer");
 		});
 
 		it("matches both inventory and fresh mint transfers under Purchased", () => {
@@ -220,7 +220,7 @@ describe("event-grouping", () => {
 			assert.strictEqual(groups.length, 1);
 			const related = groups[0]!.related;
 			assert.deepStrictEqual(
-				related.map((nested) => nested.event.logIndex),
+				related.map((nested) => nested.logIndex),
 				[12, 10],
 			);
 		});

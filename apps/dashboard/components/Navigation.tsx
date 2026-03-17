@@ -28,7 +28,7 @@ function ContractDropdown() {
 	if (isLoading) {
 		return (
 			<span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
-				Kontratlar yükleniyor…
+				Loading contracts…
 			</span>
 		);
 	}
@@ -36,7 +36,7 @@ function ContractDropdown() {
 	if (list.length === 0) {
 		return (
 			<span className="text-sm font-medium text-amber-600 dark:text-amber-400">
-				Kontrat bulunamadı
+				No contracts found
 			</span>
 		);
 	}
@@ -64,7 +64,7 @@ function ContractDropdown() {
 					</>
 				) : (
 					<>
-						<span>Kontrat seçin</span>
+						<span>Select contract</span>
 						<svg className="h-4 w-4 shrink-0 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
 							<path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
 						</svg>
@@ -110,7 +110,7 @@ function BackfillStatus() {
 		return (
 			<span className="flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
 				<span className="h-2 w-2 animate-pulse rounded-full bg-blue-500" />
-				Backfill çalışıyor
+				Backfill running
 			</span>
 		);
 	}
@@ -144,10 +144,10 @@ function BackfillStatus() {
 
 function formatTimeAgo(date: Date): string {
 	const sec = Math.floor((Date.now() - date.getTime()) / 1000);
-	if (sec < 60) return "az önce";
-	if (sec < 3600) return `${Math.floor(sec / 60)} dk önce`;
-	if (sec < 86400) return `${Math.floor(sec / 3600)} sa önce`;
-	return `${Math.floor(sec / 86400)} gün önce`;
+	if (sec < 60) return "just now";
+	if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
+	if (sec < 86400) return `${Math.floor(sec / 3600)} hr ago`;
+	return `${Math.floor(sec / 86400)} days ago`;
 }
 
 function SystemStatusBanner() {
@@ -219,7 +219,7 @@ function SystemStatusBanner() {
 						)}
 					</div>
 					<p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-						Detaylı bilgi için logları inceleyin.
+						Check logs for details.
 					</p>
 				</div>
 			</div>

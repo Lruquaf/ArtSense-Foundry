@@ -7,16 +7,14 @@
 
 import Safe from "@safe-global/protocol-kit";
 import { getSafeAddress, SAFE_CONFIG } from "./config";
+import { getRpcUrl } from "@/lib/config/network";
 
 /**
- * RPC URL for Sepolia (read-only operations)
+ * RPC URL for Safe chain (read-only operations).
+ * Merkezi network config kullanır.
  */
-export function getRpcUrl(): string {
-	const alchemyKey = process.env.NEXT_PUBLIC_ALCHEMY_API_KEY;
-	if (!alchemyKey) {
-		throw new Error("NEXT_PUBLIC_ALCHEMY_API_KEY is required");
-	}
-	return `https://eth-sepolia.g.alchemy.com/v2/${alchemyKey}`;
+export function getSafeRpcUrl(): string {
+	return getRpcUrl(SAFE_CONFIG.CHAIN_ID);
 }
 
 /** Minimal Safe ABI for reading nonce (execution order). */
@@ -32,7 +30,7 @@ export async function getSafeCurrentNonce(): Promise<number> {
 		throw new Error("Safe address not configured");
 	}
 	const { ethers } = await import("ethers");
-	const provider = new ethers.JsonRpcProvider(getRpcUrl());
+	const provider = new ethers.JsonRpcProvider(getSafeRpcUrl());
 	const safe = new ethers.Contract(safeAddress, SAFE_NONCE_ABI, provider);
 	const nonce = await safe.nonce();
 	return Number(nonce);
@@ -95,7 +93,7 @@ export async function getSafeSDK(
 	try {
 		// Create a hybrid provider that uses Sepolia RPC for reads but wallet provider for signing
 		// Safe SDK v6 uses provider for network detection and signing
-		const sepoliaRpcUrl = getRpcUrl();
+		const sepoliaRpcUrl = getSafeRpcUrl();
 		
 		// Create a provider wrapper that:
 		// 1. Uses Sepolia RPC for network detection (eth_chainId, etc.)
@@ -216,7 +214,7 @@ export async function canInitializeSafeSDK(): Promise<boolean> {
 		if (!safeAddress) return false;
 
 		await Safe.init({
-			provider: getRpcUrl(),
+			provider: getSafeRpcUrl(),
 			signer: safeAddress, // placeholder for read-only
 			safeAddress,
 		});
@@ -234,7 +232,7 @@ export async function getEthersSigner(
 ): Promise<never> {
 	if (privateKey) {
 		const { ethers } = await import("ethers");
-		const provider = new ethers.JsonRpcProvider(getRpcUrl());
+		const provider = new ethers.JsonRpcProvider(getSafeRpcUrl());
 		return new ethers.Wallet(privateKey, provider) as unknown as Promise<never>;
 	}
 	throw new Error(

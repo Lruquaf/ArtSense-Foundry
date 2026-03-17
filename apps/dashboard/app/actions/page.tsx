@@ -28,8 +28,13 @@ export default function ActionsPage() {
 	const chain = useActiveWalletChain();
 	const { selectedContract } = useSelectedContract();
 	const categories = getAllCategories();
-	const { proposals } = useSafeProposals();
-	const hasPendingSafeProposal = proposals.length > 0;
+	const { proposals, isInitialLoading } = useSafeProposals();
+	const hasPendingSafeProposal =
+		!isInitialLoading &&
+		proposals.some(
+			(p) =>
+				p.to?.toLowerCase() === selectedContract?.address?.toLowerCase()
+		);
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -73,7 +78,7 @@ export default function ActionsPage() {
 			{!selectedContract && (
 				<div className="mb-6 rounded-xl border border-amber-500 bg-amber-50 p-4 dark:border-amber-600 dark:bg-amber-950/40">
 					<p className="text-sm text-amber-800 dark:text-amber-200">
-						⚠️ Lütfen navbar'dan kontrat seçin.
+						⚠️ Please select a contract from the navbar.
 					</p>
 				</div>
 			)}
@@ -117,6 +122,7 @@ export default function ActionsPage() {
 							category={category}
 							functions={functions}
 							hasPendingSafeProposal={hasPendingSafeProposal}
+							isSafeProposalLoading={isInitialLoading}
 						/>
 					);
 				})}

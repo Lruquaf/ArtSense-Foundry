@@ -183,7 +183,7 @@ export async function proposeSafeTransaction(
 	options?: { paymentTokenForDeposit?: `0x${string}` }
 ): Promise<string> {
 	if (!contractAddress) {
-		throw new Error("Lütfen navbar'dan kontrat seçin");
+		throw new Error("Please select a contract from the navbar");
 	}
 
 	const safeAddress = getSafeAddress();
@@ -197,7 +197,7 @@ export async function proposeSafeTransaction(
 
 	if (functionName === "deposit") {
 		if (!options?.paymentTokenForDeposit) {
-			throw new Error("Önce kontratın payment token bilgisi yüklenmeli. Sayfayı yenileyip tekrar deneyin.");
+			throw new Error("Contract payment token must be loaded first. Refresh the page and try again.");
 		}
 		const amount = BigInt((paramValues.amount as string) ?? "0");
 		if (amount <= 0n) {
@@ -330,7 +330,7 @@ export async function proposeSafeBatchTransaction(
 	chainId?: number
 ): Promise<string> {
 	if (!contractAddresses?.length) {
-		throw new Error("En az bir kontrat adresi gerekli");
+		throw new Error("At least one contract address is required");
 	}
 
 	const safeAddress = getSafeAddress();

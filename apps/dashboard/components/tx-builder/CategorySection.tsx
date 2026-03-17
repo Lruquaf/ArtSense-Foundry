@@ -5,18 +5,54 @@ import type { FunctionCategory, FunctionDefinition } from "@/lib/tx-builder/type
 import { CATEGORY_CONFIG } from "@/lib/tx-builder/functions";
 import { TransactionCard } from "./TransactionCard";
 
+const STORAGE_KEY = "actions_category_collapsed_v1";
+
+function getStoredCollapsed(category: string): boolean {
+	if (typeof window === "undefined") return false;
+	try {
+		const raw = localStorage.getItem(STORAGE_KEY);
+		if (!raw) return false;
+		const parsed = JSON.parse(raw) as Record<string, boolean>;
+		return parsed[category] ?? false;
+	} catch {
+		return false;
+	}
+}
+
+function setStoredCollapsed(category: string, collapsed: boolean) {
+	if (typeof window === "undefined") return;
+	try {
+		const raw = localStorage.getItem(STORAGE_KEY);
+		const parsed = (raw ? JSON.parse(raw) : {}) as Record<string, boolean>;
+		parsed[category] = collapsed;
+		localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+	} catch {
+		// ignore
+	}
+}
+
 interface CategorySectionProps {
 	category: FunctionCategory;
 	functions: FunctionDefinition[];
 	hasPendingSafeProposal?: boolean;
+	isSafeProposalLoading?: boolean;
 }
 
 export function CategorySection({
 	category,
 	functions,
 	hasPendingSafeProposal = false,
+	isSafeProposalLoading = false,
 }: CategorySectionProps) {
-	const [collapsed, setCollapsed] = useState(false);
+	const [collapsed, setCollapsed] = useState(() => getStoredCollapsed(category));
+
+	const handleToggleCollapsed = () => {
+		setCollapsed((prev) => {
+			const next = !prev;
+			setStoredCollapsed(category, next);
+			return next;
+		});
+	};
 	const config = CATEGORY_CONFIG[category];
 
 	return (
@@ -24,7 +60,7 @@ export function CategorySection({
 			{/* Category Header - Sticky */}
 			<div
 				className="sticky top-0 bg-neutral-50 border-b border-neutral-200 px-4 py-3 cursor-pointer transition-colors hover:bg-neutral-100 dark:bg-neutral-900 dark:border-neutral-800 dark:hover:bg-neutral-800"
-				onClick={() => setCollapsed(!collapsed)}
+				onClick={handleToggleCollapsed}
 			>
 				<div className="flex items-center justify-between">
 					<div className="flex items-center gap-2">
@@ -51,6 +87,7 @@ export function CategorySection({
 							functionDef={func}
 							defaultCollapsed={true}
 							hasPendingSafeProposal={hasPendingSafeProposal}
+							isSafeProposalLoading={isSafeProposalLoading}
 						/>
 					))}
 				</div>

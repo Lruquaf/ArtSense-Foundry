@@ -18,7 +18,7 @@ const EVENT_TYPE_GROUPS = [
 		types: ["OwnerMinted", "Transfer"],
 	},
 	{
-		label: "Konfigürasyon",
+		label: "Configuration",
 		types: [
 			"SaleEnabledUpdated",
 			"MaxPerWalletUpdated",
@@ -36,7 +36,7 @@ const EVENT_TYPE_GROUPS = [
 		types: ["TokenURIsUpdated", "ContractURIUpdated"],
 	},
 	{
-		label: "Sahiplik / Erişim",
+		label: "Ownership / Access",
 		types: ["OwnershipTransferred", "RoleGranted", "RoleRevoked", "RoleAdminChanged"],
 	},
 ] as const;
@@ -47,7 +47,7 @@ export default function EventsPage() {
 	const [filterAllContracts, setFilterAllContracts] = useState(false);
 	const filterAddress = filterAllContracts ? "" : (selectedContract?.address?.toLowerCase() ?? "");
 
-	// Seçili kontrat değişince "tüm kontratlar" modunu sıfırla
+	// Reset "all contracts" mode when selected contract changes
 	useEffect(() => {
 		setFilterAllContracts(false);
 	}, [selectedContract?.address]);
@@ -182,7 +182,7 @@ export default function EventsPage() {
 						>
 							{selectedContract
 								? `${selectedContract.symbol ?? selectedContract.name}`
-								: "Seçili"}
+								: "Selected"}
 						</button>
 						<button
 							type="button"
@@ -193,7 +193,7 @@ export default function EventsPage() {
 									: "bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
 							}`}
 						>
-							Tümü
+							All
 						</button>
 					</div>
 
@@ -206,7 +206,7 @@ export default function EventsPage() {
 						onChange={(e) => setFilterType(e.target.value)}
 						className={`${inputCls} cursor-pointer pr-7`}
 					>
-						<option value="all">Tüm Eventler</option>
+						<option value="all">All Events</option>
 						{EVENT_TYPE_GROUPS.map((group) => (
 							<optgroup key={group.label} label={group.label}>
 								{group.types.map((type) => (
@@ -243,7 +243,7 @@ export default function EventsPage() {
 						)}
 					</button>
 
-					{/* Sıfırla — sadece aktif filtre varsa */}
+					{/* Reset — sadece aktif filtre varsa */}
 					{hasActiveFilters && (
 						<button
 							type="button"
@@ -253,7 +253,7 @@ export default function EventsPage() {
 							<svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
 								<path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
 							</svg>
-							Sıfırla
+							Reset
 						</button>
 					)}
 
@@ -286,12 +286,12 @@ export default function EventsPage() {
 						{/* Blok aralığı */}
 						<div className="flex flex-col gap-1">
 							<label className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-								Blok Aralığı
+								Block Range
 							</label>
 							<div className="flex items-center gap-1.5">
 								<input
 									type="number"
-									placeholder="Başlangıç"
+									placeholder="Start"
 									value={filterFromBlock}
 									onChange={(e) => setFilterFromBlock(e.target.value)}
 									className={`${inputCls} w-full`}
@@ -299,7 +299,7 @@ export default function EventsPage() {
 								<span className="shrink-0 text-neutral-400">–</span>
 								<input
 									type="number"
-									placeholder="Bitiş"
+									placeholder="End"
 									value={filterToBlock}
 									onChange={(e) => setFilterToBlock(e.target.value)}
 									className={`${inputCls} w-full`}
@@ -310,7 +310,7 @@ export default function EventsPage() {
 						{/* Tarih aralığı */}
 						<div className="flex flex-col gap-1">
 							<label className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-								Tarih Aralığı
+								Date Range
 							</label>
 							<div className="flex items-center gap-1.5">
 								<input
@@ -350,14 +350,14 @@ export default function EventsPage() {
 							</label>
 							<input
 								type="text"
-								placeholder="örn. 42"
+								placeholder="e.g. 42"
 								value={filterTokenId}
 								onChange={(e) => setFilterTokenId(e.target.value)}
 								className={inputCls}
 							/>
 						</div>
 
-						{/* Kullanıcı adresi */}
+						{/* User address */}
 						<div className="flex flex-col gap-1 sm:col-span-2">
 							<label className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
 								Adres Ara
@@ -385,7 +385,7 @@ export default function EventsPage() {
 				<div className="mb-5 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
 					<div className="mb-2 flex items-center justify-between gap-2">
 						<h2 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-							İstatistikler
+							Statistics
 						</h2>
 						{(filterType !== "all" || filterFromDate || filterToDate) && (
 							<span className="flex items-center gap-1 text-xs text-neutral-400 dark:text-neutral-500">
@@ -424,7 +424,7 @@ export default function EventsPage() {
 					</div>
 					{displayTotal === 0 && (
 						<p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-							Bu filtreler için henüz istatistik yok.
+							No statistics for these filters yet.
 						</p>
 					)}
 				</div>
@@ -433,19 +433,19 @@ export default function EventsPage() {
 			{/* Hata */}
 			{error && (
 				<div className="mb-5 rounded-xl border border-red-500 bg-red-50 p-4 text-red-800 dark:bg-red-950/30 dark:text-red-200">
-					<p className="font-semibold">Bağlantı Hatası</p>
+					<p className="font-semibold">Connection Error</p>
 					<p className="text-sm">{error}</p>
 					<button
 						type="button"
 						onClick={() => fetchEvents()}
 						className="mt-2 rounded border border-red-300 px-3 py-1 text-xs transition-colors hover:bg-red-100 dark:border-red-700 dark:hover:bg-red-900/30"
 					>
-						Yeniden dene
+						Retry
 					</button>
 				</div>
 			)}
 
-			{/* Yükleniyor */}
+			{/* Loading */}
 			{loading && events.length === 0 && (
 				<div className="space-y-3">
 					{Array.from({ length: 5 }).map((_, i) => (
@@ -464,8 +464,8 @@ export default function EventsPage() {
 				<div className="rounded-xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
 					<p className="text-neutral-500 dark:text-neutral-400">
 						{hasActiveFilters
-							? "Bu filtrelere uygun event bulunamadı."
-							: "Henüz event yok. Kontrattan event yayıldıkça burada görünecek."}
+							? "No events match these filters."
+							: "No events yet. Events will appear here as they are emitted from the contract."}
 					</p>
 				</div>
 			)}
@@ -478,7 +478,7 @@ export default function EventsPage() {
 				<div className="mt-6 flex flex-col items-center gap-3">
 					<p className="text-sm text-neutral-500 dark:text-neutral-400">
 						{events.length.toLocaleString()}
-						{totalEvents > 0 && ` / ${totalEvents.toLocaleString()}`} event gösteriliyor
+						{totalEvents > 0 && ` / ${totalEvents.toLocaleString()}`} events shown
 					</p>
 					{hasMore && (
 						<button
@@ -488,8 +488,8 @@ export default function EventsPage() {
 							className="rounded-full border border-neutral-200 bg-white px-6 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
 						>
 							{loadingMore
-								? "Yükleniyor…"
-								: `Daha fazla yükle${totalEvents - events.length > 0 ? ` (${(totalEvents - events.length).toLocaleString()} kaldı)` : ""}`}
+								? "Loading…"
+								: `Load more${totalEvents - events.length > 0 ? ` (${(totalEvents - events.length).toLocaleString()} remaining)` : ""}`}
 						</button>
 					)}
 				</div>

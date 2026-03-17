@@ -15,10 +15,11 @@ interface PaymentTokenInfo {
 
 const TOKEN_DECIMALS = 6; // ArtSenseV3 uses 6 decimals
 
-export function usePaymentToken() {
+export function usePaymentToken(options?: { payerAddress?: string }) {
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain();
 	const { selectedContract } = useSelectedContract();
+	const payerAddress = options?.payerAddress;
 	const [info, setInfo] = useState<PaymentTokenInfo | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -39,7 +40,7 @@ export function usePaymentToken() {
 				const contractAddress = selectedContract.address;
 
 				if (!contractAddress) {
-					setError("Lütfen navbar'dan kontrat seçin");
+					setError("Please select a contract from the navbar");
 					setIsLoading(false);
 					return;
 				}
@@ -82,13 +83,14 @@ export function usePaymentToken() {
 					}),
 				]);
 
-				// Read user balance if account is connected
+				// Read payer balance: Safe address for deposit, connected wallet otherwise
 				let userBalance: bigint | null = null;
-				if (account?.address) {
+				const addressToCheck = payerAddress ?? account?.address;
+				if (addressToCheck) {
 					const balanceResult = await readContract({
 						contract: tokenContract,
 						method: "balanceOf",
-						params: [account.address],
+						params: [addressToCheck],
 					});
 					userBalance = typeof balanceResult === "bigint" ? balanceResult : BigInt(String(balanceResult));
 				}
@@ -111,7 +113,7 @@ export function usePaymentToken() {
 		};
 
 		loadTokenInfo();
-	}, [chain?.id, account?.address, selectedContract?.address]);
+	}, [chain?.id, account?.address, selectedContract?.address, payerAddress]);
 
 	return { info, isLoading, error };
 }

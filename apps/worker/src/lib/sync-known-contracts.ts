@@ -10,7 +10,7 @@ import { sepolia } from "viem/chains";
 import { getArtSenseFactoryAddress, getArtSenseFactoryABI, type HexAddress } from "@fragmented-art/contracts";
 import { addKnownContract, addEvent, getKnownContracts } from "@fragmented-art/db";
 import type { ParsedEvent } from "@fragmented-art/db";
-import { getDeploymentBlock } from "./config.js";
+import { getDeploymentBlock, getRpcUrl } from "./config.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { runBackfill } from "./backfill.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
@@ -20,12 +20,6 @@ function getFactoryAddress(): HexAddress | null {
 	const envAddr = process.env.ART_SENSE_FACTORY_ADDRESS as HexAddress | undefined;
 	if (envAddr) return envAddr;
 	return getArtSenseFactoryAddress("sepolia");
-}
-
-function getRpcUrl(): string {
-	const key = process.env.ALCHEMY_API_KEY;
-	if (!key) throw new Error("ALCHEMY_API_KEY required");
-	return `https://eth-sepolia.g.alchemy.com/v2/${key}`;
 }
 
 /** Alchemy Free: eth_getLogs max 10 blok. PAYG için ALCHEMY_GETLOGS_BLOCK_RANGE artırılabilir. */

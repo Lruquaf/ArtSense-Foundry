@@ -77,7 +77,7 @@ export function validateString(value: string): ValidationResult {
 
 export function validateBytes32(value: string): ValidationResult {
 	if (!value || value.trim() === "") {
-		return { valid: false, error: "Role adı gereklidir (örn. OPERATOR_ROLE)" };
+		return { valid: false, error: "Role name is required (e.g. OPERATOR_ROLE)" };
 	}
 	// String input: any non-empty string is valid (will be hashed via keccak256)
 	// Hex input: 0x + 64 hex chars also accepted
@@ -98,8 +98,9 @@ export function validateDueDate(value: string): ValidationResult {
 	}
 
 	try {
-		const timestamp = Number(value);
-		const now = Math.floor(Date.now() / 1000);
+		// D-2: BigInt kullan — Number 2^53’ten büyük timestamp’lerde precision kaybeder
+		const timestamp = BigInt(value);
+		const now = BigInt(Math.floor(Date.now() / 1000));
 		if (timestamp <= now) {
 			return { valid: false, error: "Due date must be in the future" };
 		}
@@ -146,7 +147,7 @@ export function validateParam(
 		case "uint256":
 			return validateUint256(String(value));
 		case "uint96":
-			return validateRefundFeeBps(String(value));
+			return validateUint96(String(value));
 		case "bool":
 			return validateBool(value);
 		case "string":

@@ -13,11 +13,8 @@ import { createAuditLog, createDeployIntent } from "@/lib/api";
 import { getFactoryAddress, getFactoryAbi } from "@/lib/contracts";
 import { encodeFunctionData } from "viem";
 import { generateDescription } from "@/lib/tx-builder/description";
-import { isSafeSigner } from "@/lib/safe/config";
+import { isSafeSigner, getSafeAppUrl, SAFE_CONFIG } from "@/lib/safe/config";
 import { getClient } from "@/lib/web3";
-
-const SAFE_APP_BASE = "https://app.safe.global";
-const SAFE_CHAIN_ID = 11155111;
 
 function shortenHash(hash: string): string {
 	if (!hash || hash.length < 12) return hash;
@@ -48,7 +45,7 @@ export default function FactoryPage() {
 	const [isProposing, setIsProposing] = useState(false);
 	const [lastSuccessTxHash, setLastSuccessTxHash] = useState<string | null>(null);
 
-	const isCorrectChain = !chain || chain.id === SAFE_CHAIN_ID;
+	const isCorrectChain = !chain || chain.id === SAFE_CONFIG.CHAIN_ID;
 	const isSignerConnected = !!account && isSafeSigner(account.address);
 	const canCreate =
 		isSignerConnected &&
@@ -92,7 +89,7 @@ export default function FactoryPage() {
 
 			// Constructor args'ı verify-worker için kaydet (fire-and-forget)
 		createDeployIntent({
-				chainId: SAFE_CHAIN_ID,
+				chainId: SAFE_CONFIG.CHAIN_ID,
 				artSenseTemplate: "ArtSenseV3",
 				safeTxHash,
 				constructorArgsRaw: pendingFormValues as unknown as Record<string, unknown>,
@@ -125,7 +122,7 @@ export default function FactoryPage() {
 			if (typeof window !== "undefined") {
 				// Recent Transactions (audit log) yenilensin
 				window.dispatchEvent(new CustomEvent("audit_log_updated"));
-				// Pending Safe proposals listesi (Actions sekmesi) hemen güncellensin
+				// Pending Safe proposals list (Actions tab) updates immediately
 				window.dispatchEvent(new CustomEvent("safe_proposal_created"));
 			}
 
@@ -226,7 +223,7 @@ export default function FactoryPage() {
 											{shortenHash(lastSuccessTxHash)}
 										</code>
 										<a
-											href={`${SAFE_APP_BASE}/home?safe=sep:${safeAddress ?? ""}`}
+											href={getSafeAppUrl(safeAddress ?? "", "home")}
 											target="_blank"
 											rel="noreferrer"
 											className="text-green-600 dark:text-green-400 underline underline-offset-2 hover:text-green-800 dark:hover:text-green-200"

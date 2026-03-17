@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { readContract, getContract } from "thirdweb";
 import type { FunctionDefinition, OwnerFunction, TransactionMode } from "@/lib/tx-builder/types";
-import { ArtSenseV3ABI, getArtSenseV3Contract } from "@fragmented-art/contracts";
-import { getClient, getAlchemyApiKey } from "../web3";
+import { ArtSenseV3ABI } from "@fragmented-art/contracts";
+import { getClient } from "../web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { SAFE_CONFIG, getSafeAddress, isSafeSigner } from "../safe/config";
 import { useSafeWallet } from "./useSafeWallet";
+import { keccak256, toBytes } from "viem";
 
 type AccessStatus = "unknown" | "allowed" | "forbidden" | "misconfigured";
 
@@ -15,8 +16,6 @@ interface FunctionAccessGuardResult {
 	status: AccessStatus;
 	reason?: string;
 	requiredRole?: "OPERATOR_ROLE" | "DEFAULT_ADMIN_ROLE";
-	/** For Safe-required functions: whether connected wallet is an owner/signer of the Safe (if checked) */
-	isSafeSignerAllowed?: boolean;
 }
 
 const REQUIRED_ROLE_BY_FUNCTION: Partial<
@@ -45,6 +44,147 @@ const REQUIRED_ROLE_BY_FUNCTION: Partial<
 	unpause: "DEFAULT_ADMIN_ROLE",
 };
 
+const ROLE_IDS: Record<"OPERATOR_ROLE" | "DEFAULT_ADMIN_ROLE", `0x${string}`> = {
+	OPERATOR_ROLE: keccak256(toBytes("OPERATOR_ROLE")),
+	DEFAULT_ADMIN_ROLE: `0x${"0".repeat(64)}`,
+};
+
+const ROLE_CACHE_TTL_MS = 30_000;
+const roleCheckCache = new Map<string, { value: boolean; timestamp: number }>();
+const roleCheckPending = new Map<string, Promise<boolean>>();
+
+function getRoleCacheKey(params: {
+	chainId: number;
+	contractAddress: string;
+	roleId: string;
+	targetAddress: string;
+}): string {
+	return [
+		params.chainId,
+		params.contractAddress.toLowerCase(),
+		params.roleId.toLowerCase(),
+		params.targetAddress.toLowerCase(),
+	].join(":");
+}
+
+async function readHasRoleWithCache(params: {
+	chainId: number;
+	contractAddress: `0x${string}`;
+	targetAddress: `0x${string}`;
+	roleId: `0x${string}`;
+	client: ReturnType<typeof getClient>;
+	chain: NonNullable<ReturnType<typeof useActiveWalletChain>>;
+}): Promise<boolean> {
+	const cacheKey = getRoleCacheKey({
+		chainId: params.chainId,
+		contractAddress: params.contractAddress,
+		roleId: params.roleId,
+		targetAddress: params.targetAddress,
+	});
+	const now = Date.now();
+	const cached = roleCheckCache.get(cacheKey);
+	if (cached && now - cached.timestamp < ROLE_CACHE_TTL_MS) {
+		return cached.value;
+	}
+
+	const pending = roleCheckPending.get(cacheKey);
+	if (pending) {
+		return pending;
+	}
+
+	const requestPromise = (async () => {
+		const artSenseContract = getContract({
+			client: params.client,
+			chain: params.chain,
+			address: params.contractAddress,
+			abi: ArtSenseV3ABI,
+		});
+		const hasRole = await readContract({
+			contract: artSenseContract,
+			method: "function hasRole(bytes32 role, address account) view returns (bool)",
+			params: [params.roleId, params.targetAddress],
+		});
+		const normalized = Boolean(hasRole);
+		roleCheckCache.set(cacheKey, {
+			value: normalized,
+			timestamp: Date.now(),
+		});
+		return normalized;
+	})()
+		.finally(() => {
+			roleCheckPending.delete(cacheKey);
+		});
+
+	roleCheckPending.set(cacheKey, requestPromise);
+	return requestPromise;
+}
+
+const SAFE_OWNER_CACHE_TTL_MS = 60_000;
+const safeOwnersCache = new Map<string, { owners: string[] | null; timestamp: number }>();
+const safeOwnersPending = new Map<string, Promise<string[] | null>>();
+
+async function getSafeOwnersWithCache(safeAddress: string): Promise<string[] | null> {
+	const safe = safeAddress.trim();
+	if (!/^0x[0-9a-fA-F]{40}$/.test(safe)) {
+		return null;
+	}
+	const safeKey = safe.toLowerCase();
+	const now = Date.now();
+	const cached = safeOwnersCache.get(safeKey);
+	if (cached && now - cached.timestamp < SAFE_OWNER_CACHE_TTL_MS) {
+		return cached.owners;
+	}
+
+	const pending = safeOwnersPending.get(safeKey);
+	if (pending) {
+		return pending;
+	}
+
+	const requestPromise = (async () => {
+		const url = `${SAFE_CONFIG.TX_SERVICE_URL}/v1/safes/${encodeURIComponent(safe)}/`;
+		const response = await fetch(url);
+		if (!response.ok) {
+			// 404 can happen when Safe is not indexed yet; treat as empty owners.
+			if (response.status === 404) {
+				safeOwnersCache.set(safeKey, {
+					owners: [],
+					timestamp: Date.now(),
+				});
+				return [];
+			}
+			// 422 generally indicates invalid safe payload/address for this endpoint.
+			if (response.status === 422) {
+				safeOwnersCache.set(safeKey, {
+					owners: null,
+					timestamp: Date.now(),
+				});
+				return null;
+			}
+			throw new Error(`Safe owners request failed (${response.status})`);
+		}
+		const data: unknown = await response.json();
+		const ownersRaw =
+			typeof data === "object" && data !== null && "owners" in data
+				? (data as { owners?: unknown }).owners
+				: undefined;
+		const owners = Array.isArray(ownersRaw)
+			? ownersRaw
+					.filter((owner): owner is string => typeof owner === "string")
+					.map((owner) => owner.toLowerCase())
+			: [];
+		safeOwnersCache.set(safeKey, {
+			owners,
+			timestamp: Date.now(),
+		});
+		return owners;
+	})().finally(() => {
+		safeOwnersPending.delete(safeKey);
+	});
+
+	safeOwnersPending.set(safeKey, requestPromise);
+	return requestPromise;
+}
+
 export function useFunctionAccessGuard(
 	functionDef: FunctionDefinition,
 	transactionMode: TransactionMode
@@ -52,25 +192,23 @@ export function useFunctionAccessGuard(
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain();
 	const client = getClient();
-	const alchemyKey = getAlchemyApiKey();
 	const { selectedContract } = useSelectedContract();
 	const { safeAddress } = useSafeWallet();
 
 	const [status, setStatus] = useState<AccessStatus>("unknown");
 	const [reason, setReason] = useState<string | undefined>(undefined);
 	const [isChecking, setIsChecking] = useState(false);
-	const [isSafeSignerAllowed, setIsSafeSignerAllowed] = useState<boolean | undefined>(undefined);
 
 	const requiredRole = useMemo(
 		() => REQUIRED_ROLE_BY_FUNCTION[functionDef.name as OwnerFunction],
 		[functionDef.name]
 	);
 
-	// Helper: pick which addressın rolünü kontrol edeceğiz
+	// Helper: pick which address's role to check
 	const targetAddress = useMemo(() => {
 		if (!requiredRole) return null;
 
-		// Safe-required fonksiyonlar için: Safe multisig'in rolünü kontrol et
+		// For Safe-required functions: check Safe multisig's role
 		if (functionDef.requiresSafe) {
 			const configuredSafe = getSafeAddress();
 			return configuredSafe ?? safeAddress;
@@ -81,11 +219,10 @@ export function useFunctionAccessGuard(
 	}, [requiredRole, functionDef.requiresSafe, safeAddress, account?.address]);
 
 	useEffect(() => {
-		// Role zorunlu değilse veya kontrat/chain seçili değilse guard devre dışı
+		// Disable guard if role not required or contract/chain not selected
 		if (!requiredRole || !chain || !selectedContract?.address || !targetAddress) {
 			setStatus("unknown");
 			setReason(undefined);
-			setIsSafeSignerAllowed(undefined);
 			return;
 		}
 
@@ -98,37 +235,15 @@ export function useFunctionAccessGuard(
 			// Safe signer kontrolü role check'ten bağımsız olarak ayrıca yapılacak
 
 			try {
-				// ArtSenseV3 kontrat instansı
-				const contract = getArtSenseV3Contract({
-					client,
-					alchemyApiKey: alchemyKey,
-					address: selectedContract.address,
-				});
-
-				// Önce role id'yi oku (OPERATOR_ROLE veya DEFAULT_ADMIN_ROLE)
-				const roleIdMethod =
-					requiredRole === "OPERATOR_ROLE"
-						? "function OPERATOR_ROLE() view returns (bytes32)"
-						: "function DEFAULT_ADMIN_ROLE() view returns (bytes32)";
-
-				const roleId = await readContract({
-					contract,
-					method: roleIdMethod,
-					params: [],
-				});
-
-				// Ardından hasRole(roleId, targetAddress)
-				const artSenseContract = getContract({
+				// ArtSenseV3 contract instance
+				const roleId = ROLE_IDS[requiredRole];
+				const has = await readHasRoleWithCache({
+					chainId: chain.id,
+					contractAddress: selectedContract.address as `0x${string}`,
+					targetAddress: targetAddress as `0x${string}`,
+					roleId,
 					client,
 					chain,
-					address: selectedContract.address as `0x${string}`,
-					abi: ArtSenseV3ABI,
-				});
-
-				const has = await readContract({
-					contract: artSenseContract,
-					method: "function hasRole(bytes32 role, address account) view returns (bool)",
-					params: [roleId, targetAddress],
 				});
 
 				if (cancelled) return;
@@ -149,8 +264,8 @@ export function useFunctionAccessGuard(
 						setStatus("forbidden");
 						setReason(
 							requiredRole === "OPERATOR_ROLE"
-								? "Bu fonksiyonu çağırmak için OPERATOR_ROLE gereklidir. Bağlı cüzdan bu role sahip değil."
-								: "Bu fonksiyonu çağırmak için DEFAULT_ADMIN_ROLE gereklidir. Bağlı cüzdan bu role sahip değil."
+								? "OPERATOR_ROLE is required to call this function. Connected wallet does not have this role."
+								: "DEFAULT_ADMIN_ROLE is required to call this function. Connected wallet does not have this role."
 						);
 					}
 				}
@@ -179,7 +294,6 @@ export function useFunctionAccessGuard(
 		selectedContract?.address,
 		targetAddress,
 		client,
-		alchemyKey,
 	]);
 
 	return {
@@ -187,16 +301,15 @@ export function useFunctionAccessGuard(
 		status,
 		reason,
 		requiredRole,
-		isSafeSignerAllowed,
 	};
 }
 
 /**
- * Safe signers are dynamic (Safe UI'den değişebilir), bu yüzden
- * Safe Transaction Service üzerinden owner listesini okuyup
- * bağlı cüzdanın gerçekten signer olup olmadığını kontrol ederiz.
+ * Safe signers are dynamic (can change from Safe UI), so we
+ * read the owner list via Safe Transaction Service and verify
+ * whether the connected wallet is actually a signer.
  *
- * Env'deki SIGNERS listesi fallback olarak kullanılmaya devam eder.
+ * The SIGNERS list in env continues to be used as fallback.
  */
 export function useSafeSignerGuard() {
 	const account = useActiveAccount();
@@ -212,7 +325,7 @@ export function useSafeSignerGuard() {
 			return;
 		}
 
-		// Önce statik config signers listesi
+		// First static config signers list
 		if (isSafeSigner(addr)) {
 			setIsAllowed(true);
 			return;
@@ -222,22 +335,15 @@ export function useSafeSignerGuard() {
 
 		const fetchOwners = async () => {
 			try {
-				const url = `${SAFE_CONFIG.TX_SERVICE_URL}/v1/safes/${safe}/`;
-				const headers: Record<string, string> = {};
-				if (SAFE_CONFIG.API_KEY) {
-					headers.Authorization = `Bearer ${SAFE_CONFIG.API_KEY}`;
-				}
-				const res = await fetch(url, { headers });
-				if (!res.ok) {
-					// API erişilemezse, config'e geri düş
-					if (!cancelled) setIsAllowed(isSafeSigner(addr) || false);
+				const owners = await getSafeOwnersWithCache(safe);
+				if (owners === null) {
+					if (!cancelled) {
+						// Unknown/invalid Safe metadata; avoid false negative signer warning.
+						setIsAllowed(undefined);
+					}
 					return;
 				}
-				const data: any = await res.json();
-				const owners: string[] = Array.isArray(data?.owners) ? data.owners : [];
-				const ok = owners.some(
-					(o) => o.toLowerCase() === addr.toLowerCase()
-				);
+				const ok = owners.includes(addr.toLowerCase());
 				if (!cancelled) {
 					setIsAllowed(ok);
 				}

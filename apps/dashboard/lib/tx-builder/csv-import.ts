@@ -90,7 +90,7 @@ export function parseCsvForFunction(
 	const errors: string[] = [];
 	const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
 	if (lines.length < 2) {
-		return { rows: [], errors: ["CSV en az bir başlık satırı ve bir veri satırı içermeli"] };
+		return { rows: [], errors: ["CSV must contain at least one header row and one data row"] };
 	}
 
 	const headerLine = lines[0];
@@ -104,7 +104,7 @@ export function parseCsvForFunction(
 	// Check required columns
 	for (const req of config.required) {
 		if (!headerMap.has(req)) {
-			errors.push(`Eksik sütun: "${req}" (CSV başlıkları: ${headers.join(", ")})`);
+			errors.push(`Missing column: "${req}" (CSV headers: ${headers.join(", ")})`);
 		}
 	}
 	if (errors.length > 0) {
@@ -126,7 +126,7 @@ export function parseCsvForFunction(
 			if (paramName === "to") {
 				if (!trimmed) continue;
 				if (!isAddress(trimmed)) {
-					errors.push(`Satır ${lineIdx + 1}: Geçersiz address "${trimmed}"`);
+					errors.push(`Row ${lineIdx + 1}: Invalid address "${trimmed}"`);
 					continue;
 				}
 				row[paramName] = trimmed;
@@ -134,7 +134,7 @@ export function parseCsvForFunction(
 				if (!trimmed) continue;
 				const num = BigInt(trimmed);
 				if (num < 0n) {
-					errors.push(`Satır ${lineIdx + 1}: Negatif değer olmamalı`);
+					errors.push(`Row ${lineIdx + 1}: Value must not be negative`);
 					continue;
 				}
 				row[paramName] = trimmed;
@@ -148,16 +148,16 @@ export function parseCsvForFunction(
 
 		// For functions with required params, ensure we have them
 		if (functionName === "purchaseForWeb2User" && (!row.to || row.quantity === undefined)) {
-			errors.push(`Satır ${lineIdx + 1}: address ve quantity zorunludur`);
+			errors.push(`Row ${lineIdx + 1}: address and quantity are required`);
 			continue;
 		}
 		if (functionName === "refundForWeb2User" && !row.tokenId) {
-			errors.push(`Satır ${lineIdx + 1}: tokenId zorunludur`);
+			errors.push(`Row ${lineIdx + 1}: tokenId is required`);
 			continue;
 		}
 		if (functionName === "payProceeds") {
 			if (!row.tokenId) {
-				errors.push(`Satır ${lineIdx + 1}: tokenId zorunludur`);
+				errors.push(`Row ${lineIdx + 1}: tokenId is required`);
 				continue;
 			}
 			if (row.isOnchain === undefined) {

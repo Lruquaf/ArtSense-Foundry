@@ -96,7 +96,7 @@ export function BatchRow({
 						`[Row ${index + 1}] Failed to read token details for refund: ${tokenDetailsError}`,
 					);
 				} else if (tokenDetails) {
-					if (tokenDetails.salePrice === 0n) {
+					if (tokenDetails.tokenInfo.salePrice === 0n) {
 						w.push(
 							`[Row ${index + 1}] Token ${String(
 								tokenIdForDetails,
@@ -115,7 +115,7 @@ export function BatchRow({
 						`[Row ${index + 1}] Failed to read token details for proceeds: ${tokenDetailsError}`,
 					);
 				} else if (tokenDetails) {
-					if (tokenDetails.proceedStatus) {
+					if (tokenDetails.tokenInfo.proceedStatus) {
 						w.push(
 							`[Row ${index + 1}] Proceeds already paid for token ${String(
 								tokenIdForDetails,

@@ -12,6 +12,8 @@ interface ParameterInputProps {
 	value: any;
 	onChange: (value: any) => void;
 	error?: string;
+	/** For deposit: Safe address so balance shown is Safe's, not connected wallet's */
+	balancePayerAddress?: string;
 }
 
 export function ParameterInput({
@@ -19,10 +21,13 @@ export function ParameterInput({
 	value,
 	onChange,
 	error,
+	balancePayerAddress,
 }: ParameterInputProps) {
 	const [localError, setLocalError] = useState<string | undefined>();
 	const [tokenAmountHumanStr, setTokenAmountHumanStr] = useState<string>("");
-	const { info: paymentTokenInfo } = usePaymentToken();
+	const { info: paymentTokenInfo } = usePaymentToken({
+		payerAddress: balancePayerAddress,
+	});
 	const decimals = paymentTokenInfo?.decimals ?? 6;
 	const isTokenAmount = (param.type === "uint256" || param.type === "uint96") && param.tokenAmount === true;
 
@@ -187,7 +192,7 @@ export function ParameterInput({
 				/>
 				{formatted && unixPreview && (
 					<p className="mt-0.5 text-[11px] text-neutral-600 dark:text-neutral-400">
-						Seçilen: <span className="font-medium">{formatted}</span>{" "}
+						Selected: <span className="font-medium">{formatted}</span>{" "}
 						<span className="mx-1">•</span>
 						Unix: <code className="font-mono">{unixPreview}</code>
 					</p>

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tek Docker yönetim script'i - Tüm servisleri yönetir
-# Kullanım: ./docker.sh [dev|prod|stop|clean|logs|restart]
+# Kullanım: ./docker.sh [dev|prod|stop|clean|logs|restart|prune|df]
 
 set -e
 
@@ -33,13 +33,55 @@ show_help() {
     echo "  restart   - Servisleri yeniden başlat"
     echo "  rebuild   - Servisleri rebuild et (yeni paketler için)"
     echo "  status    - Container durumlarını göster"
+    echo "  prune     - Kullanılmayan Docker verilerini temizle (güvenli)"
+    echo "  df        - Docker disk kullanımını göster"
     echo ""
     echo "Örnekler:"
     echo "  ./docker.sh dev          # Dev ortamını başlat"
     echo "  ./docker.sh prod        # Production build ve start"
     echo "  ./docker.sh logs worker  # Sadece worker logları"
     echo "  ./docker.sh rebuild worker  # Worker'ı rebuild et (yeni paketler için)"
+    echo "  ./docker.sh prune        # Kullanılmayan volume/image/container temizliği"
+    echo "  ./docker.sh prune deep   # Build cache dahil daha agresif temizlik"
     echo "  ./docker.sh stop         # Tüm servisleri durdur"
+}
+
+# Docker disk kullanımını göster
+show_docker_df() {
+    check_requirements
+    echo -e "${BLUE}💾 Docker disk kullanımı:${NC}"
+    docker system df
+}
+
+# Kullanılmayan Docker verilerini güvenli temizle
+prune_unused() {
+    check_requirements
+    PRUNE_MODE="${2:-safe}"
+
+    echo -e "${YELLOW}🧹 Kullanılmayan Docker verilerini temizliyorum...${NC}"
+    echo -e "${BLUE}ℹ️  Çalışan container/volume'lar korunur.${NC}"
+    echo ""
+    echo -e "${BLUE}Önceki durum:${NC}"
+    docker system df || true
+    echo ""
+
+    # Sadece kullanılmayan (dangling + unreferenced) kaynaklar temizlenir.
+    docker container prune -f || true
+    docker image prune -f || true
+    docker network prune -f || true
+    docker volume prune -f || true
+
+    if [ "$PRUNE_MODE" = "deep" ]; then
+        echo -e "${BLUE}🧱 Build cache temizliği (deep mode)...${NC}"
+        docker builder prune -af || true
+    else
+        echo -e "${YELLOW}ℹ️  Build cache korunuyor. Derin temizlik için: ./docker.sh prune deep${NC}"
+    fi
+
+    echo ""
+    echo -e "${GREEN}✅ Prune tamamlandı.${NC}"
+    echo -e "${BLUE}Sonraki durum:${NC}"
+    docker system df || true
 }
 
 # Hata kontrolü
@@ -308,6 +350,12 @@ case "${1:-}" in
         ;;
     rebuild)
         rebuild_service "$@"
+        ;;
+    prune)
+        prune_unused
+        ;;
+    df)
+        show_docker_df
         ;;
     help|--help|-h|"")
         show_help

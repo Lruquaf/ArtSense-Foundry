@@ -122,7 +122,6 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			},
 		],
 		readChecks: ["contractPaymentTokenBalance"],
-		requiresApproval: true,
 		requiresSafe: true, // Safe-only: Critical treasury operation
 	},
 	setSaleEnabled: {
@@ -357,7 +356,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "role",
 				type: "bytes32",
-				description: "Role adı (keccak256 ile bytes32'e dönüştürülür, örn. OPERATOR_ROLE)",
+				description: "Role name (hashed via keccak256 to bytes32, e.g. OPERATOR_ROLE)",
 				placeholder: "OPERATOR_ROLE",
 			},
 			{
@@ -380,7 +379,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "role",
 				type: "bytes32",
-				description: "Role adı (keccak256 ile bytes32'e dönüştürülür, örn. OPERATOR_ROLE)",
+				description: "Role name (hashed via keccak256 to bytes32, e.g. OPERATOR_ROLE)",
 				placeholder: "OPERATOR_ROLE",
 			},
 			{
@@ -403,7 +402,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 			{
 				name: "role",
 				type: "bytes32",
-				description: "Role adı (keccak256 ile bytes32'e dönüştürülür, örn. OPERATOR_ROLE)",
+				description: "Role name (hashed via keccak256 to bytes32, e.g. OPERATOR_ROLE)",
 				placeholder: "OPERATOR_ROLE",
 			},
 			{

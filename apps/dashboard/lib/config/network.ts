@@ -56,3 +56,18 @@ export function getDefaultNetwork(): NetworkConfig {
 	return NETWORKS.sepolia;
 }
 
+/**
+ * Merkezi RPC URL getter.
+ * - NEXT_PUBLIC_RPC_URL set ise tüm zincirler için override olarak kullanılır
+ * - chainId verilmezse varsayılan ağ (Sepolia) kullanılır
+ */
+export function getRpcUrl(chainId?: number | null): string {
+	const override = process.env.NEXT_PUBLIC_RPC_URL?.trim();
+	if (override) return override;
+	const network =
+		chainId != null
+			? getNetworkByChainId(chainId)
+			: getDefaultNetwork();
+	return network.rpcUrl;
+}
+

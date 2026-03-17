@@ -23,6 +23,7 @@ Event processing worker service for ArtSense contracts. Supports both webhook-ba
 - `CORS_ORIGIN`: CORS allowed origin (default: http://localhost:5173)
 - `POLL_INTERVAL_MS`: Contract state polling interval (default: 15000)
 - `GAP_BACKFILL_INTERVAL_MS`: Gap backfill interval (default: 24 hours)
+- `AUDIT_LOG_API_KEY`: Shared secret required by `/api/audit-log` endpoints
 
 ### Subgraph Configuration (Optional)
 

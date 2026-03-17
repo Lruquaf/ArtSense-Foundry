@@ -6,15 +6,15 @@ export function formatEventType(type: string): string {
 	return type.replace(/([A-Z])/g, " $1").trim();
 }
 
+import { getExplorerBaseUrl } from "@/lib/config/explorer";
+
 /**
  * Aktif ağın Etherscan base URL'ini döner.
+ * chainId verilmezse varsayılan ağ kullanılır.
  * NEXT_PUBLIC_ETHERSCAN_BASE env değişkeni ile override edilebilir.
  */
-export function getEtherscanBase(): string {
-	if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_ETHERSCAN_BASE) {
-		return process.env.NEXT_PUBLIC_ETHERSCAN_BASE;
-	}
-	return "https://sepolia.etherscan.io";
+export function getEtherscanBase(chainId?: number | null): string {
+	return getExplorerBaseUrl(chainId);
 }
 
 export function shortenAddress(addr?: string, left = 6, right = 4) {

@@ -14,7 +14,7 @@ export interface ContractLabelProps {
 }
 
 /**
- * Tüm sitede kontrat gösterimi: isim + sembol; altında küçük Etherscan linkli adres.
+ * Contract display across site: name + symbol; small Etherscan-linked address below.
  */
 export function ContractLabel({
 	address,

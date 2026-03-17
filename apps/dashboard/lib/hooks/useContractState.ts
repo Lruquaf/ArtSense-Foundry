@@ -5,7 +5,7 @@ import { getArtSenseV3Contract, getErc20Contract } from "@fragmented-art/contrac
 import { getClient, getAlchemyApiKey } from "../web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 
-type ContractStateValue = bigint | boolean | string | string[] | null;
+type ContractStateValue = bigint | number | boolean | string | string[] | null;
 
 interface ContractState {
 	[key: string]: ContractStateValue;
@@ -37,7 +37,7 @@ export function useContractState(readChecks?: string[]) {
 				const contractAddress = selectedContract.address;
 
 				if (!contractAddress) {
-					setError("Lütfen navbar'dan kontrat seçin");
+					setError("Please select a contract from the navbar");
 					setIsLoading(false);
 					return;
 				}
@@ -176,8 +176,8 @@ export function useContractState(readChecks?: string[]) {
 									});
 									value = await readContract({
 										contract: tokenContract,
-										method: "function balanceOf(address owner) view returns (uint256)",
-										params: [contractAddress],
+										method: "balanceOf",
+										params: [contractAddress as `0x${string}`],
 									});
 								} else {
 									value = null;

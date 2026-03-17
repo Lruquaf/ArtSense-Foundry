@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { getApiBaseUrl } from "../api";
 
 export interface AuditLog {
 	id: string;
@@ -31,10 +30,8 @@ export function useAuditLog(options?: {
 	const [error, setError] = useState<Error | null>(null);
 
 	const fetchAuditLogs = useCallback(async () => {
-		const apiBase = getApiBaseUrl();
-
-		// SSR veya API base yoksa sessizce çık
-		if (!apiBase || typeof window === "undefined") {
+		// SSR sırasında sessizce çık
+		if (typeof window === "undefined") {
 			return;
 		}
 
@@ -46,7 +43,7 @@ export function useAuditLog(options?: {
 			if (options?.orderBy) params.set("orderBy", options.orderBy);
 			if (options?.order) params.set("order", options.order);
 
-			const url = `${apiBase.replace(/\/$/, "")}/api/audit-log${params.toString() ? `?${params.toString()}` : ""}`;
+			const url = `/api/audit-log${params.toString() ? `?${params.toString()}` : ""}`;
 			const res = await fetch(url, { cache: "no-store" });
 			if (!res.ok) {
 				throw new Error(`Failed to fetch audit logs: ${res.status}`);

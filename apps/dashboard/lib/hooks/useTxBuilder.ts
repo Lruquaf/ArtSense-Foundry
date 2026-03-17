@@ -58,7 +58,7 @@ export function useTxBuilder() {
 				// Step 4: Get contract address from context
 				const contractAddress = selectedContract?.address;
 				if (!contractAddress) {
-					throw new Error("Lütfen navbar'dan kontrat seçin");
+					throw new Error("Please select a contract from the navbar");
 				}
 
 				// Step 5: Use prepareContractCall so thirdweb/viem get the full ABI (including custom errors).

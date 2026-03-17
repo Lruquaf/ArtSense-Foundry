@@ -99,8 +99,8 @@ export function BatchTransactionModal({
 						</h2>
 						<p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
 							{isSafeFlow
-								? "İşlem detaylarını kontrol edin; onay sonrası Safe’e proposal olarak gönderilir."
-								: "İşlem detaylarını kontrol edin; onay sonrası audit log’a kaydedilir."}
+								? "Review transaction details; after confirmation it will be sent as a Safe proposal."
+								: "Review transaction details; after confirmation it will be recorded in the audit log."}
 						</p>
 					</div>
 					{!isLoading && (
@@ -126,11 +126,11 @@ export function BatchTransactionModal({
 					{/* Contract Info */}
 					<div>
 						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
-							{isMultiContract ? "Kontratlar" : "Contract"}
+							{isMultiContract ? "Contracts" : "Contract"}
 						</h3>
 						{isMultiContract ? (
 							<p className="text-sm text-neutral-900 dark:text-neutral-100">
-								{contractList.length} kontrata uygulanacak
+								Will apply to {contractList.length} contract(s)
 							</p>
 						) : (
 							<>
@@ -162,12 +162,12 @@ export function BatchTransactionModal({
 							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Batch:</span>
 								<span className="text-sm text-neutral-900 dark:text-neutral-100">
-									{isMultiContract ? `${contractList.length} kontrat` : `${paramRows.length} işlem`}
+									{isMultiContract ? `${contractList.length} contract(s)` : `${paramRows.length} transaction(s)`}
 								</span>
 							</div>
 							{functionDef.description && (
 								<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-									<span className="text-sm text-neutral-500 dark:text-neutral-400">Açıklama:</span>
+									<span className="text-sm text-neutral-500 dark:text-neutral-400">Description:</span>
 									<span className="text-sm text-neutral-900 dark:text-neutral-100 max-w-[70%] text-right">
 										{functionDef.description}
 									</span>
@@ -179,7 +179,7 @@ export function BatchTransactionModal({
 					{/* Batch rows / Contract list summary */}
 					<div>
 						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
-							{isMultiContract ? "Kontrat listesi" : "İşlem listesi"}
+							{isMultiContract ? "Contract list" : "Transaction list"}
 						</h3>
 						<div className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden max-h-48 overflow-y-auto">
 							{isMultiContract ? (
@@ -193,7 +193,7 @@ export function BatchTransactionModal({
 												Adres
 											</th>
 											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300">
-												İsim
+												Name
 											</th>
 										</tr>
 									</thead>
@@ -259,19 +259,19 @@ export function BatchTransactionModal({
 										.join(", ")}
 								</span>
 							)}
-							Özet: {description}
+							Summary: {description}
 						</p>
 					</div>
 
 					{/* Note */}
 					<div>
 						<label className="block text-sm font-semibold mb-2 text-neutral-900 dark:text-neutral-100">
-							Açıklama / Not (Opsiyonel)
+							Explanation / Note (Optional)
 						</label>
 						<textarea
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
-							placeholder="İşlem gerekçesi veya açıklama ekleyin (opsiyonel)..."
+							placeholder="Add transaction rationale or explanation (optional)..."
 							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
 						/>
@@ -292,7 +292,7 @@ export function BatchTransactionModal({
 						disabled={isLoading}
 						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 					>
-						{isLoading ? "İşleniyor..." : "İptal"}
+						{isLoading ? "Processing..." : "Cancel"}
 					</button>
 					<button
 						onClick={async () => {
@@ -309,11 +309,11 @@ export function BatchTransactionModal({
 					>
 						{isLoading
 							? isSafeFlow
-								? "Propose ediliyor..."
-								: "Gönderiliyor..."
+								? "Proposing..."
+								: "Sending..."
 							: isSafeFlow
 								? "Propose Transaction"
-								: "Onayla ve batch gönder"}
+								: "Confirm and send batch"}
 					</button>
 				</div>
 			</div>

@@ -67,7 +67,7 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 			setTotal(data.total);
 			setError(null);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Alert'ler yüklenemedi");
+			setError(err instanceof Error ? err.message : "Failed to load alerts");
 		} finally {
 			setLoading(false);
 		}
@@ -203,7 +203,7 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		}
 	}, [apiBase, loadingMore, items.length, total, severity, type, from, to, limit, contractAddress]);
 
-	/** Alert'i okundu olarak işaretler. Önce UI'ı günceller, sonra API'yi çağırır. */
+	/** Marks alert as read. Updates UI first, then calls API. */
 	const markAsRead = useCallback(async (id: string) => {
 		const readAt = new Date().toISOString();
 		setItems((prev) =>
