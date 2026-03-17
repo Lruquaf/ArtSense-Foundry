@@ -123,7 +123,10 @@ export default function FactoryPage() {
 			});
 
 			if (typeof window !== "undefined") {
+				// Recent Transactions (audit log) yenilensin
 				window.dispatchEvent(new CustomEvent("audit_log_updated"));
+				// Pending Safe proposals listesi (Actions sekmesi) hemen güncellensin
+				window.dispatchEvent(new CustomEvent("safe_proposal_created"));
 			}
 
 			// Success: close modal, show feedback banner
@@ -248,7 +251,7 @@ export default function FactoryPage() {
 
 			</section>
 
-			<section className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+			<section className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start">
 				<div className="space-y-4">
 					<h2 className="text-lg font-semibold">New ArtSenseV3 deployment</h2>
 					<div className="flex flex-wrap items-center gap-2 text-xs">
@@ -266,11 +269,7 @@ export default function FactoryPage() {
 							</span>
 						)}
 					</div>
-					<p className="text-sm text-neutral-600 dark:text-neutral-300">
-						Fill <code>ArtSenseV3.InitParams</code> and click{" "}
-						<strong>Create Safe proposal</strong> — a review modal will open before
-						anything is signed.
-					</p>
+					{/* Info text removed per request to simplify UI */}
 					<div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-6 text-sm text-neutral-500 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-400">
 						<div className="mb-3 font-medium text-neutral-700 dark:text-neutral-200">
 							InitParams

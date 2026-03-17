@@ -138,6 +138,10 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
         /// @notice Proceeds yapılmış tokenlar için başlangıç final token URI.
         string finalTokenURI;
 
+        /// @notice Kontrat seviyesinde kullanılan metadata URI (OpenSea `contractURI()` standardı için).
+        /// @dev Deploy anında set edilir; gerektiğinde `setBaseContractURI` ile güncellenebilir.
+        string contractURI;
+
         /*//////////////////////////////////////////////////////////////
                                     ROLES
         //////////////////////////////////////////////////////////////*/
@@ -283,13 +287,16 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
     // --- Metadata URI'ları ---
 
     /// @notice Contract-level metadata URI (OpenSea contractURI standardı için).
-    string private _baseContractURI;
+    /// @dev Dışarıya doğrudan `baseContractURI()` getter'ı ve ayrıca `contractURI()` helper fonksiyonu ile okunabilir.
+    string public baseContractURI;
 
     /// @notice Proceeds işlenmemiş tokenlar için temel tokenURI.
-    string private _baseTokenURI;
+    /// @dev Dışarıya hem `baseTokenURI()` getter'ı hem de `tokenURI()` mantığı ile yansır.
+    string public baseTokenURI;
 
     /// @notice Proceeds işlenmiş tokenlar için nihai tokenURI.
-    string private _finalTokenURI;
+    /// @dev Dışarıya hem `finalTokenURI()` getter'ı hem de `tokenURI()` mantığı ile yansır.
+    string public finalTokenURI;
 
     /// @notice Token başına proceeds tutarı (paymentToken cinsinden).
     uint256 public auctionProceedsPerToken;
@@ -365,8 +372,9 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
         openSaleQuantity = p.openSaleQty;
         preSalePrice = p.preSalePrice;
         openSalePrice = p.openSalePrice;
-        _baseTokenURI = p.baseTokenURI;
-        _finalTokenURI = p.finalTokenURI;
+        baseTokenURI = p.baseTokenURI;
+        finalTokenURI = p.finalTokenURI;
+        baseContractURI = p.contractURI;
     }
 
     /// @notice OPERATOR_ROLE sahibinin rezerv arzdan (reserve supply) toplu mint yapmasını sağlar.
@@ -967,7 +975,7 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
     ///
     /// @param newContractURI Yeni kontrat metadata URI’ı.
     function setBaseContractURI(string calldata newContractURI) external onlyRole(OPERATOR_ROLE) {
-        _baseContractURI = newContractURI;
+        baseContractURI = newContractURI;
         emit ContractURIUpdated(newContractURI);
     }
 
@@ -984,10 +992,10 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
         external
         onlyRole(OPERATOR_ROLE)
     {
-        string memory oldBase = _baseTokenURI;
-        string memory oldFinal = _finalTokenURI;
-        _baseTokenURI = newBaseTokenURI;
-        _finalTokenURI = newFinalTokenURI;
+        string memory oldBase = baseTokenURI;
+        string memory oldFinal = finalTokenURI;
+        baseTokenURI = newBaseTokenURI;
+        finalTokenURI = newFinalTokenURI;
         emit TokenURIsUpdated(oldBase, newBaseTokenURI, oldFinal, newFinalTokenURI);
     }
 
@@ -1055,7 +1063,7 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
     ///
     /// @return Kontrat metadata URI’ı.
     function contractURI() external view returns (string memory) {
-        return _baseContractURI;
+        return baseContractURI;
     }
 
     /// @notice Belirli bir tokenId için metadata URI’ını döndürür.
@@ -1071,7 +1079,7 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
     /// @return Token metadata URI’ı.
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         if (!_exists(tokenId)) revert URIQueryForNonexistentToken();
-        return tokenInfo[tokenId].proceedStatus ? _finalTokenURI : _baseTokenURI;
+        return tokenInfo[tokenId].proceedStatus ? finalTokenURI : baseTokenURI;
     }
 
     /// @notice Belirli bir token için temel durum ve metadata bilgilerini tek çağrıda döndürür.
@@ -1099,7 +1107,7 @@ contract ArtSenseV3 is ERC721A, AccessControl, Pausable {
         TokenInfo memory info = tokenInfo[tokenId];
         salePrice = info.salePrice;
         proceedStatus = info.proceedStatus;
-        uri = tokenInfo[tokenId].proceedStatus ? _finalTokenURI : _baseTokenURI;
+        uri = tokenInfo[tokenId].proceedStatus ? finalTokenURI : baseTokenURI;
         owner = ownerOf(tokenId);
     }
 

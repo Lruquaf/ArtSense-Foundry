@@ -412,9 +412,12 @@ export function useSafeProposals() {
 			setIsLoading(false);
 		}
 
-		// Proposal oluşturulduğunda (batch dahil) pending listesini hemen yenile
+		// Proposal oluşturulduğunda (batch dahil) pending listesini kısa bir gecikmeyle yenile
 		const onProposalCreated = () => {
-			fetchProposals(true);
+			// Safe Transaction Service'in yeni işlemi indekslemesi için küçük bir bekleme
+			setTimeout(() => {
+				fetchProposals(true);
+			}, 1500);
 		};
 		if (typeof window !== "undefined") {
 			window.addEventListener("safe_proposal_created", onProposalCreated);

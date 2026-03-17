@@ -3,6 +3,8 @@ import type {
 	FunctionCategory,
 	OwnerFunction,
 } from "./types";
+import type { ValidationResult } from "./types";
+import { validateEvmAddress } from "@/lib/validation";
 
 export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 	ownerMint: {
@@ -15,6 +17,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Address to receive the minted NFTs",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 			{
 				name: "quantity",
@@ -36,6 +39,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Address to receive the NFTs",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 			{
 				name: "quantity",
@@ -91,6 +95,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Address to receive the tokens",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 			{
 				name: "amount",
@@ -158,6 +163,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Wallet address to exclude from limit",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 		],
 		readChecks: ["excludedWallets"],
@@ -172,6 +178,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Wallet address to remove from exclusion",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 		],
 		readChecks: ["excludedWallets"],
@@ -186,6 +193,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "New payment token address",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 		],
 		readChecks: ["paymentToken"],
@@ -243,6 +251,22 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "uint96",
 				description: "Refund fee in basis points (max 9999 = 99.99%)",
 				placeholder: "500",
+				validation: (value: unknown): ValidationResult => {
+					const trimmed =
+						value == null ? "" : String(value).trim();
+					if (!trimmed) return { valid: false, error: "Required field" };
+					if (!/^[0-9]+$/.test(trimmed)) {
+						return { valid: false, error: "Enter a positive integer" };
+					}
+					const num = Number(trimmed);
+					if (!Number.isFinite(num) || num < 0 || num >= 10_000) {
+						return {
+							valid: false,
+							error: "Must be between 0 and 9999 (basis points)",
+						};
+					}
+					return { valid: true };
+				},
 			},
 		],
 		readChecks: ["refundFeeBps"],
@@ -341,6 +365,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Account address to grant the role to",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 		],
 		requiresSafe: true, // Safe-only: Critical access control
@@ -363,6 +388,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Account address to revoke the role from",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 		],
 		requiresSafe: true, // Safe-only: Critical access control
@@ -385,6 +411,7 @@ export const FUNCTION_DEFINITIONS: Record<OwnerFunction, FunctionDefinition> = {
 				type: "address",
 				description: "Address of the account renouncing the role (must be msg.sender)",
 				placeholder: "0x...",
+				validation: (value: string): ValidationResult => validateEvmAddress(value),
 			},
 		],
 		supportsBatchMode: true,

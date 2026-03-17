@@ -366,7 +366,7 @@ export function SafeTransactionModal({
 											? "Scope (Batch):"
 											: "To (Contract):"}
 								</span>
-								{proposal?.isBatch && proposal?.contractCount ? (
+									{proposal?.isBatch && proposal?.contractCount ? (
 									<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
 										{proposal.contractCount} kontrat
 									</span>
@@ -403,7 +403,7 @@ export function SafeTransactionModal({
 										<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
 											<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Tx Hash:</span>
 											<a
-												href={`${SAFE_APP_BASE}/home?safe=sep:${getSafeAddress()}`}
+												href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${getSafeAddress() || ""}&id=multisig_${getSafeAddress() || ""}_${proposal.safeTxHash}`}
 												target="_blank"
 												rel="noreferrer"
 												className="text-sm font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline break-all"

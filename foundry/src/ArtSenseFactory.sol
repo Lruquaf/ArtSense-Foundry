@@ -30,6 +30,7 @@ contract ArtSenseFactory is Ownable {
         // Metadata URIs (deploy anında başlangıç değerleri; setTokenURIs ile sonradan güncellenebilir)
         string baseTokenURI;
         string finalTokenURI;
+        string contractURI;
 
         // Roles
         address multisigAdmin;

@@ -223,14 +223,17 @@ export function useTransactionCard(
 						safeTxHash,
 						fromAddress: account.address,
 						status: "pending",
-					}).catch((e) => {
-						console.warn("[useTransactionCard] Failed to create Safe audit log", e);
-					});
-					// Trigger immediate refresh for any active useAuditLog hooks
-					if (typeof window !== "undefined") {
-						window.dispatchEvent(new CustomEvent("audit_log_updated"));
-						window.dispatchEvent(new CustomEvent("safe_proposal_created"));
-					}
+					})
+						.then(() => {
+							// Audit log başarıyla yazıldıktan sonra widget'ları tetikle
+							if (typeof window !== "undefined") {
+								window.dispatchEvent(new CustomEvent("audit_log_updated"));
+								window.dispatchEvent(new CustomEvent("safe_proposal_created"));
+							}
+						})
+						.catch((e) => {
+							console.warn("[useTransactionCard] Failed to create Safe audit log", e);
+						});
 				}
 
 				// For Safe-required transactions, mark as success immediately after proposal

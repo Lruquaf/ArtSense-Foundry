@@ -27,9 +27,12 @@ export { useBatchTxBuilder } from "./useBatchTxBuilder";
 export { useTransactionStatus } from "./useTransactionStatus";
 export { useGasEstimate } from "./useGasEstimate";
 export { useAuditLog } from "./useAuditLog";
+export { useFunctionAccessGuard } from "./useFunctionAccessGuard";
 export { useTransactionCard } from "./useTransactionCard";
 export { useContractState } from "./useContractState";
 export { usePaymentToken } from "./usePaymentToken";
+export { useWalletMintCapacity } from "./useWalletMintCapacity";
+export { useTokenDetails } from "./useTokenDetails";
 
 export { useSafeWallet } from "./useSafeWallet";
 export {

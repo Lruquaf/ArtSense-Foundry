@@ -34,7 +34,7 @@ Yeni ArtSenseV3 koleksiyonları **ArtSenseFactory** üzerinden deploy edilir:
 
 - `ArtSenseFactory.createArtSense(ArtSenseV3.InitParams)` fonksiyonu tek çağrıda yeni kontrat oluşturur.
 - **InitParams** struct'ı tüm kurulum parametrelerini içerir:
-  - **Metadata**: `name`, `symbol`, `baseTokenURI`, `finalTokenURI`
+  - **Metadata**: `name`, `symbol`, `baseTokenURI`, `finalTokenURI`, `contractURI`
   - **Roles**: `multisigAdmin`, `operators[]`
   - **Payment / Supply**: `paymentToken`, `maxSupply`, `reserveSupply`, `publicSupply`
   - **Timing / Refund**: `dueDate`, `refundFeeBps`
@@ -210,8 +210,9 @@ Proceeds işlenen tokenların metadata URI'ı otomatik olarak **final URI**'a y�
 ## Metadata Yönetimi
 
 - `baseTokenURI` ve `finalTokenURI` InitParams ile deploy anında set edilir; `setTokenURIs` ile güncellenebilir
+- `contractURI` InitParams ile deploy anında set edilir; `setBaseContractURI` ile güncellenebilir
 - Proceeds sonrası tokenlar final URI'a geçer
-- Metadata URI güncellemeleri `TokenURIsUpdated` event'i ile bildirilir
+- Metadata URI güncellemeleri `TokenURIsUpdated` ve `ContractURIUpdated` event'leri ile bildirilir
 
 ---
 

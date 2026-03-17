@@ -3,8 +3,10 @@
 import { useAuditLog } from "@/lib/hooks";
 import type { AuditLog } from "@/lib/hooks/useAuditLog";
 import { getFactoryAddress } from "@/lib/contracts";
+import { getSafeAddress } from "@/lib/safe/config";
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+const SAFE_APP_BASE = "https://app.safe.global";
 
 function shortenAddress(address?: string | null): string {
 	if (!address) return "";
@@ -71,8 +73,17 @@ function getTxLink(log: AuditLog): string | null {
 	return null;
 }
 
+function getSafeTxLink(log: AuditLog): string | null {
+	if (log.mode !== "safe" || !log.safeTxHash) return null;
+	const safeAddress = getSafeAddress();
+	if (!safeAddress) return null;
+	// Safe transaction details deep link: /transactions/tx?safe=...&id=multisig_<safe>_<safeTxHash>
+	const baseId = `multisig_${safeAddress}_${log.safeTxHash}`;
+	return `${SAFE_APP_BASE}/transactions/tx?safe=sep:${safeAddress}&id=${baseId}`;
+}
+
 export function TransactionHistoryWidget() {
-	const { auditLogs, isLoading } = useAuditLog({
+	const { auditLogs, isLoading, refresh } = useAuditLog({
 		limit: 20,
 		orderBy: "createdAt",
 		order: "desc",
@@ -84,14 +95,52 @@ export function TransactionHistoryWidget() {
 		<div className="flex flex-col rounded-lg border border-neutral-200 bg-white dark:bg-neutral-950 dark:border-neutral-800 overflow-hidden shadow-sm box-border h-[300px] w-full">
 			{/* Header */}
 			<div className="px-3 py-2 bg-neutral-50 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 flex-shrink-0">
-				<div className="flex items-center gap-1.5">
-					<span className="text-xs">📜</span>
-					<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-						Recent Transactions
-					</h3>
-					<span className="text-xs text-neutral-500 dark:text-neutral-400">
-						({auditLogs.length})
-					</span>
+				<div className="flex items-center justify-between gap-2">
+					<div className="flex items-center gap-1.5">
+						<span className="text-xs">📜</span>
+						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+							Recent Transactions
+						</h3>
+						<span className="text-xs text-neutral-500 dark:text-neutral-400">
+							({auditLogs.length})
+						</span>
+					</div>
+					<button
+						type="button"
+						onClick={() => refresh()}
+						disabled={isLoading}
+						className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-900"
+					>
+						{isLoading ? (
+							<>
+								<svg
+									className="h-3 w-3 animate-spin"
+									xmlns="http://www.w3.org/2000/svg"
+									fill="none"
+									viewBox="0 0 24 24"
+								>
+									<circle
+										className="opacity-25"
+										cx="12"
+										cy="12"
+										r="10"
+										stroke="currentColor"
+										strokeWidth="4"
+									></circle>
+									<path
+										className="opacity-75"
+										fill="currentColor"
+										d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+									></path>
+								</svg>
+								<span>Refreshing</span>
+							</>
+						) : (
+							<>
+								<span>Refresh</span>
+							</>
+						)}
+					</button>
 				</div>
 			</div>
 
@@ -116,7 +165,10 @@ export function TransactionHistoryWidget() {
 					<div>
 						{auditLogs.map((log) => {
 							const txLink = getTxLink(log);
+							const safeLink = getSafeTxLink(log);
 							const displayHash = log.transactionHash ?? log.safeTxHash ?? "";
+							// Öncelik: on-chain tx varsa Etherscan, yoksa Safe detay linki
+							const hashLink = txLink ?? safeLink;
 							const contractLabel =
 								log.contractName || log.contractSymbol
 									? `${log.contractName ?? ""}${
@@ -156,9 +208,9 @@ export function TransactionHistoryWidget() {
 												{displayHash && (
 													<>
 														<span className="text-neutral-400 dark:text-neutral-500">•</span>
-														{txLink ? (
+														{hashLink ? (
 															<a
-																href={txLink}
+																href={hashLink}
 																target="_blank"
 																rel="noreferrer"
 																className="font-mono text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline"

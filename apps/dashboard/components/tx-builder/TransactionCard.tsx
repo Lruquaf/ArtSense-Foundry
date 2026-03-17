@@ -3,10 +3,14 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import type { FunctionDefinition } from "@/lib/tx-builder/types";
 import { ParameterInput } from "./ParameterInput";
+import { BatchRow } from "./BatchRow";
 import { ContractStateDisplay } from "./ContractStateDisplay";
 import { SafeTransactionModal } from "./SafeTransactionModal";
 import { EOATransactionModal } from "./EOATransactionModal";
-import { useTransactionCard, useTransactionStatus } from "@/lib/hooks";
+import { useTransactionCard, useTransactionStatus, useWalletMintCapacity, useTokenDetails, useFunctionAccessGuard } from "@/lib/hooks";
+import { useSafeSignerGuard } from "@/lib/hooks/useFunctionAccessGuard";
+import { useContractState } from "@/lib/hooks/useContractState";
+import { useErc20Metadata } from "@/lib/hooks/useErc20Metadata";
 import { useBatchTxBuilder } from "@/lib/hooks/useBatchTxBuilder";
 import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
 import { getTransactionModeSync } from "@/lib/tx-builder/mode-detection";
@@ -39,6 +43,7 @@ interface TransactionCardProps {
 }
 
 const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+const SAFE_APP_BASE = "https://app.safe.global";
 
 /**
  * Returns border/background classes for the transaction card based on function and batch mode.
@@ -127,6 +132,9 @@ export function TransactionCard({
 	const [batchAuditLogId, setBatchAuditLogId] = useState<string | null>(null);
 	const [batchSafeTxHash, setBatchSafeTxHash] = useState<string | null>(null);
 	const [csvImportError, setCsvImportError] = useState<string | null>(null);
+	const [batchRowGuards, setBatchRowGuards] = useState<
+		Record<number, { hardBlocked: boolean }>
+	>({});
 	const csvFileInputRef = useRef<HTMLInputElement>(null);
 	const batchAuditLogSyncedRef = useRef(false);
 	const account = useActiveAccount();
@@ -152,17 +160,33 @@ export function TransactionCard({
 		[functionDef.name, account?.address, isSafeConnected, isSafeSignerConnected]
 	);
 
-	// Check if transaction can be executed
+	// AccessControl-based guard (OPERATOR_ROLE / DEFAULT_ADMIN_ROLE)
+	const accessGuard = useFunctionAccessGuard(functionDef, transactionMode);
+
+	// Safe signer guard: Safe owner listinde misin?
+	const safeSignerAllowed = useSafeSignerGuard();
+
+	// Check if transaction can be executed (mode + role guard)
 	const canExecute = useMemo(() => {
+		// Hard block when access guard explicitly forbids or config is broken
+		if (accessGuard.status === "forbidden" || accessGuard.status === "misconfigured") {
+			return false;
+		}
+
+		// Safe-required fonksiyonlarda, bağlı cüzdan Safe signer değilse execute etme
+		if (requiresSafe && safeSignerAllowed === false) {
+			return false;
+		}
+
 		if (requiresSafe) {
 			// Safe-required functions: can execute if Safe signer/Safe wallet connected
 			// and there is no other pending Safe proposal for this contract.
 			if (hasPendingSafeProposal) return false;
 			return isSafeSignerConnected || isSafeConnected;
 		}
-		// Other functions: always executable
+		// Other functions: always executable (role guard already applied above)
 		return true;
-	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal]);
+	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, accessGuard.status, safeSignerAllowed]);
 
 	// Use custom hook for all state and logic
 	const {
@@ -181,6 +205,411 @@ export function TransactionCard({
 		handleExecute,
 		handleRetry,
 	} = useTransactionCard(functionDef, transactionMode);
+
+	// Read on-chain state for additional UI guards/warnings based on readChecks
+	const { state: contractState } = useContractState(functionDef.readChecks);
+
+	// For setPaymentToken: pre-validate new token decimals via ERC20 metadata
+	const newPaymentTokenAddress =
+		functionDef.name === "setPaymentToken"
+			? (params.newToken as string | undefined)
+			: undefined;
+	const {
+		decimals: newPaymentTokenDecimals,
+		error: newPaymentTokenError,
+		isLoading: isLoadingNewPaymentToken,
+	} = useErc20Metadata(newPaymentTokenAddress);
+
+	// Wallet mint capacity for purchaseForWeb2User (per-wallet maxPerWallet guard)
+	const purchaseToAddress =
+		functionDef.name === "purchaseForWeb2User"
+			? (params.to as string | undefined)
+			: undefined;
+	const {
+		remaining: walletRemainingCapacity,
+		maxPerWallet,
+		currentBalance: walletCurrentBalance,
+		error: walletCapacityError,
+	} = useWalletMintCapacity(purchaseToAddress);
+
+	// TokenDetails for single-mode refundForWeb2User / payProceeds (token-level guards)
+	const singleTokenId =
+		!batchMode &&
+		(functionDef.name === "refundForWeb2User" ||
+			functionDef.name === "payProceeds")
+			? params.tokenId
+			: undefined;
+	const {
+		data: singleTokenDetails,
+		error: singleTokenDetailsError,
+	} = useTokenDetails(singleTokenId);
+
+	// Derive per-function UI warnings & hard-blocks from params + contractState
+	const { uiWarnings, uiHardBlock } = useMemo(() => {
+		const warnings: string[] = [];
+		let hardBlock = false;
+
+		const nowSec = Math.floor(Date.now() / 1000);
+
+		const getBigInt = (v: any): bigint | null => {
+			if (v === undefined || v === null || v === "") return null;
+			try {
+				return typeof v === "bigint" ? v : BigInt(String(v));
+			} catch {
+				return null;
+			}
+		};
+
+		const getStateBigInt = (key: string): bigint | null => {
+			const v = (contractState as any)?.[key];
+			if (typeof v === "bigint") return v;
+			if (typeof v === "number") return BigInt(v);
+			if (typeof v === "string") {
+				try {
+					return BigInt(v);
+				} catch {
+					return null;
+				}
+			}
+			return null;
+		};
+
+		const getStateBool = (key: string): boolean | null => {
+			const v = (contractState as any)?.[key];
+			return typeof v === "boolean" ? v : null;
+		};
+
+		switch (functionDef.name) {
+			case "ownerMint": {
+				const qty = getBigInt(params.quantity);
+				const reservedMinted = getStateBigInt("reservedMinted");
+				const reserveSupply = getStateBigInt("RESERVE_SUPPLY");
+
+				if (qty !== null && qty === 0n) {
+					warnings.push("Quantity must be greater than zero.");
+					hardBlock = true;
+				}
+
+				if (qty !== null && reservedMinted !== null && reserveSupply !== null) {
+					const remaining = reserveSupply - reservedMinted;
+					if (qty > remaining) {
+						warnings.push(
+							`Quantity exceeds remaining reserve supply (${remaining.toString()}).`,
+						);
+						hardBlock = true;
+					}
+				}
+				break;
+			}
+
+			case "purchaseForWeb2User": {
+				const qty = getBigInt(params.quantity);
+				const publicMinted = getStateBigInt("publicMinted");
+				const publicSupply = getStateBigInt("PUBLIC_SUPPLY");
+				const dueDate = getStateBigInt("dueDate");
+
+				if (qty !== null && qty === 0n) {
+					warnings.push("Quantity must be greater than zero.");
+					hardBlock = true;
+				}
+
+				// Approximate supply guard: publicMinted + qty <= PUBLIC_SUPPLY
+				if (qty !== null && publicMinted !== null && publicSupply !== null) {
+					const remaining = publicSupply - publicMinted;
+					if (qty > remaining) {
+						warnings.push(
+							`Requested quantity exceeds remaining public supply (${remaining.toString()}).`,
+						);
+						hardBlock = true;
+					}
+				}
+
+				// Due date passed → sale/refund period over
+				if (dueDate !== null && BigInt(nowSec) > dueDate) {
+					warnings.push("Sale and refund period has ended (dueDate passed).");
+					hardBlock = true;
+				}
+
+				// Wallet maxPerWallet guard using per-wallet capacity hook
+				if (qty !== null && purchaseToAddress) {
+					if (walletCapacityError) {
+						warnings.push(
+							`Failed to read wallet mint capacity for ${purchaseToAddress}: ${walletCapacityError}`,
+						);
+					} else if (
+						walletRemainingCapacity !== null &&
+						walletRemainingCapacity >= 0n &&
+						maxPerWallet !== null
+					) {
+						if (walletRemainingCapacity === 0n) {
+							warnings.push(
+								`This wallet already reached maxPerWallet (${maxPerWallet.toString()}).`,
+							);
+							hardBlock = true;
+						} else if (qty > walletRemainingCapacity) {
+							warnings.push(
+								`Requested quantity exceeds this wallet's remaining capacity (${walletRemainingCapacity.toString()} of maxPerWallet ${maxPerWallet.toString()}).`,
+							);
+							hardBlock = true;
+						}
+					}
+				}
+				break;
+			}
+
+			case "setSaleQuantities": {
+				const q1 = getBigInt(params.q1);
+				const q2 = getBigInt(params.q2);
+				const publicSupply = getStateBigInt("PUBLIC_SUPPLY");
+
+				if (q1 !== null && q2 !== null && publicSupply !== null) {
+					if (q1 + q2 !== publicSupply) {
+						warnings.push(
+							"preSaleQty (q1) + openSaleQty (q2) must equal PUBLIC_SUPPLY.",
+						);
+						hardBlock = true;
+					}
+				}
+				break;
+			}
+
+			case "setSalePrices": {
+				const p1 = getBigInt(params.p1);
+				const p2 = getBigInt(params.p2);
+				if (p1 !== null && p2 !== null && p2 < p1) {
+					warnings.push(
+						"Open-sale price (p2) is lower than pre-sale price (p1); please confirm this pricing is intended.",
+					);
+					// Only a warning, do not hard block
+				}
+				break;
+			}
+
+			case "setMaxPerWallet": {
+				const v = getBigInt(params.newLimit);
+				if (v !== null && v === 0n) {
+					warnings.push(
+						"Setting maxPerWallet to 0 will effectively prevent new mints.",
+					);
+					// Only warning, no hard block
+				}
+				break;
+			}
+
+			case "refundForWeb2User": {
+				const dueDate = getStateBigInt("dueDate");
+				if (dueDate !== null && BigInt(nowSec) > dueDate) {
+					warnings.push("Refund period has ended (dueDate passed).");
+					hardBlock = true;
+				}
+
+				// Token-level guard via getTokenDetails: salePrice must be non-zero (refundable)
+				if (singleTokenId !== undefined && singleTokenId !== null) {
+					if (singleTokenDetailsError) {
+						warnings.push(
+							`Failed to read token details for refund: ${singleTokenDetailsError}`,
+						);
+					} else if (singleTokenDetails) {
+						if (singleTokenDetails.salePrice === 0n) {
+							warnings.push(
+								"Token has no recorded salePrice; it is not refundable.",
+							);
+							hardBlock = true;
+						}
+					}
+				}
+				break;
+			}
+
+			case "payProceeds": {
+				const dueDate = getStateBigInt("dueDate");
+				const proceedsPerToken = getStateBigInt("auctionProceedsPerToken");
+				const balance = getStateBigInt("contractPaymentTokenBalance");
+
+				if (dueDate !== null && BigInt(nowSec) <= dueDate) {
+					warnings.push(
+						"Proceeds are not available yet. dueDate must be in the past.",
+					);
+					hardBlock = true;
+				}
+
+				if (proceedsPerToken !== null && proceedsPerToken === 0n) {
+					warnings.push(
+						"Proceeds per token is not set. Please call setAuctionProceeds first.",
+					);
+					hardBlock = true;
+				}
+
+				const isOnchainParam = params.isOnchain;
+				const isOnchain =
+					typeof isOnchainParam === "boolean"
+						? isOnchainParam
+						: String(isOnchainParam).toLowerCase() === "true";
+
+				if (
+					isOnchain &&
+					proceedsPerToken !== null &&
+					balance !== null &&
+					proceedsPerToken > balance
+				) {
+					warnings.push(
+						`Contract paymentToken balance (${balance.toString()}) is lower than auctionProceedsPerToken (${proceedsPerToken.toString()}). On-chain payment will revert.`,
+					);
+					hardBlock = true;
+				}
+
+				// Token-level guard via getTokenDetails: proceedStatus must be false
+				if (singleTokenId !== undefined && singleTokenId !== null) {
+					if (singleTokenDetailsError) {
+						warnings.push(
+							`Failed to read token details for proceeds: ${singleTokenDetailsError}`,
+						);
+					} else if (singleTokenDetails) {
+						if (singleTokenDetails.proceedStatus) {
+							warnings.push(
+								"Proceeds have already been paid for this token (proceedStatus == true).",
+							);
+							hardBlock = true;
+						}
+					}
+				}
+				break;
+			}
+
+			case "setDueDate": {
+				const currentDueDate = getStateBigInt("dueDate");
+				const newDue = getBigInt(params.dueDate);
+
+				if (newDue !== null) {
+					const now = BigInt(nowSec);
+					if (newDue <= now) {
+						warnings.push("New dueDate must be in the future.");
+						hardBlock = true;
+					}
+					if (currentDueDate !== null && newDue < currentDueDate) {
+						warnings.push(
+							"New dueDate is earlier than current one. Changing it backwards may impact ongoing sale/refund flows.",
+						);
+						// only warning, no hard block
+					}
+				}
+				break;
+			}
+
+			case "withdraw": {
+				const amount = getBigInt(params.amount);
+				const balance = getStateBigInt("contractPaymentTokenBalance");
+
+				if (amount !== null && amount === 0n) {
+					warnings.push("Amount must be greater than zero.");
+					hardBlock = true;
+				}
+
+				if (
+					amount !== null &&
+					balance !== null &&
+					amount > balance &&
+					balance >= 0n
+				) {
+					warnings.push(
+						`Amount exceeds contract paymentToken balance (${balance.toString()}).`,
+					);
+					hardBlock = true;
+				}
+				break;
+			}
+
+			case "deposit": {
+				const amount = getBigInt(params.amount);
+				if (amount !== null && amount === 0n) {
+					warnings.push("Amount must be greater than zero.");
+					hardBlock = true;
+				}
+				break;
+			}
+
+			case "addWalletLimitExcludedWallet": {
+				const wallet = params.wallet as string | undefined;
+				const list = (contractState as any)?.excludedWallets as string[] | undefined;
+				if (wallet && Array.isArray(list)) {
+					const exists = list.some(
+						(w) => w.toLowerCase() === wallet.toLowerCase(),
+					);
+					if (exists) {
+						warnings.push("Wallet is already in the excluded list.");
+						hardBlock = true;
+					}
+				}
+				break;
+			}
+
+			case "setPaymentToken": {
+				if (newPaymentTokenAddress && newPaymentTokenError) {
+					warnings.push(
+						`Could not read token metadata: ${newPaymentTokenError}`,
+					);
+					// metadata error → block, çünkü decimals doğrulanamıyor
+					hardBlock = true;
+				}
+
+				if (newPaymentTokenAddress && newPaymentTokenDecimals !== undefined) {
+					if (newPaymentTokenDecimals !== 6) {
+						warnings.push(
+							`New payment token must have 6 decimals, but reported decimals = ${newPaymentTokenDecimals}.`,
+						);
+						hardBlock = true;
+					}
+				}
+				break;
+			}
+
+			case "setBaseContractURI": {
+				const uri = (params.newContractURI as string | undefined)?.trim();
+				if (uri && !uri.startsWith("ipfs://") && !uri.startsWith("https://")) {
+					warnings.push(
+						"Contract URI does not start with ipfs:// or https://; please verify the format.",
+					);
+				}
+				break;
+			}
+
+			case "setTokenURIs": {
+				const base = (params.newBaseTokenURI as string | undefined)?.trim();
+				const fin = (params.newFinalTokenURI as string | undefined)?.trim();
+				if (base && !base.startsWith("ipfs://") && !base.startsWith("https://")) {
+					warnings.push(
+						"Base token URI does not start with ipfs:// or https://; please verify the format.",
+					);
+				}
+				if (fin && !fin.startsWith("ipfs://") && !fin.startsWith("https://")) {
+					warnings.push(
+						"Final token URI does not start with ipfs:// or https://; please verify the format.",
+					);
+				}
+				break;
+			}
+
+			case "removeWalletLimitExcludedWallet": {
+				const wallet = params.wallet as string | undefined;
+				const list = (contractState as any)?.excludedWallets as string[] | undefined;
+				if (wallet && Array.isArray(list)) {
+					const exists = list.some(
+						(w) => w.toLowerCase() === wallet.toLowerCase(),
+					);
+					if (!exists) {
+						warnings.push("Wallet is not in the excluded list.");
+						hardBlock = true;
+					}
+				}
+				break;
+			}
+
+			default:
+				break;
+		}
+
+		return { uiWarnings: warnings, uiHardBlock: hardBlock };
+	}, [functionDef.name, functionDef.readChecks, params, contractState]);
 
 	// Prepare transaction data for modal (for propose mode)
 	const transactionData = useMemo(() => {
@@ -237,7 +666,20 @@ export function TransactionCard({
 			if (!validation.valid) return false;
 		}
 		return true;
-	}, [supportsBatchMode, batchMode, buildBatchParamRows, functionDef.params, isPayProceeds, isMultiContract, contractList.length]);
+	}, [
+		supportsBatchMode,
+		batchMode,
+		buildBatchParamRows,
+		functionDef.params,
+		isPayProceeds,
+		isMultiContract,
+		contractList.length,
+	]);
+
+	const anyBatchRowHardBlocked = useMemo(
+		() => Object.values(batchRowGuards).some((g) => g?.hardBlocked),
+		[batchRowGuards],
+	);
 
 	const handleAddBatchRow = useCallback(() => {
 		setBatchRows((prev) => {
@@ -248,6 +690,11 @@ export function TransactionCard({
 
 	const handleRemoveBatchRow = useCallback((index: number) => {
 		setBatchRows((prev) => prev.filter((_, i) => i !== index));
+		setBatchRowGuards((prev) => {
+			const next = { ...prev };
+			delete next[index];
+			return next;
+		});
 	}, []);
 
 	const handleBatchRowChange = useCallback((index: number, paramName: string, value: any) => {
@@ -336,11 +783,15 @@ export function TransactionCard({
 					safeTxHash: hash,
 					fromAddress: account.address,
 					status: "pending",
-				}).catch((e) => console.warn("[TransactionCard] Failed to create Safe batch audit log", e));
-				if (typeof window !== "undefined") {
-					window.dispatchEvent(new CustomEvent("audit_log_updated"));
-					window.dispatchEvent(new CustomEvent("safe_proposal_created"));
-				}
+				})
+					.then(() => {
+						if (typeof window !== "undefined") {
+							// Audit log ve pending Safe listesi, kayıt gerçekten oluşturulduktan sonra yenilensin
+							window.dispatchEvent(new CustomEvent("audit_log_updated"));
+							window.dispatchEvent(new CustomEvent("safe_proposal_created"));
+						}
+					})
+					.catch((e) => console.warn("[TransactionCard] Failed to create Safe batch audit log", e));
 				setBatchSafeTxHash(hash);
 				setBatchTxStatus("success");
 				setShowBatchModal(false);
@@ -652,41 +1103,26 @@ export function TransactionCard({
 					<div className="mb-3 space-y-2">
 						<div className="space-y-2 max-h-48 overflow-y-auto">
 							{batchRows.map((row, index) => (
-								<div key={index} className="flex gap-2 items-start rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-white dark:bg-neutral-900">
-									<div className="flex-1 grid grid-cols-1 gap-1.5 min-w-0">
-										{(isPayProceeds ? functionDef.params : functionDef.params).map((param) => (
-											<div key={param.name}>
-												<label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400">
-													{param.name}
-												</label>
-												{param.type === "bool" && isPayProceeds ? (
-													<div className="flex items-center gap-2">
-														<button
-															type="button"
-															onClick={() => handleBatchRowChange(index, param.name, true)}
-															className={`text-xs px-2 py-1 rounded ${row[param.name] !== false ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"}`}
-														>
-															On-chain
-														</button>
-														<button
-															type="button"
-															onClick={() => handleBatchRowChange(index, param.name, false)}
-															className={`text-xs px-2 py-1 rounded ${row[param.name] === false ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"}`}
-														>
-															Off-chain
-														</button>
-													</div>
-												) : (
-													<ParameterInput
-														param={param}
-														value={row[param.name]}
-														onChange={(value) => handleBatchRowChange(index, param.name, value)}
-														error={undefined}
-													/>
-												)}
-											</div>
-										))}
-									</div>
+								<div key={index} className="flex gap-2 items-start">
+									<BatchRow
+										functionDef={functionDef}
+										row={row}
+										index={index}
+										onRowChange={handleBatchRowChange}
+										onGuardChange={(i, payload) =>
+											setBatchRowGuards((prev) => {
+												const prevForIndex = prev[i];
+												// Aynı guard değerini tekrar set ederek gereksiz render döngüsü oluşturma
+												if (prevForIndex?.hardBlocked === payload.hardBlocked) {
+													return prev;
+												}
+												return {
+													...prev,
+													[i]: payload,
+												};
+											})
+										}
+									/>
 									<button
 										type="button"
 										onClick={() => handleRemoveBatchRow(index)}
@@ -757,6 +1193,20 @@ export function TransactionCard({
 				{/* Contract State Display */}
 				<ContractStateDisplay functionDef={functionDef} />
 
+				{/* Derived UI warnings based on on-chain state & params */}
+				{uiWarnings.length > 0 && (
+					<div className="mb-2 space-y-1">
+						{uiWarnings.map((w, idx) => (
+							<p
+								key={idx}
+								className="text-xs text-amber-600 dark:text-amber-400"
+							>
+								{w}
+							</p>
+						))}
+					</div>
+				)}
+
 				{/* Warnings */}
 				{functionDef.requiresApproval && (
 					<div className="mb-2 rounded-lg p-2 bg-yellow-50 border border-yellow-200 text-xs dark:bg-yellow-900/20 dark:border-yellow-800">
@@ -770,6 +1220,25 @@ export function TransactionCard({
 						{hasPendingSafeProposal
 							? "⚠️ There is already a pending Safe proposal for this contract. Please execute or cancel the existing proposal before creating a new one."
 							: "⚠️ Safe wallet connection required. Please connect a Safe signer wallet or the Safe wallet itself to execute this transaction."}
+					</div>
+				)}
+
+				{/* Role-based access guard (OPERATOR_ROLE / DEFAULT_ADMIN_ROLE) */}
+				{!requiresSafe && accessGuard.status === "forbidden" && (
+					<div className="mb-2 rounded-lg p-2 bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
+						{accessGuard.reason ??
+							"Bu fonksiyonu çağırmak için gerekli role sahip değilsiniz."}
+					</div>
+				)}
+				{requiresSafe && accessGuard.status === "misconfigured" && (
+					<div className="mb-2 rounded-lg p-2 bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
+						{accessGuard.reason ??
+							"Safe konfigurasyonu bu fonksiyon için gerekli role sahip değil. Lütfen Safe & kontrat rollerini kontrol edin."}
+					</div>
+				)}
+				{requiresSafe && safeSignerAllowed === false && (
+					<div className="mb-2 rounded-lg p-2 bg-red-50 border border-red-200 text-xs text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200">
+						Bu cüzdan, bağlı Safe cüzdanının owner/signer listesinde değil. Lütfen Safe signer olarak bağlanın.
 					</div>
 				)}
 
@@ -864,8 +1333,12 @@ export function TransactionCard({
 						onClick={handleExecuteWithModal}
 						disabled={
 							batchMode
-								? !isBatchValid || isBatchLoading || batchTxStatus === "pending" || !canExecute
-								: !isValid || isLoading || txStatus === "pending" || !canExecute
+								? !isBatchValid ||
+								  isBatchLoading ||
+								  batchTxStatus === "pending" ||
+								  !canExecute ||
+								  anyBatchRowHardBlocked
+								: !isValid || isLoading || txStatus === "pending" || !canExecute || uiHardBlock
 						}
 						className={`w-full py-2 px-3 rounded-lg text-xs font-medium transition-colors ${
 							(batchMode ? isBatchValid && !isBatchLoading && batchTxStatus !== "pending" && canExecute : isValid && !isLoading && txStatus !== "pending" && canExecute)
@@ -929,7 +1402,7 @@ export function TransactionCard({
 								<span className="text-xs opacity-90">
 									(Safe TX:{" "}
 									<a
-										href={`https://app.safe.global/home?safe=sep:${safeAddress || ""}`}
+										href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${safeAddress || ""}&id=multisig_${safeAddress || ""}_${batchSafeTxHash}`}
 										target="_blank"
 										rel="noreferrer"
 										className="underline opacity-90 hover:opacity-100"
@@ -944,7 +1417,19 @@ export function TransactionCard({
 							<span className="flex items-center justify-center gap-1.5">
 								✅ {requiresSafe && transactionMode === "safe" ? "Proposed!" : "Success!"}
 								{txHash && requiresSafe && transactionMode === "safe" ? (
-									<span className="text-xs opacity-90">(Safe TX: {shortenAddress(txHash)})</span>
+									<span className="text-xs opacity-90">
+										(Safe TX:{" "}
+										<a
+											href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${safeAddress || ""}&id=multisig_${safeAddress || ""}_${txHash}`}
+											target="_blank"
+											rel="noreferrer"
+											className="underline opacity-90 hover:opacity-100"
+											onClick={(e) => e.stopPropagation()}
+										>
+											{shortenAddress(txHash)}
+										</a>
+										)
+									</span>
 								) : txHash ? (
 									<a
 										href={`${ETHERSCAN_BASE}/tx/${txHash}`}

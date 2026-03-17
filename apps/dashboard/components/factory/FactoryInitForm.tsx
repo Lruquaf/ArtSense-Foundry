@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { validateEvmAddress } from "@/lib/validation";
+import { useErc20Metadata } from "@/lib/hooks/useErc20Metadata";
 
 export interface FactoryInitFormValues {
 	name: string;
 	symbol: string;
 	baseTokenURI: string;
 	finalTokenURI: string;
+	contractURI: string;
 	multisigAdmin: string;
 	operators: string;
 	paymentToken: string;
@@ -44,6 +47,7 @@ export function FactoryInitForm({
 		symbol: defaultValues?.symbol ?? "",
 		baseTokenURI: defaultValues?.baseTokenURI ?? "",
 		finalTokenURI: defaultValues?.finalTokenURI ?? "",
+		contractURI: defaultValues?.contractURI ?? "",
 		multisigAdmin: defaultValues?.multisigAdmin ?? "",
 		operators: defaultValues?.operators ?? "",
 		paymentToken: defaultValues?.paymentToken ?? "",
@@ -71,6 +75,13 @@ export function FactoryInitForm({
 		setValues((prev) => ({ ...prev, [name]: value }));
 		setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
 	};
+
+	// Payment token decimals validation (must be 6)
+	const {
+		decimals: paymentTokenDecimals,
+		error: paymentTokenMetaError,
+		isLoading: isLoadingPaymentTokenMeta,
+	} = useErc20Metadata(values.paymentToken.trim() || undefined);
 
 	// Keep datetime-local in sync when underlying unix seconds change (e.g. via defaultValues)
 	useEffect(() => {
@@ -135,11 +146,24 @@ export function FactoryInitForm({
 		}
 
 		for (const field of requiredAddress) {
-			const v = values[field].trim();
-			if (!v) {
-				errors[field] = "Address is required";
-			} else if (!/^0x[a-fA-F0-9]{40}$/.test(v)) {
-				errors[field] = "Enter a valid EVM address";
+			const result = validateEvmAddress(values[field]);
+			if (!result.valid) {
+				errors[field] = result.error;
+			}
+		}
+
+		// Optional operators: if provided, must be valid EVM addresses (comma separated)
+		if (values.operators.trim()) {
+			const parts = values.operators
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
+			for (const addr of parts) {
+				const res = validateEvmAddress(addr);
+				if (!res.valid) {
+					errors.operators = res.error;
+					break;
+				}
 			}
 		}
 
@@ -166,6 +190,70 @@ export function FactoryInitForm({
 			}
 		}
 
+		// Cross-field validations
+		// 1) Supply invariants: reserve + public == max
+		if (!errors.maxSupply && !errors.reserveSupply && !errors.publicSupply) {
+			try {
+				const max = BigInt(values.maxSupply.trim());
+				const reserve = BigInt(values.reserveSupply.trim());
+				const pub = BigInt(values.publicSupply.trim());
+				if (max === 0n) {
+					errors.maxSupply = "Max supply must be greater than zero";
+				} else if (reserve + pub !== max) {
+					errors.publicSupply =
+						"reserveSupply + publicSupply must equal maxSupply";
+				}
+			} catch {
+				// already covered by numeric errors
+			}
+		}
+
+		// 2) Tranche invariants: preSaleQty + openSaleQty == publicSupply
+		if (!errors.preSaleQty && !errors.openSaleQty && !errors.publicSupply) {
+			try {
+				const pre = BigInt(values.preSaleQty.trim());
+				const open = BigInt(values.openSaleQty.trim());
+				const pub = BigInt(values.publicSupply.trim());
+				if (pre + open !== pub) {
+					errors.openSaleQty =
+						"preSaleQty + openSaleQty must equal publicSupply";
+				}
+			} catch {
+				// ignore; base numeric errors already set
+			}
+		}
+
+		// 3) Refund fee: 0 <= fee < 10_000
+		if (!errors.refundFeeBps) {
+			const fee = Number(values.refundFeeBps.trim());
+			if (!Number.isFinite(fee) || fee < 0 || fee >= 10_000) {
+				errors.refundFeeBps = "Must be between 0 and 9999 (basis points)";
+			}
+		}
+
+		// 4) maxPerWallet: warn if 0
+		if (!errors.maxPerWallet) {
+			const v = values.maxPerWallet.trim();
+			if (/^[0-9]+$/.test(v) && BigInt(v) === 0n) {
+				errors.maxPerWallet =
+					"0 will effectively prevent new mints; consider using a positive limit";
+			}
+		}
+
+		// 5) Payment token decimals (must be 6) – block on mismatch
+		if (!errors.paymentToken && values.paymentToken.trim()) {
+			if (paymentTokenMetaError) {
+				errors.paymentToken =
+					"Failed to read token metadata; cannot verify decimals (must be 6).";
+			} else if (
+				paymentTokenDecimals !== undefined &&
+				paymentTokenDecimals !== 6
+			) {
+				errors.paymentToken =
+					`Payment token decimals must be 6, but got ${paymentTokenDecimals}.`;
+			}
+		}
+
 		if (Object.keys(errors).length > 0) {
 			setFieldErrors(errors);
 			return false;
@@ -180,6 +268,14 @@ export function FactoryInitForm({
 		if (!validate()) return;
 		await onSubmit(values);
 	};
+
+	const showPriceOrderWarning = (() => {
+		const pre = Number(values.preSalePrice.trim());
+		const open = Number(values.openSalePrice.trim());
+		if (!Number.isFinite(pre) || !Number.isFinite(open)) return false;
+		if (pre < 0 || open < 0) return false;
+		return open < pre;
+	})();
 
 	const renderInput = (
 		name: FieldName,
@@ -231,11 +327,12 @@ export function FactoryInitForm({
 				})}
 				{renderInput("baseTokenURI", "Base Token URI", {
 					placeholder: "ipfs://base-token-uri/",
-					helper: "Proceeds öncesi metadata URI; setTokenURIs ile sonradan güncellenebilir",
 				})}
 				{renderInput("finalTokenURI", "Final Token URI", {
 					placeholder: "ipfs://final-token-uri/",
-					helper: "Proceeds sonrası metadata URI; setTokenURIs ile sonradan güncellenebilir",
+				})}
+				{renderInput("contractURI", "Contract URI", {
+					placeholder: "ipfs://contract-uri/",
 				})}
 				{renderInput("multisigAdmin", "Multisig admin (Safe)", {
 					placeholder: "0x...",
@@ -247,7 +344,7 @@ export function FactoryInitForm({
 				})}
 				{renderInput("paymentToken", "Payment Token (ERC20)", {
 					placeholder: "0xUSDC...",
-					helper: "ERC20 used for sale / refund",
+					helper: "ERC20 used for sale / refund (must have 6 decimals, e.g. USDC)",
 				})}
 				<div className="space-y-1">
 					<label className="block text-xs font-medium text-neutral-700 dark:text-neutral-200">
@@ -320,6 +417,12 @@ export function FactoryInitForm({
 					helper: "100 = 1%, 250 = 2.5%",
 				})}
 			</div>
+
+			{showPriceOrderWarning && (
+				<p className="text-[11px] text-amber-600 dark:text-amber-400">
+					Open-sale price is lower than pre-sale price. This is allowed but unusual; please confirm that this pricing is intended.
+				</p>
+			)}
 
 			{errorMessage && (
 				<p className="text-xs text-red-600 dark:text-red-400">{errorMessage}</p>

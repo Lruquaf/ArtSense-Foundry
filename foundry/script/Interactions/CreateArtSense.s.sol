@@ -34,6 +34,7 @@ contract CreateArtSense is Script {
             symbol: "Johannes Vermeer",
             baseTokenURI: "ipfs://base-token-uri/",
             finalTokenURI: "ipfs://final-token-uri/",
+            contractURI: "ipfs://contract-uri/",
             multisigAdmin: config.multisigAdmin,
             operators: operators,
             paymentToken: config.paymentToken,

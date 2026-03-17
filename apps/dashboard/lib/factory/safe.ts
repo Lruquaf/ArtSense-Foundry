@@ -35,6 +35,7 @@ export function buildInitParams(values: FactoryInitFormValues) {
 		symbol: values.symbol,
 		baseTokenURI: values.baseTokenURI || "",
 		finalTokenURI: values.finalTokenURI || "",
+		contractURI: values.contractURI || "",
 		multisigAdmin: values.multisigAdmin,
 		operators,
 		paymentToken: values.paymentToken,

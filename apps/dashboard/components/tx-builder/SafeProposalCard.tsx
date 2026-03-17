@@ -504,14 +504,25 @@ export function SafeProposalCard({
 						)}
 					</button>
 				)}
-				<a
-					href={`${SAFE_APP_BASE}/home?safe=sep:${getSafeAddress() ?? proposal.proposer}`}
-					target="_blank"
-					rel="noreferrer"
-					className="rounded border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
-				>
-					Safe
-				</a>
+				{proposal.safeTxHash ? (
+					<a
+						href={`${SAFE_APP_BASE}/transactions/tx?safe=sep:${getSafeAddress() ?? proposal.proposer}&id=multisig_${getSafeAddress() ?? proposal.proposer}_${proposal.safeTxHash}`}
+						target="_blank"
+						rel="noreferrer"
+						className="rounded border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+					>
+						Safe TX
+					</a>
+				) : (
+					<a
+						href={`${SAFE_APP_BASE}/home?safe=sep:${getSafeAddress() ?? proposal.proposer}`}
+						target="_blank"
+						rel="noreferrer"
+						className="rounded border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+					>
+						Safe
+					</a>
+				)}
 			</div>
 
 			{/* Sign Modal */}
