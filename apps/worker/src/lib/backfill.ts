@@ -5,12 +5,7 @@
 import { createPublicClient, http } from "viem";
 import { getLogs, getBlock, getBlockNumber } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
-import { sepolia } from "viem/chains";
-import {
-	ArtSenseV3ABI,
-	getArtSenseFactoryABI,
-	getArtSenseFactoryAddress,
-} from "@fragmented-art/contracts";
+import { ArtSenseV3ABI, getArtSenseFactoryABI } from "@fragmented-art/contracts";
 import {
 	addBatchEvents,
 	setLastBackfillBlock,
@@ -28,7 +23,6 @@ import {
 } from "@fragmented-art/db";
 import { computeGroups } from "@fragmented-art/event-grouping";
 import {
-	getRpcUrl,
 	getChunkSize,
 	getChunkDelayMs,
 	getBlockBatchSize,
@@ -37,8 +31,12 @@ import {
 	getRetryCount,
 	getRetryInitialMs,
 	getBackfillAlertStaleThresholdHours,
+	getDeploymentBlock,
+	getFactoryAddress,
+	getRpcUrl,
+	getWorkerChain,
+	getWorkerNetwork,
 } from "./config.js";
-import { getDeploymentBlock } from "./config.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
@@ -130,9 +128,9 @@ export async function fetchEventsForEntity(
 	isFactory: boolean,
 ): Promise<FetchEventsForEntityResult> {
 	const knownAddressSet = new Set((await getKnownContracts()).map((a) => a.toLowerCase()));
-	const factoryAddr = getArtSenseFactoryAddress("sepolia");
+	const factoryAddr = getFactoryAddress();
 	const factoryAddressLower = factoryAddr?.toLowerCase() ?? null;
-	const factoryABI = getArtSenseFactoryABI("sepolia");
+	const factoryABI = getArtSenseFactoryABI(getWorkerNetwork());
 	const artsenseABI = ArtSenseV3ABI;
 
 	const chunkSize = getChunkSize();
@@ -426,7 +424,7 @@ function createBackfillSummaryAccumulator() {
 
 	async function getEntries(): Promise<BackfillSummaryEntry[]> {
 		const byContract = new Map<string, BackfillSummaryEntry>();
-		const factoryAddr = getArtSenseFactoryAddress("sepolia")?.toLowerCase();
+		const factoryAddr = getFactoryAddress()?.toLowerCase();
 		for (const { event, fromBlock, toBlock } of pending) {
 			const addr = event.contractAddress.toLowerCase();
 			const known = await getKnownContract(addr);
@@ -482,7 +480,7 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 }> {
 	const trigger = options?.trigger ?? "manual";
 	const client = createPublicClient({
-		chain: sepolia,
+		chain: getWorkerChain(),
 		transport: http(getRpcUrl()),
 	});
 
@@ -496,7 +494,7 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 	// 2) ArtSense kontratları: createdAtBlock DESC (en güncel önce)
 	const knownList = await getKnownContractsList();
 	const sortedKnown = [...knownList].sort((a, b) => b.createdAtBlock - a.createdAtBlock);
-	const factoryAddr = getArtSenseFactoryAddress("sepolia");
+	const factoryAddr = getFactoryAddress();
 
 	const entities: Array<{ address: string; isFactory: boolean }> = [
 		...(factoryAddr ? [{ address: factoryAddr.toLowerCase(), isFactory: true }] : []),

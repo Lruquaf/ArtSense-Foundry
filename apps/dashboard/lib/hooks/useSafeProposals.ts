@@ -24,6 +24,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSafeServiceReadOnly } from "../safe/service";
 import { getSafeCurrentNonce } from "../safe/client";
 import { getSafeAddress, SAFE_CONFIG, isSafeConfigured } from "../safe/config";
+import { getSafeMetadataWithCache } from "./useFunctionAccessGuard";
 import { parseArtSenseCalldata, decodeMultiSendTransactions } from "../tx-builder/parse-calldata";
 import { useArtSenseContractList } from "./useArtSenseContractList";
 import { getFactoryAddress } from "../contracts";
@@ -41,6 +42,8 @@ export interface SafeProposal {
 	params: Record<string, unknown>;
 	proposer: string;
 	signatures: SafeProposalSignature[];
+	/** K-2: Safe threshold (API'den; env fallback) */
+	threshold: number;
 	canExecute: boolean;
 	/** True if this proposal's nonce matches the Safe's current nonce (only this one can be executed). */
 	isNextInLine: boolean;
@@ -131,6 +134,9 @@ async function fetchSafeProposals(
 	const multiSendAddress = SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendAddress.toLowerCase();
 	const multiSendCallOnlyAddress = SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendCallOnlyAddress.toLowerCase();
 
+	// K-2: Threshold API'den; env fallback getSafeMetadataWithCache içinde
+	const { threshold } = await getSafeMetadataWithCache(safeAddress);
+
 	const safeService = getSafeServiceReadOnly();
 	const [response, currentNonce] = await Promise.all([
 		safeService.getPendingTransactions(safeAddress),
@@ -205,7 +211,6 @@ async function fetchSafeProposals(
 			const contractInfo = contractMap.get(txTo.toLowerCase());
 			const { functionName, params } = parseArtSenseCalldata(txData);
 			const confirmations = tx.confirmations ?? [];
-			const threshold = SAFE_CONFIG.THRESHOLD;
 			const nonce = typeof tx.nonce === "string" ? parseInt(tx.nonce, 10) : (tx.nonce ?? 0);
 			const canExecute = confirmations.length >= threshold;
 			const isNextInLine = currentNonce !== null && nonce === currentNonce;
@@ -220,6 +225,7 @@ async function fetchSafeProposals(
 					signature: c.signature,
 					signedAt: c.submissionDate ?? null,
 				})),
+				threshold,
 				canExecute,
 				isNextInLine,
 				nonce,

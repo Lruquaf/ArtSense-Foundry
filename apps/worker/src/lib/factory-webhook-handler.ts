@@ -7,8 +7,6 @@
  */
 import { createPublicClient, http } from "viem";
 import { getBlock } from "viem/actions";
-import { sepolia } from "viem/chains";
-import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import {
 	addKnownContract,
 	addEvent,
@@ -24,7 +22,7 @@ import { createAlert } from "./alert.js";
 import { runBackfill } from "./backfill.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
 import { emitNewEvents } from "./sse-emitter.js";
-import { getRpcUrl } from "./config.js";
+import { getFactoryAddress, getRpcUrl, getWorkerChain } from "./config.js";
 
 export interface ProcessFactoryWebhookResult {
 	success: boolean;
@@ -74,16 +72,13 @@ export async function processFactoryWebhook(
 	}
 
 	const addr = result.newContractAddress.toLowerCase();
-	const factoryAddress =
-		process.env.ART_SENSE_FACTORY_ADDRESS ??
-		getArtSenseFactoryAddress("sepolia") ??
-		"";
+	const factoryAddress = getFactoryAddress() ?? "";
 
 	// Gerçek block timestamp al (block number değil; 1970 tarihini önlemek için)
 	let blockTimestampSec = result.blockNumber;
 	try {
 		const client = createPublicClient({
-			chain: sepolia,
+			chain: getWorkerChain(),
 			transport: http(getRpcUrl()),
 		});
 		const block = await getBlock(client, { blockNumber: BigInt(result.blockNumber) });

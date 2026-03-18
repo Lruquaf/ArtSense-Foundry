@@ -184,8 +184,9 @@ export function SafeTransactionModal({
 	}, [mode, propDepositBatch?.data, propFunctionDef?.name]);
 
 	if (!isOpen) return null;
-	
-	const threshold = SAFE_CONFIG.THRESHOLD;
+
+	// K-2: Threshold proposal'dan (API); yoksa env fallback
+	const threshold = proposal?.threshold ?? SAFE_CONFIG.THRESHOLD;
 	const currentSignatures = proposal?.signatures.length || 0;
 	const canExecute = proposal?.canExecute || false;
 	const isExecuted = !!proposal?.executedTxHash;

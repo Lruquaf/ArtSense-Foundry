@@ -1,4 +1,8 @@
-import { SEPOLIA_CHAIN_ID } from "@fragmented-art/contracts";
+import {
+	SEPOLIA_CHAIN_ID,
+	getAlchemyRpcUrl,
+	getExplorerBaseUrlForNetwork,
+} from "@fragmented-art/contracts";
 
 export type SupportedNetwork = "sepolia" | "mainnet";
 
@@ -9,8 +13,6 @@ export interface NetworkConfig {
 	etherscanBaseUrl: string;
 	label: string;
 }
-
-const ALCHEMY_BASE_URL = "https://eth-{network}.g.alchemy.com/v2";
 
 function getAlchemyApiKey(): string {
 	const key = process.env.NEXT_PUBLIC_ALCHEMY_API_KEY;
@@ -31,18 +33,30 @@ export const NETWORKS: Record<SupportedNetwork, NetworkConfig> = {
 	sepolia: {
 		id: "sepolia",
 		chainId: SEPOLIA_CHAIN_ID,
-		rpcUrl: `${ALCHEMY_BASE_URL.replace("{network}", "sepolia")}/${ALCHEMY_API_KEY}`,
-		etherscanBaseUrl: "https://sepolia.etherscan.io",
+		rpcUrl: getAlchemyRpcUrl("sepolia", ALCHEMY_API_KEY),
+		etherscanBaseUrl: getExplorerBaseUrlForNetwork("sepolia"),
 		label: "Ethereum Sepolia",
 	},
 	mainnet: {
 		id: "mainnet",
 		chainId: 1,
-		rpcUrl: `${ALCHEMY_BASE_URL.replace("{network}", "mainnet")}/${ALCHEMY_API_KEY}`,
-		etherscanBaseUrl: "https://etherscan.io",
+		rpcUrl: getAlchemyRpcUrl("mainnet", ALCHEMY_API_KEY),
+		etherscanBaseUrl: getExplorerBaseUrlForNetwork("mainnet"),
 		label: "Ethereum Mainnet",
 	},
 };
+
+/** Desteklenen chain ID listesi (hardcoded değil, config'den) */
+export const SUPPORTED_CHAIN_IDS: readonly number[] = Object.values(
+	NETWORKS
+).map((n) => n.chainId);
+
+/** Desteklenen ağ etiketlerini "X or Y" formatında döner */
+export function getSupportedNetworkLabels(): string {
+	return Object.values(NETWORKS)
+		.map((n) => n.label)
+		.join(" or ");
+}
 
 export function getNetworkByChainId(chainId?: number | null): NetworkConfig {
 	if (chainId === NETWORKS.mainnet.chainId) {

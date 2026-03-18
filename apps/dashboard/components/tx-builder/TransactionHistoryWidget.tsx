@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useAuditLog } from "@/lib/hooks";
 import type { AuditLog } from "@/lib/hooks/useAuditLog";
+import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { getFactoryAddress } from "@/lib/contracts";
 import { getSafeAddress, getSafeAppUrl } from "@/lib/safe/config";
 import { getExplorerTxUrl } from "@/lib/config/explorer";
@@ -79,7 +81,9 @@ function getSafeTxLink(log: AuditLog): string | null {
 }
 
 export function TransactionHistoryWidget() {
+	const { selectedContract } = useSelectedContract();
 	const { auditLogs, isLoading, refresh } = useAuditLog({
+		contractAddress: selectedContract?.address,
 		limit: 20,
 		orderBy: "createdAt",
 		order: "desc",
@@ -101,7 +105,14 @@ export function TransactionHistoryWidget() {
 							({auditLogs.length})
 						</span>
 					</div>
-					<button
+					<div className="flex items-center gap-1">
+						<Link
+							href="/logs"
+							className="text-[11px] font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+						>
+							View Logs
+						</Link>
+						<button
 						type="button"
 						onClick={() => refresh()}
 						disabled={isLoading}
@@ -137,6 +148,7 @@ export function TransactionHistoryWidget() {
 							</>
 						)}
 					</button>
+					</div>
 				</div>
 			</div>
 
@@ -165,12 +177,15 @@ export function TransactionHistoryWidget() {
 							const displayHash = log.transactionHash ?? log.safeTxHash ?? "";
 							// Priority: Etherscan if on-chain tx exists, otherwise Safe detail link
 							const hashLink = txLink ?? safeLink;
+							const isFiltered = !!selectedContract;
 							const contractLabel =
-								log.contractName || log.contractSymbol
+								!isFiltered && (log.contractName || log.contractSymbol)
 									? `${log.contractName ?? ""}${
 											log.contractName && log.contractSymbol ? " " : ""
 									  }${log.contractSymbol ? `(${log.contractSymbol})` : ""}`
-									: shortenAddress(log.contractAddress);
+									: !isFiltered
+										? shortenAddress(log.contractAddress)
+										: null;
 							const factoryDeploy = isFactoryDeployLog(log);
 
 							return (
@@ -178,7 +193,7 @@ export function TransactionHistoryWidget() {
 									key={log.id}
 									className="block px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors last:border-b-0"
 								>
-									<div className="flex items-start justify-between gap-2">
+									<div className="flex items-center justify-between gap-2">
 										<div className="flex-1 min-w-0">
 											<div className="flex items-center gap-1.5 flex-wrap">
 												<span className="text-xs">{getStatusIcon(log.status)}</span>
@@ -187,20 +202,19 @@ export function TransactionHistoryWidget() {
 												</span>
 												{log.mode === "safe" && (
 													<span className="text-[10px] px-1 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
-														Safe{log.safeActionType ? ` · ${log.safeActionType}` : ""}
+														Safe
 													</span>
 												)}
 												{factoryDeploy && (
-													<span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
-														Factory deploy
+													<span className="text-[10px] px-1 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+														Deploy
 													</span>
 												)}
 											</div>
 
-											<div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[10px]">
-												<span className="text-neutral-700 dark:text-neutral-200">
-													{contractLabel}
-												</span>
+											<div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[10px] text-neutral-500 dark:text-neutral-400">
+												{contractLabel && <span>{contractLabel}</span>}
+												{contractLabel && displayHash && <span>•</span>}
 												{displayHash && (
 													<>
 														<span className="text-neutral-400 dark:text-neutral-500">•</span>
@@ -221,20 +235,7 @@ export function TransactionHistoryWidget() {
 														)}
 													</>
 												)}
-												{log.fromAddress && (
-													<>
-														<span className="text-neutral-400 dark:text-neutral-500">•</span>
-														<span
-															className="font-mono text-neutral-500 dark:text-neutral-400"
-															title={log.fromAddress}
-														>
-															{shortenAddress(log.fromAddress)}
-														</span>
-													</>
-												)}
-												<span className="text-neutral-400 dark:text-neutral-500">
-													{formatTimeAgo(log.createdAt)}
-												</span>
+												<span>{formatTimeAgo(log.createdAt)}</span>
 											</div>
 
 											{log.note && (

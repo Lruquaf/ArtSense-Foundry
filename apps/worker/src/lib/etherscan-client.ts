@@ -1,8 +1,10 @@
 /**
  * Etherscan / Blockscout uyumlu verify API istemcisi.
- * chainId → endpoint + API key eşlemesini yönetir.
+ * chainId → endpoint + API key eşlemesi @fragmented-art/contracts EXPLORER_CONFIG'den alınır.
  * Rate limit: Etherscan free tier dakikada 5 istek; worker bu limiti job batch size ile aşmaz.
  */
+
+import { getExplorerConfig } from "@fragmented-art/contracts";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -38,34 +40,12 @@ export type PollOutcome =
 	| { status: "fail"; error: string; transient: boolean };
 
 // ---------------------------------------------------------------------------
-// Network registry
+// Network registry (merkezi EXPLORER_CONFIG'den)
 // ---------------------------------------------------------------------------
 
-const NETWORK_REGISTRY: Record<number, ScanNetworkConfig> = {
-	1: {
-		apiUrl: "https://api.etherscan.io/api",
-		apiKeyEnvVar: "ETHERSCAN_MAINNET_API_KEY",
-	},
-	11155111: {
-		apiUrl: "https://api-sepolia.etherscan.io/api",
-		apiKeyEnvVar: "ETHERSCAN_SEPOLIA_API_KEY",
-	},
-	8453: {
-		apiUrl: "https://api.basescan.org/api",
-		apiKeyEnvVar: "BASESCAN_MAINNET_API_KEY",
-	},
-	84532: {
-		apiUrl: "https://api-sepolia.basescan.org/api",
-		apiKeyEnvVar: "BASESCAN_SEPOLIA_API_KEY",
-	},
-};
-
 function getNetworkConfig(chainId: number): ScanNetworkConfig {
-	const cfg = NETWORK_REGISTRY[chainId];
-	if (!cfg) {
-		throw new Error(`[etherscan-client] Unsupported chainId: ${chainId}`);
-	}
-	return cfg;
+	const cfg = getExplorerConfig(chainId);
+	return { apiUrl: cfg.apiUrl, apiKeyEnvVar: cfg.apiKeyEnvVar };
 }
 
 function getApiKey(cfg: ScanNetworkConfig): string {

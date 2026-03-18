@@ -119,48 +119,52 @@ async function readHasRoleWithCache(params: {
 	return requestPromise;
 }
 
-const SAFE_OWNER_CACHE_TTL_MS = 60_000;
-const safeOwnersCache = new Map<string, { owners: string[] | null; timestamp: number }>();
-const safeOwnersPending = new Map<string, Promise<string[] | null>>();
+const SAFE_METADATA_CACHE_TTL_MS = 60_000;
 
-async function getSafeOwnersWithCache(safeAddress: string): Promise<string[] | null> {
+export interface SafeMetadata {
+	owners: string[] | null;
+	threshold: number;
+}
+
+const safeMetadataCache = new Map<string, { data: SafeMetadata; timestamp: number }>();
+const safeMetadataPending = new Map<string, Promise<SafeMetadata>>();
+
+/**
+ * K-2: Safe metadata (owners + threshold) from API.
+ * Threshold API'den okunur; başarısızsa SAFE_CONFIG.THRESHOLD (env) fallback.
+ */
+export async function getSafeMetadataWithCache(safeAddress: string): Promise<SafeMetadata> {
 	const safe = safeAddress.trim();
 	if (!/^0x[0-9a-fA-F]{40}$/.test(safe)) {
-		return null;
+		return { owners: null, threshold: SAFE_CONFIG.THRESHOLD };
 	}
 	const safeKey = safe.toLowerCase();
 	const now = Date.now();
-	const cached = safeOwnersCache.get(safeKey);
-	if (cached && now - cached.timestamp < SAFE_OWNER_CACHE_TTL_MS) {
-		return cached.owners;
+	const cached = safeMetadataCache.get(safeKey);
+	if (cached && now - cached.timestamp < SAFE_METADATA_CACHE_TTL_MS) {
+		return cached.data;
 	}
 
-	const pending = safeOwnersPending.get(safeKey);
+	const pending = safeMetadataPending.get(safeKey);
 	if (pending) {
 		return pending;
 	}
 
-	const requestPromise = (async () => {
+	const requestPromise = (async (): Promise<SafeMetadata> => {
 		const url = `${SAFE_CONFIG.TX_SERVICE_URL}/v1/safes/${encodeURIComponent(safe)}/`;
 		const response = await fetch(url);
 		if (!response.ok) {
-			// 404 can happen when Safe is not indexed yet; treat as empty owners.
 			if (response.status === 404) {
-				safeOwnersCache.set(safeKey, {
-					owners: [],
-					timestamp: Date.now(),
-				});
-				return [];
+				const data: SafeMetadata = { owners: [], threshold: SAFE_CONFIG.THRESHOLD };
+				safeMetadataCache.set(safeKey, { data, timestamp: Date.now() });
+				return data;
 			}
-			// 422 generally indicates invalid safe payload/address for this endpoint.
 			if (response.status === 422) {
-				safeOwnersCache.set(safeKey, {
-					owners: null,
-					timestamp: Date.now(),
-				});
-				return null;
+				const data: SafeMetadata = { owners: null, threshold: SAFE_CONFIG.THRESHOLD };
+				safeMetadataCache.set(safeKey, { data, timestamp: Date.now() });
+				return data;
 			}
-			throw new Error(`Safe owners request failed (${response.status})`);
+			throw new Error(`Safe metadata request failed (${response.status})`);
 		}
 		const data: unknown = await response.json();
 		const ownersRaw =
@@ -172,17 +176,29 @@ async function getSafeOwnersWithCache(safeAddress: string): Promise<string[] | n
 					.filter((owner): owner is string => typeof owner === "string")
 					.map((owner) => owner.toLowerCase())
 			: [];
-		safeOwnersCache.set(safeKey, {
-			owners,
-			timestamp: Date.now(),
-		});
-		return owners;
+		const thresholdRaw =
+			typeof data === "object" && data !== null && "threshold" in data
+				? (data as { threshold?: unknown }).threshold
+				: undefined;
+		const threshold =
+			typeof thresholdRaw === "number" && Number.isInteger(thresholdRaw) && thresholdRaw >= 1
+				? thresholdRaw
+				: SAFE_CONFIG.THRESHOLD;
+		const result: SafeMetadata = { owners, threshold };
+		safeMetadataCache.set(safeKey, { data: result, timestamp: Date.now() });
+		return result;
 	})().finally(() => {
-		safeOwnersPending.delete(safeKey);
+		safeMetadataPending.delete(safeKey);
 	});
 
-	safeOwnersPending.set(safeKey, requestPromise);
+	safeMetadataPending.set(safeKey, requestPromise);
 	return requestPromise;
+}
+
+/** @deprecated Use getSafeMetadataWithCache; backward compat for owners-only */
+async function getSafeOwnersWithCache(safeAddress: string): Promise<string[] | null> {
+	const meta = await getSafeMetadataWithCache(safeAddress);
+	return meta.owners;
 }
 
 export function useFunctionAccessGuard(

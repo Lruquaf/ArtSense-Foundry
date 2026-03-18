@@ -15,7 +15,6 @@
 import { createPublicClient, http, encodeAbiParameters, keccak256 } from "viem";
 import { getTransaction } from "viem/actions";
 import { decodeFunctionData, type Abi } from "viem";
-import { sepolia } from "viem/chains";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
@@ -27,13 +26,13 @@ import {
 	type VerifyJobRow,
 	type VerifyStatus,
 } from "@fragmented-art/db";
-import { getArtSenseFactoryABI } from "@fragmented-art/contracts";
+import { getArtSenseFactoryABI, getExplorerBaseUrl } from "@fragmented-art/contracts";
 import {
 	submitVerification,
 	checkVerificationStatus,
 	isAlreadyVerified,
 } from "./etherscan-client.js";
-import { getRpcUrl } from "./config.js";
+import { getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
 
 // ---------------------------------------------------------------------------
 // Template yükleme
@@ -136,7 +135,7 @@ async function decodeConstructorArgsFromTx(
 	txHash: string,
 	chainId: number,
 ): Promise<RawArgs | null> {
-	const factoryABI = getArtSenseFactoryABI("sepolia");
+	const factoryABI = getArtSenseFactoryABI(getWorkerNetwork());
 	if (!factoryABI) {
 		console.warn("[verify-worker] Factory ABI not available; cannot decode tx");
 		return null;
@@ -144,7 +143,7 @@ async function decodeConstructorArgsFromTx(
 
 	try {
 		const rpcUrl = getRpcUrl();
-		const client = createPublicClient({ chain: sepolia, transport: http(rpcUrl) });
+		const client = createPublicClient({ chain: getWorkerChain(), transport: http(rpcUrl) });
 		const tx = await getTransaction(client, { hash: txHash as `0x${string}` });
 		if (!tx?.input) return null;
 
@@ -180,7 +179,7 @@ async function verifyBytecodeHash(
 ): Promise<boolean> {
 	try {
 		const rpcUrl = getRpcUrl();
-		const client = createPublicClient({ chain: sepolia, transport: http(rpcUrl) });
+		const client = createPublicClient({ chain: getWorkerChain(), transport: http(rpcUrl) });
 		const code = await client.getCode({ address: artSenseAddress as `0x${string}` });
 		if (!code || code === "0x") return false;
 		const actualHash = keccak256(code);
@@ -409,13 +408,8 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function etherscanUrl_(chainId: number, address: string): string {
-	const base: Record<number, string> = {
-		1:        "https://etherscan.io",
-		11155111: "https://sepolia.etherscan.io",
-		8453:     "https://basescan.org",
-		84532:    "https://sepolia.basescan.org",
-	};
-	return `${base[chainId] ?? "https://etherscan.io"}/address/${address}#code`;
+	const base = getExplorerBaseUrl(chainId);
+	return `${base}/address/${address}#code`;
 }
 
 // ---------------------------------------------------------------------------

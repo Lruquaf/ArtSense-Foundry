@@ -3,7 +3,9 @@
  * Her alert her zaman bildirilir; throttle/deduplication uygulanmaz.
  */
 import { createAlert as dbCreateAlert, type CreateAlertInput } from "@fragmented-art/db";
+import { getExplorerBaseUrlForNetwork } from "@fragmented-art/contracts";
 import { emitNewAlert } from "./sse-emitter.js";
+import { getWorkerNetwork } from "./config.js";
 
 const SLACK_SEVERITIES = ["critical", "high", "medium", "low"] as const;
 const EMAIL_SEVERITIES = ["critical", "high"] as const;
@@ -248,7 +250,8 @@ async function sendSlack(message: string, severity: string, metadata?: Record<st
 	if (!url?.trim()) return;
 
 	const dashboardBase = (process.env.DASHBOARD_URL ?? process.env.ALERT_DASHBOARD_URL ?? "http://localhost:5173").replace(/\/$/, "");
-	const etherscanBase = process.env.ETHERSCAN_BASE ?? "https://sepolia.etherscan.io";
+	const etherscanBase =
+		process.env.ETHERSCAN_BASE ?? getExplorerBaseUrlForNetwork(getWorkerNetwork());
 	const meta = metadata ?? {};
 	const txHash = meta.txHash ? String(meta.txHash) : null;
 	const etherscanUrl = txHash ? `${etherscanBase}/tx/${txHash}` : "";

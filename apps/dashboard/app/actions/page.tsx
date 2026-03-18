@@ -14,6 +14,8 @@ import {
 } from "@/lib/tx-builder/functions";
 import { SafeProposalList } from "@/components/tx-builder/SafeProposalList";
 import { useSafeProposals } from "@/lib/hooks";
+import { getNetworkByChainId } from "@/lib/config/network";
+import { SAFE_CONFIG } from "@/lib/safe/config";
 
 // Configure wallets - only external wallets, no social login
 const wallets = [
@@ -36,13 +38,17 @@ export default function ActionsPage() {
 				p.to?.toLowerCase() === selectedContract?.address?.toLowerCase()
 		);
 
+	// A-2: Dinamik zincir adı — getNetworkByChainId ile merkezi config'den
+	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);
+	const isWrongChain = account && chain && chain.id !== SAFE_CONFIG.CHAIN_ID;
+
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
 			<header className="mb-6">
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
-							<span>ArtSenseV3 • Actions • Sepolia</span>
+							<span>ArtSenseV3 • Actions • {expectedNetwork.label}</span>
 							{selectedContract && (
 								<ContractLabel
 									address={selectedContract.address}
@@ -91,10 +97,10 @@ export default function ActionsPage() {
 				</div>
 			)}
 
-			{account && chain && chain.id !== 11155111 && (
+			{isWrongChain && (
 				<div className="mb-6 rounded-xl border border-red-500 bg-red-50 p-4 dark:border-red-600 dark:bg-red-950/40">
 					<p className="text-sm text-red-800 dark:text-red-200">
-						⚠️ Please switch to <strong>Sepolia</strong> network to execute transactions.
+						⚠️ Please switch to <strong>{expectedNetwork.label}</strong> network to execute transactions.
 					</p>
 				</div>
 			)}

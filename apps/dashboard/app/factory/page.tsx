@@ -15,6 +15,7 @@ import { encodeFunctionData } from "viem";
 import { generateDescription } from "@/lib/tx-builder/description";
 import { isSafeSigner, getSafeAppUrl, SAFE_CONFIG } from "@/lib/safe/config";
 import { getClient } from "@/lib/web3";
+import { getNetworkByChainId } from "@/lib/config/network";
 
 function shortenHash(hash: string): string {
 	if (!hash || hash.length < 12) return hash;
@@ -46,6 +47,7 @@ export default function FactoryPage() {
 	const [lastSuccessTxHash, setLastSuccessTxHash] = useState<string | null>(null);
 
 	const isCorrectChain = !chain || chain.id === SAFE_CONFIG.CHAIN_ID;
+	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);
 	const isSignerConnected = !!account && isSafeSigner(account.address);
 	const canCreate =
 		isSignerConnected &&
@@ -156,7 +158,7 @@ export default function FactoryPage() {
 				<div className="flex items-center justify-between gap-4">
 					<div className="space-y-1">
 						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseFactory • Safe deployments • Sepolia
+							ArtSenseFactory • Safe deployments • {expectedNetwork.label}
 						</div>
 						<h1 className="text-3xl font-semibold">Factory</h1>
 						<p className="max-w-2xl text-sm text-neutral-600 dark:text-neutral-300">
@@ -195,7 +197,7 @@ export default function FactoryPage() {
 				)}
 				{account && chain && !isCorrectChain && (
 					<div className="rounded-xl border border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200">
-						Please switch your wallet to <strong>Sepolia</strong> to use the Factory.
+						Please switch your wallet to <strong>{expectedNetwork.label}</strong> to use the Factory.
 					</div>
 				)}
 				{account && !isSafeSigner(account.address) && (

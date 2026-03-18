@@ -26,7 +26,12 @@ import {
 	exportContractStatesToCSV,
 	exportContractStatesToJSON,
 } from "@/lib/utils/export";
-import { getNetworkByChainId, getDefaultNetwork } from "@/lib/config/network";
+import {
+	getNetworkByChainId,
+	getDefaultNetwork,
+	SUPPORTED_CHAIN_IDS,
+	getSupportedNetworkLabels,
+} from "@/lib/config/network";
 
 function nowSec() {
 	return Math.floor(Date.now() / 1000);
@@ -42,19 +47,17 @@ function resolveUri(uri?: string | null) {
 function ChainGuard({ children }: { children: React.ReactNode }) {
 	const chain = useActiveWalletChain();
 
-	const network = getNetworkByChainId(chain?.id);
-
 	// Wallet bağlı değilse (read-only) bloklamıyoruz
 	if (!chain) return <>{children}</>;
 
-	const allowed = network.id === "sepolia" || network.id === "mainnet";
+	const allowed = SUPPORTED_CHAIN_IDS.includes(chain.id);
 
 	if (!allowed) {
 		return (
 			<div className="mt-8 rounded-2xl border border-red-500 bg-red-50 p-6 text-red-800 dark:bg-red-950/30 dark:text-red-200">
 				<h2 className="text-lg font-semibold">Wrong Network</h2>
 				<p className="mt-2 text-sm">
-					Please switch your wallet to <b>Ethereum Sepolia</b> or <b>Ethereum Mainnet</b>.
+					Please switch your wallet to <b>{getSupportedNetworkLabels()}</b>.
 				</p>
 			</div>
 		);
@@ -157,7 +160,7 @@ export default function Page() {
 			<main className="mx-auto max-w-6xl px-4 py-10">
 				<header className="mb-6">
 					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Admin Dashboard • Sepolia
+						ArtSenseV3 • Admin Dashboard • {activeNetwork.label}
 					</div>
 					<h1 className="mt-2 text-3xl font-semibold">
 						Overview / Status
@@ -222,7 +225,7 @@ export default function Page() {
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV3 • Status Dashboard
+							ArtSenseV3 • Status Dashboard • {activeNetwork.label}
 						</div>
 						<h1 className="text-3xl font-semibold">
 							Overview / Status

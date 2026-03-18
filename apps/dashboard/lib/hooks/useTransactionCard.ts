@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useActiveAccount, useActiveWallet, useActiveWalletChain } from "thirdweb/react";
 import type { FunctionDefinition, TransactionMode } from "../tx-builder/types";
 import { validateParams } from "../tx-builder/validation";
@@ -40,6 +41,7 @@ export function useTransactionCard(
 	const account = useActiveAccount();
 	const wallet = useActiveWallet();
 	const chain = useActiveWalletChain();
+	const queryClient = useQueryClient();
 	const { selectedContract } = useSelectedContract();
 	const { info: paymentTokenInfo } = usePaymentToken();
 	const { safeAddress, isSafeConnected } = useSafeWallet();
@@ -58,10 +60,11 @@ export function useTransactionCard(
 	>("idle");
 	const [auditLogId, setAuditLogId] = useState<string | null>(null);
 	const [auditLogStatusSynced, setAuditLogStatusSynced] = useState(false);
+	const blockInfoSentRef = useRef(false);
 
 	// Track transaction status - only for EOA transactions
 	// Safe transactions don't have on-chain receipts (they're proposals)
-	const { status: receiptStatus, error: receiptError } = useTransactionStatus(
+	const { status: receiptStatus, error: receiptError, receipt } = useTransactionStatus(
 		transactionMode === "safe" && functionDef.requiresSafe ? null : txHash,
 	);
 
@@ -353,29 +356,50 @@ export function useTransactionCard(
 	}, [functionDef.name, selectedContract?.address, paymentTokenInfo?.address, params.amount]);
 
 	// Sync audit log status with on-chain receipt for EOA transactions
+	// I-3: blockNumber ve blockTimestamp receipt'ten alınıp updateAuditLog'a gönderilir
 	useEffect(() => {
-		if (!txHash || functionDef.requiresSafe || !auditLogId || auditLogStatusSynced) {
-			return;
-		}
+		if (!txHash || functionDef.requiresSafe || !auditLogId) return;
+		// Tam senkronize olduktan sonra çık (status + block bilgisi gönderildi veya block yok)
+		if (auditLogStatusSynced && (blockInfoSentRef.current || !receipt)) return;
 
 		if (receiptStatus === "success" || receiptStatus === "error") {
+			// E-4: Invalidate contract state cache when tx succeeds
+			if (receiptStatus === "success" && selectedContract?.address) {
+				queryClient.invalidateQueries({
+					queryKey: ["contract-state", selectedContract.address],
+				});
+			}
 			const newStatus = receiptStatus === "success" ? "success" : "fail";
-			updateAuditLog(auditLogId, {
+			const updatePayload: Parameters<typeof updateAuditLog>[1] = {
 				status: newStatus,
 				transactionHash: txHash,
-			})
+			};
+			if (receipt) {
+				updatePayload.blockNumber = receipt.blockNumber;
+				updatePayload.blockTimestamp = receipt.blockTimestamp > 0n ? receipt.blockTimestamp : undefined;
+				blockInfoSentRef.current = true;
+			}
+			updateAuditLog(auditLogId, updatePayload)
 				.catch((e) => {
 					console.warn("[useTransactionCard] Failed to update EOA audit log", e);
 				})
 				.finally(() => {
 					setAuditLogStatusSynced(true);
-					// Trigger immediate refresh for any active useAuditLog hooks
 					if (typeof window !== "undefined") {
 						window.dispatchEvent(new CustomEvent("audit_log_updated"));
 					}
 				});
 		}
-	}, [auditLogId, auditLogStatusSynced, receiptStatus, transactionMode, txHash]);
+	}, [
+		auditLogId,
+		auditLogStatusSynced,
+		queryClient,
+		receipt,
+		receiptStatus,
+		selectedContract?.address,
+		transactionMode,
+		txHash,
+	]);
 
 	return {
 		// State

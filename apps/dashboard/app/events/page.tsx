@@ -4,6 +4,8 @@ import { useState, useMemo, useEffect } from "react";
 import { useEventStats, useEventStream } from "@/lib/hooks";
 import { EventGroups } from "./EventGroups";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { getNetworkByChainId } from "@/lib/config/network";
+import { SAFE_CONFIG } from "@/lib/safe/config";
 import { ContractLabel } from "@/components/ContractLabel";
 import { formatEventType, shortenAddress } from "@/lib/format";
 
@@ -43,6 +45,7 @@ const EVENT_TYPE_GROUPS = [
 
 export default function EventsPage() {
 	const { selectedContract } = useSelectedContract();
+	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);
 
 	const [filterAllContracts, setFilterAllContracts] = useState(false);
 	const filterAddress = filterAllContracts ? "" : (selectedContract?.address?.toLowerCase() ?? "");
@@ -137,7 +140,7 @@ export default function EventsPage() {
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
-							<span>ArtSenseV3 • Event Feed • Sepolia</span>
+							<span>ArtSenseV3 • Event Feed • {expectedNetwork.label}</span>
 							{selectedContract && !filterAllContracts && (
 								<ContractLabel
 									address={selectedContract.address}

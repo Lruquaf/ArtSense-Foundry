@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useActiveAccount } from "thirdweb/react";
 import { useSafeProposals, useSafeWallet, useSafeTransaction } from "@/lib/hooks";
+import { useSafeSignerGuard } from "@/lib/hooks/useFunctionAccessGuard";
 import { SafeProposalCard } from "./SafeProposalCard";
 import { createAuditLog } from "@/lib/api";
 import { generateDescription } from "@/lib/tx-builder/description";
@@ -27,7 +29,10 @@ import { generateDescription } from "@/lib/tx-builder/description";
  */
 export function SafeProposalList() {
 	const account = useActiveAccount();
+	const queryClient = useQueryClient();
 	const { safeAddress, isSafeConfigured } = useSafeWallet();
+	// G-1: Gerçek Safe owner listesinden signer kontrolü (env fallback ile)
+	const isCurrentSignerSafeOwner = useSafeSignerGuard();
 	const { proposals, isLoading, error, refresh } = useSafeProposals();
 	const {
 		signTransaction,
@@ -125,10 +130,17 @@ export function SafeProposalList() {
 				signFirstIfNeeded: hasSigned === false,
 			});
 			console.log("[SafeProposalList] Transaction executed:", txHash);
-			
+
+			// E-4: Invalidate contract state cache — Safe execute changes on-chain state
+			const proposal = proposals.find((p) => p.safeTxHash === proposalSafeTxHash);
+			if (proposal?.to) {
+				queryClient.invalidateQueries({
+					queryKey: ["contract-state", proposal.to],
+				});
+			}
+
 			// Audit log: Safe execute (success)
 			if (account?.address) {
-				const proposal = proposals.find((p) => p.safeTxHash === proposalSafeTxHash);
 				if (proposal) {
 					const description = generateDescription(proposal.functionName ?? "unknown", proposal.params);
 					createAuditLog({
@@ -266,7 +278,7 @@ export function SafeProposalList() {
 						</p>
 					</div>
 					<button
-						onClick={refresh}
+						onClick={() => refresh()}
 						disabled={isLoading}
 						className="rounded-lg border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
 					>
@@ -460,6 +472,7 @@ export function SafeProposalList() {
 										<SafeProposalCard
 											proposal={proposal}
 											currentSigner={account?.address}
+											isCurrentSignerSafeOwner={isCurrentSignerSafeOwner}
 											onSign={(note) => handleSign(proposal.safeTxHash, note)}
 											onExecute={(hasSigned, note) => handleExecute(proposal.safeTxHash, hasSigned, note)}
 											onDelete={(note) => handleDelete(proposal.safeTxHash, note)}

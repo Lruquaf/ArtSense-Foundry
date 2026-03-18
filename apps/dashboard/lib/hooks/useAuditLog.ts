@@ -4,6 +4,8 @@ export interface AuditLog {
 	id: string;
 	transactionHash?: string | null;
 	safeTxHash?: string | null;
+	blockNumber?: string | null;
+	blockTimestamp?: string | null;
 	contractAddress: string;
 	contractName?: string | null;
 	contractSymbol?: string | null;
@@ -19,13 +21,22 @@ export interface AuditLog {
 	updatedAt: string;
 }
 
-export function useAuditLog(options?: {
+export interface UseAuditLogOptions {
 	contractAddress?: string;
 	limit?: number;
+	offset?: number;
+	from?: string; // ISO date string
+	to?: string; // ISO date string
+	status?: "pending" | "success" | "fail";
+	mode?: "eoa" | "safe";
 	orderBy?: "createdAt" | "blockTimestamp";
 	order?: "asc" | "desc";
-}) {
+	enablePolling?: boolean;
+}
+
+export function useAuditLog(options?: UseAuditLogOptions) {
 	const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+	const [total, setTotal] = useState<number>(0);
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const [error, setError] = useState<Error | null>(null);
 
@@ -39,7 +50,12 @@ export function useAuditLog(options?: {
 			setIsLoading(true);
 			const params = new URLSearchParams();
 			if (options?.contractAddress) params.set("contractAddress", options.contractAddress);
-			if (options?.limit) params.set("limit", String(options.limit));
+			if (options?.limit != null) params.set("limit", String(options.limit));
+			if (options?.offset != null) params.set("offset", String(options.offset));
+			if (options?.from) params.set("from", options.from);
+			if (options?.to) params.set("to", options.to);
+			if (options?.status) params.set("status", options.status);
+			if (options?.mode) params.set("mode", options.mode);
 			if (options?.orderBy) params.set("orderBy", options.orderBy);
 			if (options?.order) params.set("order", options.order);
 
@@ -50,13 +66,24 @@ export function useAuditLog(options?: {
 			}
 			const data = await res.json();
 			setAuditLogs((data?.auditLogs ?? []) as AuditLog[]);
+			setTotal(data?.total ?? 0);
 			setError(null);
 		} catch (err) {
 			setError(err instanceof Error ? err : new Error("Unknown error"));
 		} finally {
 			setIsLoading(false);
 		}
-	}, [options?.contractAddress, options?.limit, options?.orderBy, options?.order]);
+	}, [
+		options?.contractAddress,
+		options?.limit,
+		options?.offset,
+		options?.from,
+		options?.to,
+		options?.status,
+		options?.mode,
+		options?.orderBy,
+		options?.order,
+	]);
 
 	// Initial load
 	useEffect(() => {
@@ -75,8 +102,9 @@ export function useAuditLog(options?: {
 		return () => window.removeEventListener("audit_log_updated", handler);
 	}, [fetchAuditLogs]);
 
-	// Poll pending logs every 30s
+	// Poll pending logs every 30s (opsiyonel)
 	useEffect(() => {
+		if (options?.enablePolling === false) return;
 		const hasPending = auditLogs.some((log) => log.status === "pending");
 		if (!hasPending) return;
 
@@ -85,10 +113,11 @@ export function useAuditLog(options?: {
 		}, 30000);
 
 		return () => clearInterval(interval);
-	}, [auditLogs, fetchAuditLogs]);
+	}, [auditLogs, fetchAuditLogs, options?.enablePolling]);
 
 	return {
 		auditLogs,
+		total,
 		isLoading,
 		error,
 		refresh: fetchAuditLogs,

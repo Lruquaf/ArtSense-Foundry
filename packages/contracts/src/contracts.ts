@@ -1,11 +1,8 @@
 // packages/contracts/src/contracts.ts
 import { getContract, type ThirdwebClient } from "thirdweb";
 import { getArtSenseV3ABIForNetwork, ArtSenseV3ABI } from "./abi.js";
-import {
-	ARTSENSE_V3_SEPOLIA_ADDRESS,
-	getArtSenseV3AddressForNetwork,
-} from "./addresses.js";
-import { getSepoliaAlchemyChain } from "./chains.js";
+import { getArtSenseV3AddressForNetwork } from "./addresses.js";
+import { getAlchemyChain } from "./chains.js";
 import {
 	getArtSenseFactoryAddress,
 	getArtSenseFactoryABI,
@@ -25,7 +22,7 @@ export function getArtSenseV3Contract(opts: {
 	network?: NetworkName;
 }) {
 	const network = opts.network ?? "sepolia";
-	const chain = getSepoliaAlchemyChain(opts.alchemyApiKey);
+	const chain = getAlchemyChain(network as "sepolia" | "mainnet", opts.alchemyApiKey);
 
 	const abi = getArtSenseV3ABIForNetwork(network);
 	const address =
@@ -81,8 +78,10 @@ export function getErc20Contract(opts: {
 	client: ThirdwebClient;
 	alchemyApiKey: string;
 	token: HexAddress;
+	network?: NetworkName;
 }) {
-	const chain = getSepoliaAlchemyChain(opts.alchemyApiKey);
+	const network = opts.network ?? "sepolia";
+	const chain = getAlchemyChain(network as "sepolia" | "mainnet", opts.alchemyApiKey);
 	return getContract({
 		client: opts.client,
 		chain,
@@ -102,7 +101,7 @@ export function getArtSenseFactoryContract(opts: {
 	network?: NetworkName;
 }) {
 	const network = opts.network ?? "sepolia";
-	const chain = getSepoliaAlchemyChain(opts.alchemyApiKey);
+	const chain = getAlchemyChain(network as "sepolia" | "mainnet", opts.alchemyApiKey);
 	const abi = getArtSenseFactoryABI(network);
 	const address = (opts.address ?? getArtSenseFactoryAddress(network)) as HexAddress;
 	if (!abi || !address) {

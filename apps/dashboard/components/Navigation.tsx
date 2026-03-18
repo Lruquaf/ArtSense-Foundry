@@ -236,6 +236,7 @@ export function Navigation() {
 		{ href: "/alerts", label: "Alerts" },
 		{ href: "/actions", label: "Actions" },
 		{ href: "/factory", label: "Factory" },
+		{ href: "/logs", label: "Logs" },
 	];
 
 	return (
@@ -261,7 +262,7 @@ export function Navigation() {
 						);
 					})}
 				</div>
-				{pathname !== "/alerts" && pathname !== "/factory" && (
+				{pathname !== "/alerts" && pathname !== "/factory" && pathname !== "/logs" && (
 					<div className="flex items-center gap-1.5 border-l border-neutral-200 pl-4 dark:border-neutral-700">
 						<span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
 							Kontrat:

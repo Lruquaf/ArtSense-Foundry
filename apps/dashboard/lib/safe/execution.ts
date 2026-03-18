@@ -10,6 +10,7 @@ import { getSafeSDK, getSafeCurrentNonce } from "./client";
 import { getSafeService } from "./service";
 import { getBrowserEthereumProvider, getChainIdFromWallet } from "./browser-signer";
 import { SAFE_CONFIG } from "./config";
+import { getSafeMetadataWithCache } from "../hooks/useFunctionAccessGuard";
 import type { Wallet } from "thirdweb/wallets";
 import { formatContractError } from "../tx-builder/decode-revert";
 
@@ -81,11 +82,12 @@ export async function executeSafeTransaction(
 		);
 	}
 
-	// Validate threshold
+	// K-2: Validate threshold from API
+	const { threshold } = await getSafeMetadataWithCache(safeAddress);
 	const confirmations = tx.confirmations ?? [];
-	if (confirmations.length < SAFE_CONFIG.THRESHOLD) {
+	if (confirmations.length < threshold) {
 		throw new Error(
-			`Not enough signatures. Need ${SAFE_CONFIG.THRESHOLD}, have ${confirmations.length}`
+			`Not enough signatures. Need ${threshold}, have ${confirmations.length}`
 		);
 	}
 

@@ -1,7 +1,37 @@
 // ENV VAR KULLANMAZ - LatestDeployment.json tek kaynak
+import { mainnet, sepolia } from "viem/chains";
+import { getAlchemyRpcUrl } from "@fragmented-art/contracts";
 import { getContractAddress as getContractAddressFromFile } from "./get-contract-address.js";
 import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { getKnownContracts } from "@fragmented-art/db";
+
+export type WorkerNetwork = "sepolia" | "mainnet";
+
+/**
+ * WORKER_NETWORK veya CHAIN_ID env'den network döner.
+ * WORKER_NETWORK: "sepolia" | "mainnet" (öncelikli)
+ * CHAIN_ID: 11155111 -> sepolia, 1 -> mainnet
+ * Varsayılan: sepolia
+ */
+export function getWorkerNetwork(): WorkerNetwork {
+	const env = process.env.WORKER_NETWORK?.toLowerCase();
+	if (env === "mainnet" || env === "sepolia") return env;
+
+	const chainId = process.env.CHAIN_ID;
+	if (chainId) {
+		const n = parseInt(chainId, 10);
+		if (n === 1) return "mainnet";
+		if (n === 11155111) return "sepolia";
+	}
+	return "sepolia";
+}
+
+/**
+ * getWorkerNetwork()'e göre viem chain döner.
+ */
+export function getWorkerChain() {
+	return getWorkerNetwork() === "mainnet" ? mainnet : sepolia;
+}
 
 /**
  * @deprecated Artık kullanılmamalı. Multi-address desteği için getKnownContractAddresses() kullanın.
@@ -29,7 +59,7 @@ export async function getKnownContractAddresses(): Promise<`0x${string}`[]> {
 
 /**
  * Factory kontrat adresini döner.
- * LatestDeployment.json'dan getArtSenseFactoryAddress("sepolia") ile alınır.
+ * LatestDeployment.json'dan getArtSenseFactoryAddress(getWorkerNetwork()) ile alınır.
  * @returns Factory adresi veya null (yapılandırılmamışsa)
  */
 export function getFactoryAddress(): `0x${string}` | null {
@@ -37,10 +67,8 @@ export function getFactoryAddress(): `0x${string}` | null {
 	if (envAddr) {
 		return envAddr as `0x${string}`;
 	}
-	return getArtSenseFactoryAddress("sepolia");
+	return getArtSenseFactoryAddress(getWorkerNetwork());
 }
-
-const ALCHEMY_BASE = "https://eth-{network}.g.alchemy.com/v2";
 
 /**
  * Merkezi RPC URL getter.
@@ -56,8 +84,7 @@ export function getRpcUrl(): string {
 	if (!key) {
 		throw new Error("ALCHEMY_API_KEY is required for historical events");
 	}
-	const network = process.env.WORKER_NETWORK === "mainnet" ? "mainnet" : "sepolia";
-	return ALCHEMY_BASE.replace("{network}", network) + `/${key}`;
+	return getAlchemyRpcUrl(getWorkerNetwork(), key);
 }
 
 // --- Backfill rate limit parametreleri (Alchemy Free tier için) ---

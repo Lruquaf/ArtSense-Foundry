@@ -2,14 +2,13 @@
 import { createHash, createHmac } from "crypto";
 import { createPublicClient, http, decodeEventLog, type Abi } from "viem";
 import { getTransaction } from "viem/actions";
-import { sepolia } from "viem/chains";
-import { ArtSenseV3ABI, getArtSenseFactoryABI, getArtSenseFactoryAddress } from "@fragmented-art/contracts";
+import { ArtSenseV3ABI, getArtSenseFactoryABI } from "@fragmented-art/contracts";
 import { addBatchEvents, getKnownContracts, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { computeGroups } from "@fragmented-art/event-grouping";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
 import { createAlert } from "./alert.js";
-import { getRpcUrl } from "./config.js";
+import { getFactoryAddress, getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
 
 /** Factory webhook'tan parse edilen ArtSenseCreated sonucu (Adım 3.1) */
 export interface FactoryWebhookResult {
@@ -85,7 +84,7 @@ export async function parseAlchemyWebhook(payload: unknown): Promise<ParsedEvent
 	try {
 		const [knownAddresses, factoryAddr] = await Promise.all([
 			getKnownContracts(),
-			Promise.resolve(getArtSenseFactoryAddress("sepolia")),
+			Promise.resolve(getFactoryAddress()),
 		]);
 		const allowedSet = new Set(knownAddresses.map((a) => a.toLowerCase()));
 		if (factoryAddr) allowedSet.add(factoryAddr.toLowerCase());
@@ -511,8 +510,8 @@ export async function parseAlchemyWebhook(payload: unknown): Promise<ParsedEvent
  * @returns İlk ArtSenseCreated için { newContractAddress, blockNumber, emittingContractAddress, ... } veya null
  */
 export function parseFactoryWebhook(payload: unknown): FactoryWebhookResult | null {
-	const factoryAddress = getArtSenseFactoryAddress("sepolia")?.toLowerCase();
-	const factoryABI = getArtSenseFactoryABI("sepolia");
+	const factoryAddress = getFactoryAddress()?.toLowerCase();
+	const factoryABI = getArtSenseFactoryABI(getWorkerNetwork());
 	if (!factoryAddress || !factoryABI) {
 		console.warn("[webhook] Factory address or ABI not configured; parseFactoryWebhook returns null");
 		return null;
@@ -769,7 +768,7 @@ export async function processArtsenseWebhook(
 		if (events.length > 0) {
 			try {
 				const client = createPublicClient({
-					chain: sepolia,
+					chain: getWorkerChain(),
 					transport: http(getRpcUrl()),
 				});
 				const uniqueTxHashes = Array.from(

@@ -1,11 +1,11 @@
 import "dotenv/config";
-import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { startServer } from "./server.js";
 import { runBackfill, getBackfillStatus } from "./lib/backfill.js";
 import { createAlert } from "./lib/alert.js";
 import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./lib/backfill-lock.js";
 import { startVerifyWorker } from "./lib/verify-worker.js";
+import { getFactoryAddress } from "./lib/config.js";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,10 +37,7 @@ if (!alchemyKey) throw new Error("Missing ALCHEMY_API_KEY");
 
 // 4.4: Factory adresi (worker sağlık bildirimi için)
 function getFactoryAddressForLog(): string {
-	const envAddr = process.env.ART_SENSE_FACTORY_ADDRESS;
-	if (envAddr) return envAddr;
-	const fromDeployment = getArtSenseFactoryAddress("sepolia");
-	return fromDeployment ?? "(not configured)";
+	return getFactoryAddress() ?? "(not configured)";
 }
 
 const interval = Number(process.env.POLL_INTERVAL_MS ?? "30000");

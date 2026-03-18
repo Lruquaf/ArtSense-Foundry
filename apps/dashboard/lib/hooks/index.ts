@@ -26,15 +26,22 @@ export { useTxBuilder } from "./useTxBuilder";
 export { useBatchTxBuilder } from "./useBatchTxBuilder";
 export { useTransactionStatus } from "./useTransactionStatus";
 export { useAuditLog } from "./useAuditLog";
+export type { AuditLog, UseAuditLogOptions } from "./useAuditLog";
 export { useFunctionAccessGuard } from "./useFunctionAccessGuard";
 export { useTransactionMode } from "./useTransactionMode";
 export { useTransactionCard } from "./useTransactionCard";
-export { useContractState } from "./useContractState";
+export {
+	useContractState,
+	contractStateQueryKey,
+	type ContractState,
+	type ContractStateValue,
+} from "./useContractState";
 export { usePaymentToken } from "./usePaymentToken";
 export { useWalletMintCapacity } from "./useWalletMintCapacity";
 export { useTokenDetails } from "./useTokenDetails";
 
 export { useSafeWallet } from "./useSafeWallet";
+export { useSafeMetadata } from "./useSafeMetadata";
 export {
 	useSafeProposals,
 	type SafeProposal,

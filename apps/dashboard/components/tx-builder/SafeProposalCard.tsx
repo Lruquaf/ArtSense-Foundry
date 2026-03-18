@@ -116,6 +116,8 @@ interface SafeProposalCardProps {
 	deleteError?: string | null;
 	/** Reject error message */
 	rejectError?: string | null;
+	/** G-1: Bağlı cüzdan Safe owner listesinde mi? (useSafeSignerGuard sonucu; undefined = yükleniyor, env fallback) */
+	isCurrentSignerSafeOwner?: boolean | undefined;
 }
 
 /**
@@ -152,6 +154,7 @@ export function SafeProposalCard({
 	executeError = null,
 	deleteError = null,
 	rejectError = null,
+	isCurrentSignerSafeOwner,
 }: SafeProposalCardProps) {
 	const [showSignModal, setShowSignModal] = useState(false);
 	const [showExecuteModal, setShowExecuteModal] = useState(false);
@@ -166,37 +169,41 @@ export function SafeProposalCard({
 		!!currentSigner &&
 		!!proposal.proposer &&
 		proposal.proposer.toLowerCase() === currentSigner.toLowerCase();
+	// G-1: Gerçek Safe owner listesinden kontrol; API yoksa env SIGNERS fallback
+	const isSignerAllowed =
+		isCurrentSignerSafeOwner ??
+		(currentSigner
+			? SAFE_CONFIG.SIGNERS.some(
+					(s) => s.toLowerCase() === currentSigner.toLowerCase()
+				)
+			: false);
+
 	const canSign =
 		currentSigner &&
 		!hasSigned &&
 		!proposal.canExecute &&
-		SAFE_CONFIG.SIGNERS.some(
-			(s) => s.toLowerCase() === currentSigner.toLowerCase()
-		);
+		isSignerAllowed;
 	// Safe executes in nonce order: only the proposal whose nonce matches Safe's current nonce can be executed.
-	// Any of the 3 signers can click Execute; if they haven't signed yet, backend does sign+execute.
+	// Any of the signers can click Execute; if they haven't signed yet, backend does sign+execute.
 	const canExecute =
 		proposal.canExecute &&
 		proposal.isNextInLine &&
 		currentSigner &&
-		SAFE_CONFIG.SIGNERS.some(
-			(s) => s.toLowerCase() === currentSigner.toLowerCase()
-		);
+		isSignerAllowed;
 	const hasEnoughSignaturesButNotNext =
 		proposal.canExecute && !proposal.isNextInLine;
 	const canReject =
 		!isOwnProposal &&
 		currentSigner &&
 		!proposal.canExecute &&
-		SAFE_CONFIG.SIGNERS.some(
-			(s) => s.toLowerCase() === currentSigner.toLowerCase()
-		);
+		isSignerAllowed;
 
 	const displayName =
 		proposal.isBatch && proposal.contractCount && proposal.functionName
 			? generateRoleBatchDescription(proposal.functionName, proposal.contractCount)
 			: (proposal.functionName ?? "Unknown");
-	const threshold = SAFE_CONFIG.THRESHOLD;
+	// K-2: Threshold proposal'dan (API); yoksa env fallback
+	const threshold = proposal.threshold ?? SAFE_CONFIG.THRESHOLD;
 	const isExecuted = !!executedTxHash;
 
 	const handleSignClick = () => {

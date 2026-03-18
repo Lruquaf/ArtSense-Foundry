@@ -1,6 +1,6 @@
 /**
- * Contract adresini LatestDeployment.json'dan alır
- * ENV VAR KULLANMAZ - Sadece LatestDeployment.json tek kaynak
+ * Contract adresini LatestDeployment.json'dan alır.
+ * Network: WORKER_NETWORK veya CHAIN_ID env (varsayılan: sepolia).
  */
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
@@ -8,6 +8,18 @@ import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+function getNetworkKey(): "sepolia" | "mainnet" {
+	const env = process.env.WORKER_NETWORK?.toLowerCase();
+	if (env === "mainnet" || env === "sepolia") return env;
+	const chainId = process.env.CHAIN_ID;
+	if (chainId) {
+		const n = parseInt(chainId, 10);
+		if (n === 1) return "mainnet";
+		if (n === 11155111) return "sepolia";
+	}
+	return "sepolia";
+}
 
 export function getContractAddress(): `0x${string}` {
 	// LatestDeployment.json'dan direkt oku
@@ -32,18 +44,19 @@ export function getContractAddress(): `0x${string}` {
 	try {
 		const fileContent = readFileSync(deploymentPath, "utf-8");
 		const deploymentJson = JSON.parse(fileContent);
-		const address = deploymentJson?.networks?.sepolia?.ArtSenseV3?.address;
-		
+		const network = getNetworkKey();
+		const address = deploymentJson?.networks?.[network]?.ArtSenseV3?.address;
+
 		if (address && typeof address === "string" && address.trim().length > 0) {
 			const addr = address.trim();
-			console.log(`[get-contract-address] ✅ Contract address from LatestDeployment.json: ${addr}`);
+			console.log(`[get-contract-address] ✅ Contract address from LatestDeployment.json (${network}): ${addr}`);
 			return addr as `0x${string}`;
 		}
-		
+
 		throw new Error(
 			`ArtSenseV3 address not found in LatestDeployment.json structure.\n` +
-			`  Path: ${deploymentPath}\n` +
-			`  Check: deploymentJson.networks.sepolia.ArtSenseV3.address`
+				`  Path: ${deploymentPath}\n` +
+				`  Check: deploymentJson.networks.${network}.ArtSenseV3.address`,
 		);
 	} catch (error) {
 		if (error instanceof Error && error.message.includes("ArtSenseV3 address")) {

@@ -1,16 +1,32 @@
 // packages/contracts/src/chains.ts
 import { defineChain, type Chain } from "thirdweb";
-import { SEPOLIA_CHAIN_ID } from "./addresses.js";
+import { getAlchemyRpcUrl, type AlchemyNetwork } from "./rpc.js";
+import { CHAIN_IDS } from "./explorer.js";
+
+/**
+ * Alchemy RPC ile chain üretir.
+ * @param network - sepolia veya mainnet
+ * @param alchemyApiKey - Alchemy API key
+ */
+export function getAlchemyChain(
+	network: AlchemyNetwork,
+	alchemyApiKey: string,
+): Chain {
+	const chainId = CHAIN_IDS[network];
+	const rpc = getAlchemyRpcUrl(network, alchemyApiKey);
+	const name = network === "mainnet" ? "Ethereum" : "Sepolia";
+	return defineChain({
+		id: chainId,
+		name,
+		rpc,
+		nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+	});
+}
 
 /**
  * Alchemy RPC ile Sepolia chain üretir.
- * defineChain custom rpc destekler. :contentReference[oaicite:4]{index=4}
+ * @deprecated getAlchemyChain("sepolia", apiKey) kullanın.
  */
 export function getSepoliaAlchemyChain(alchemyApiKey: string): Chain {
-	return defineChain({
-		id: SEPOLIA_CHAIN_ID,
-		name: "Sepolia",
-		rpc: `https://eth-sepolia.g.alchemy.com/v2/${alchemyApiKey}`,
-		nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-	});
+	return getAlchemyChain("sepolia", alchemyApiKey);
 }

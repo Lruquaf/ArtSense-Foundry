@@ -8,11 +8,11 @@ import { getArtSenseV3Address, getChainId, type NetworkName } from "./deployment
 
 /**
  * ArtSenseV3 Sepolia adresini LatestDeployment.json'dan alır.
+ * Deployment'ta yoksa null döner (fallback kaldırıldı).
  * @deprecated Faz 5: Dashboard artık Factory'den liste alır; sadece fallback için.
  */
-export const ARTSENSE_V3_SEPOLIA_ADDRESS: `0x${string}` =
-	(getArtSenseV3Address("sepolia") ??
-		"0x4c3cc71fe77dbbf26f653be449f1e51ddd0f3ef0") as `0x${string}`;
+export const ARTSENSE_V3_SEPOLIA_ADDRESS: `0x${string}` | null =
+	getArtSenseV3Address("sepolia");
 
 /**
  * Sepolia chain ID'yi LatestDeployment.json'dan alır.

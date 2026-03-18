@@ -1,9 +1,28 @@
 import { timingSafeEqual } from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import { prisma } from "@fragmented-art/db";
 
 const router = Router();
 const AUDIT_LOG_API_KEY = process.env.AUDIT_LOG_API_KEY;
+
+/** BigInt alanlarını string'e çevirir — JSON serialize için */
+function serializeAuditLog<T extends { blockNumber?: bigint | null; blockTimestamp?: bigint | null }>(log: T) {
+	return {
+		...log,
+		blockNumber: log.blockNumber != null ? String(log.blockNumber) : null,
+		blockTimestamp: log.blockTimestamp != null ? String(log.blockTimestamp) : null,
+	};
+}
+
+// I-2: Rate limiting — IP bazlı, dakikada 100 istek (GET+POST+PATCH toplam)
+const auditLogRateLimiter = rateLimit({
+	windowMs: 60 * 1000,
+	max: 100,
+	message: { success: false, error: "Too many requests, please try again later." },
+	standardHeaders: true,
+	legacyHeaders: false,
+});
 
 function extractApiKey(req: Request): string | null {
 	const authHeader = req.header("authorization");
@@ -25,6 +44,7 @@ function safeEqual(left: string, right: string): boolean {
 	return timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+router.use(auditLogRateLimiter);
 router.use((req: Request, res: Response, next: NextFunction) => {
 	if (!AUDIT_LOG_API_KEY) {
 		console.error("[audit-log] AUDIT_LOG_API_KEY is missing; refusing requests");
@@ -140,7 +160,7 @@ router.post("/", async (req: Request, res: Response) => {
 		return res.json({
 			success: true,
 			id: auditLog.id,
-			auditLog,
+			auditLog: serializeAuditLog(auditLog),
 		});
 	} catch (error) {
 		console.error("[audit-log] POST error:", error);
@@ -196,7 +216,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
 
 		return res.json({
 			success: true,
-			auditLog,
+			auditLog: serializeAuditLog(auditLog),
 		});
 	} catch (error) {
 		console.error("[audit-log] PATCH error:", error);
@@ -224,6 +244,8 @@ router.get("/", async (req: Request, res: Response) => {
 			offset,
 			orderBy,
 			order,
+			from,
+			to,
 		} = req.query;
 
 		const take = Math.min(
@@ -242,6 +264,22 @@ router.get("/", async (req: Request, res: Response) => {
 		if (safeActionType) where.safeActionType = String(safeActionType);
 		if (status) where.status = String(status);
 		if (safeTxHash) where.safeTxHash = String(safeTxHash).toLowerCase();
+
+		// I-4: Tarih aralığı filtresi (createdAt bazlı)
+		if (from || to) {
+			const dateFilter: { gte?: Date; lte?: Date } = {};
+			if (from) {
+				const fromDate = new Date(String(from));
+				if (!Number.isNaN(fromDate.getTime())) dateFilter.gte = fromDate;
+			}
+			if (to) {
+				const toDate = new Date(String(to));
+				if (!Number.isNaN(toDate.getTime())) dateFilter.lte = toDate;
+			}
+			if (Object.keys(dateFilter).length > 0) {
+				where.createdAt = dateFilter;
+			}
+		}
 
 		const orderField =
 			orderBy === "blockTimestamp"
@@ -263,7 +301,7 @@ router.get("/", async (req: Request, res: Response) => {
 
 		return res.json({
 			success: true,
-			auditLogs: items,
+			auditLogs: items.map(serializeAuditLog),
 			total,
 			limit: take,
 			offset: skip,

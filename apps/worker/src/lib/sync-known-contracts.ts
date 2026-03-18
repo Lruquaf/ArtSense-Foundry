@@ -6,21 +6,14 @@
 import { createPublicClient, http } from "viem";
 import { getLogs, getBlockNumber, getBlock } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
-import { sepolia } from "viem/chains";
-import { getArtSenseFactoryAddress, getArtSenseFactoryABI, type HexAddress } from "@fragmented-art/contracts";
+import { getArtSenseFactoryABI, type HexAddress } from "@fragmented-art/contracts";
 import { addKnownContract, addEvent, getKnownContracts } from "@fragmented-art/db";
 import type { ParsedEvent } from "@fragmented-art/db";
-import { getDeploymentBlock, getRpcUrl } from "./config.js";
+import { getDeploymentBlock, getFactoryAddress, getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { runBackfill } from "./backfill.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
 import { emitNewEvents } from "./sse-emitter.js";
-
-function getFactoryAddress(): HexAddress | null {
-	const envAddr = process.env.ART_SENSE_FACTORY_ADDRESS as HexAddress | undefined;
-	if (envAddr) return envAddr;
-	return getArtSenseFactoryAddress("sepolia");
-}
 
 /** Alchemy Free: eth_getLogs max 10 blok. PAYG için ALCHEMY_GETLOGS_BLOCK_RANGE artırılabilir. */
 function getLogsChunkSize(): number {
@@ -77,7 +70,7 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 	}
 
 	const client = createPublicClient({
-		chain: sepolia,
+		chain: getWorkerChain(),
 		transport: http(getRpcUrl()),
 	});
 
@@ -96,7 +89,7 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 
 	// Factory'da olup DB'de olmayan kontratları recover et (kaçırılmış ArtSenseCreated)
 	if (missing.length > 0) {
-		const factoryABI = getArtSenseFactoryABI("sepolia");
+		const factoryABI = getArtSenseFactoryABI(getWorkerNetwork());
 		const fromBlock = getDeploymentBlock();
 		const toBlock = Number(await getBlockNumber(client));
 		if (factoryABI && toBlock >= fromBlock) {
