@@ -32,6 +32,7 @@ import {
 	checkVerificationStatus,
 	isAlreadyVerified,
 } from "./etherscan-client.js";
+import { createAlert } from "./alert.js";
 import { getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
 
 // ---------------------------------------------------------------------------
@@ -65,7 +66,7 @@ function loadTemplate(templateName: string): VerifyTemplate {
 	}
 	const templatePath = resolve(
 		__dirname,
-		"../../../../../packages/contracts/verify-templates",
+		"../../../../packages/contracts/verify-templates",
 		`${templateName}.json`,
 	);
 	const raw = readFileSync(templatePath, "utf-8");
@@ -244,6 +245,13 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 			if (!pollResult.transient || newRetry >= MAX_RETRIES) {
 				console.error(`${logPrefix} ❌ Permanent failure: ${pollResult.error}`);
 				await updateVerifyJobStatus(id, { status: "FAILED_PERMANENT", lastError: pollResult.error });
+				createAlert({
+					type: "operational",
+					severity: "high",
+					code: "verify_failed_permanent",
+					message: `Etherscan verify kalıcı başarısız: ${artSenseAddress}`,
+					metadata: { chainId, artSenseAddress, template: artSenseTemplate, error: pollResult.error },
+				}).catch((err) => console.error("[verify-worker] createAlert error:", err));
 			} else {
 				console.warn(`${logPrefix} ⚠️  Transient poll error (retry ${newRetry}): ${pollResult.error}`);
 				await updateVerifyJobStatus(id, {
@@ -310,11 +318,16 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 	if (!rawArgs) {
 		const newRetry = retryCount + 1;
 		if (newRetry >= MAX_RETRIES) {
+			const lastError = "Cannot decode constructor args from tx";
 			console.error(`${logPrefix} ❌ Cannot get constructor args after ${newRetry} attempts`);
-			await updateVerifyJobStatus(id, {
-				status: "FAILED_PERMANENT",
-				lastError: "Cannot decode constructor args from tx",
-			});
+			await updateVerifyJobStatus(id, { status: "FAILED_PERMANENT", lastError });
+			createAlert({
+				type: "operational",
+				severity: "high",
+				code: "verify_failed_permanent",
+				message: `Etherscan verify kalıcı başarısız: ${artSenseAddress}`,
+				metadata: { chainId, artSenseAddress, template: artSenseTemplate, error: lastError },
+			}).catch((err) => console.error("[verify-worker] createAlert error:", err));
 		} else {
 			await updateVerifyJobStatus(id, {
 				status: "FAILED_TRANSIENT",
@@ -341,13 +354,16 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 	// 4. Bytecode hash check (opsiyonel – mismatch varsa erken çık)
 	const bytecodeOk = await verifyBytecodeHash(artSenseAddress, template.deployedBytecodeHash, chainId);
 	if (!bytecodeOk) {
-		console.error(
-			`${logPrefix} ❌ Bytecode hash mismatch; wrong template or contract. Skipping verify.`,
-		);
-		await updateVerifyJobStatus(id, {
-			status: "FAILED_PERMANENT",
-			lastError: "Deployed bytecode hash does not match template. Check compiler settings or template version.",
-		});
+		const lastError = "Deployed bytecode hash does not match template. Check compiler settings or template version.";
+		console.error(`${logPrefix} ❌ Bytecode hash mismatch; wrong template or contract. Skipping verify.`);
+		await updateVerifyJobStatus(id, { status: "FAILED_PERMANENT", lastError });
+		createAlert({
+			type: "operational",
+			severity: "high",
+			code: "verify_failed_permanent",
+			message: `Etherscan verify kalıcı başarısız (bytecode mismatch): ${artSenseAddress}`,
+			metadata: { chainId, artSenseAddress, template: artSenseTemplate, error: lastError },
+		}).catch((err) => console.error("[verify-worker] createAlert error:", err));
 		return;
 	}
 
@@ -364,6 +380,7 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 		constructorArguments,
 		evmVersion: template.evmVersion,
 		licenseType: template.licenseType,
+		viaIR: template.viaIR,
 	});
 
 	if (!submitResult.ok && submitResult.alreadyVerified) {
@@ -383,6 +400,13 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 				status: "FAILED_PERMANENT",
 				lastError: submitResult.error,
 			});
+			createAlert({
+				type: "operational",
+				severity: "high",
+				code: "verify_failed_permanent",
+				message: `Etherscan verify kalıcı başarısız (submit): ${artSenseAddress}`,
+				metadata: { chainId, artSenseAddress, template: artSenseTemplate, error: submitResult.error },
+			}).catch((err) => console.error("[verify-worker] createAlert error:", err));
 		} else {
 			console.warn(`${logPrefix} ⚠️  Submit transient error (retry ${newRetry}): ${submitResult.error}`);
 			await updateVerifyJobStatus(id, {

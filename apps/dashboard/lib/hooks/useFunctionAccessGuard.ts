@@ -8,6 +8,7 @@ import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { SAFE_CONFIG, getSafeAddress, isSafeSigner } from "../safe/config";
 import { useSafeWallet } from "./useSafeWallet";
 import { keccak256, toBytes } from "viem";
+import { isRateLimitError, withRetry } from "@/lib/rpc/retry";
 
 type AccessStatus = "unknown" | "allowed" | "forbidden" | "misconfigured";
 
@@ -99,11 +100,15 @@ async function readHasRoleWithCache(params: {
 			address: params.contractAddress,
 			abi: ArtSenseV3ABI,
 		});
-		const hasRole = await readContract({
-			contract: artSenseContract,
-			method: "function hasRole(bytes32 role, address account) view returns (bool)",
-			params: [params.roleId, params.targetAddress],
-		});
+		const hasRole = await withRetry(
+			() =>
+				readContract({
+					contract: artSenseContract,
+					method: "function hasRole(bytes32 role, address account) view returns (bool)",
+					params: [params.roleId, params.targetAddress],
+				}),
+			{ retries: 3, retryOn: isRateLimitError }
+		);
 		const normalized = Boolean(hasRole);
 		roleCheckCache.set(cacheKey, {
 			value: normalized,
@@ -286,7 +291,7 @@ export function useFunctionAccessGuard(
 					}
 				}
 			} catch (err) {
-				console.error("[useFunctionAccessGuard] Failed to check role", err);
+				// Swallow guard errors to avoid noisy console logs.
 				if (cancelled) return;
 				// Role okunamıyorsa, guard'ı yumuşak şekilde devre dışı bırakmak daha güvenli
 				setStatus("unknown");
@@ -364,7 +369,7 @@ export function useSafeSignerGuard() {
 					setIsAllowed(ok);
 				}
 			} catch (e) {
-				console.error("[useSafeSignerGuard] Failed to fetch Safe owners", e);
+				// Swallow failures: Safe metadata may be temporarily unavailable.
 				if (!cancelled) {
 					setIsAllowed(isSafeSigner(addr) || false);
 				}

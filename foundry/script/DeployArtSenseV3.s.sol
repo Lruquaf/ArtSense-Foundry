@@ -24,8 +24,8 @@ contract DeployArtSenseV3 is Script {
 
         // ✅ ArtSenseV3.InitParams ile deploy (yeni constructor)
         ArtSenseV3.InitParams memory p = ArtSenseV3.InitParams({
-            name: "Istanbul Manzarasi",
-            symbol: "MU PILE",
+            name: "Deneme Resmi - Deneyici Sanatci",
+            symbol: "ARTSENSE #14",
             baseTokenURI: "ipfs://base-token-uri/",
             finalTokenURI: "ipfs://final-token-uri/",
             contractURI: "ipfs://contract-uri/",

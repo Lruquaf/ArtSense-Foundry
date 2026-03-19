@@ -207,7 +207,6 @@ export async function checkEventAlert(
 			break;
 		}
 		case "DueDateUpdated": {
-			console.log("[event-alerts] Creating due_date_updated alert for", contractAddress);
 			await createAlert({
 				type: "event_admin",
 				severity: "high",

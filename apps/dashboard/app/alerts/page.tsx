@@ -55,7 +55,7 @@ function AlertRow({
 	const flashTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 	const meta = alert.metadata as Record<string, unknown> | null;
 	const txHash = meta?.txHash as string | undefined;
-	const executor = meta?.executor as string | undefined;
+	const executor = (meta?.executor as string | undefined) ?? (meta?.deployer as string | undefined);
 	const contractAddress = meta?.contractAddress as string | undefined;
 	const contractName = meta?.contractName as string | undefined;
 	const contractSymbol = meta?.contractSymbol as string | undefined;
@@ -196,7 +196,7 @@ function AlertRow({
 			{expanded && meta && Object.keys(meta).length > 0 && (
 				<tr className="bg-neutral-50 dark:bg-neutral-900/50">
 					<td colSpan={8} className="px-4 py-3">
-						<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-800 p-3">
+							<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-800 p-3 whitespace-pre-wrap break-all">
 							{JSON.stringify(meta, null, 2)}
 						</pre>
 					</td>

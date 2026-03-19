@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ThirdwebProvider } from "thirdweb/react";
 import { QueryProvider } from "@/lib/providers/QueryProvider";
 import { SelectedContractProvider } from "@/lib/context/SelectedContractContext";
+import { AddressBookProvider } from "@/lib/context/AddressBookContext";
 import { LayoutContent } from "./LayoutContent";
 
 export default function RootLayout({
@@ -17,7 +18,9 @@ export default function RootLayout({
 					<ThirdwebProvider>
 						<Suspense fallback={null}>
 							<SelectedContractProvider>
-								<LayoutContent>{children}</LayoutContent>
+								<AddressBookProvider>
+									<LayoutContent>{children}</LayoutContent>
+								</AddressBookProvider>
 							</SelectedContractProvider>
 						</Suspense>
 					</ThirdwebProvider>

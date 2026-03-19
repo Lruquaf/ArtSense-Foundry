@@ -1,6 +1,6 @@
 [profile.default]
 optimizer = true
-optimizer_runs = 2000
+optimizer_runs = 500
 src = "src"
 out = "out"
 libs = ["lib"]

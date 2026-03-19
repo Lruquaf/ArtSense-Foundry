@@ -286,6 +286,32 @@ export async function markAllAlertsRead(): Promise<number> {
 }
 
 /**
+ * Settings değişikliklerini audit log'a yazar.
+ * mode = "settings", contractAddress = null address sentinel.
+ * Auth olmadığı için fromAddress şimdilik boş.
+ */
+export async function logSettingsAction(input: {
+	action: string;          // "address_book.create" | "address_book.update" | "address_book.delete"
+	description: string;     // İnsan okunur özet
+	params?: Record<string, unknown>;
+	note?: string;
+}): Promise<void> {
+	try {
+		await createAuditLog({
+			contractAddress: "0x0000000000000000000000000000000000000000",
+			functionName: input.action,
+			description: input.description,
+			params: input.params,
+			note: input.note,
+			mode: "settings" as "eoa", // cast: API'ye "settings" gönderilir, tip genişletildi
+			status: "success",
+		});
+	} catch (err) {
+		console.warn("[settings] Failed to write audit log:", err);
+	}
+}
+
+/**
  * DeployIntent – factory/page.tsx Safe proposal oluşturulduğunda çağrılır.
  * Constructor args'ı worker API'sine kaydeder; verify-worker bu kaydı kullanır.
  * Hata durumunda sessizce loglar – asıl flow bu olmadan da çalışır.
@@ -300,22 +326,20 @@ export interface CreateDeployIntentInput {
 export async function createDeployIntent(
 	input: CreateDeployIntentInput,
 ): Promise<{ id: string } | null> {
-	const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
+	// Next.js proxy üzerinden geçir – API key server-side eklenir, browser'a sızmaz
+	const url = "/api/deploy-intents";
 
 	try {
-		const response = await fetch(
-			`${apiBase.replace(/\/$/, "")}/api/deploy-intents`,
-			{
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					chainId: input.chainId,
-					artSenseTemplate: input.artSenseTemplate ?? "ArtSenseV3",
-					safeTxHash: input.safeTxHash,
-					constructorArgsRaw: input.constructorArgsRaw,
-				}),
-			},
-		);
+		const response = await fetch(url, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				chainId: input.chainId,
+				artSenseTemplate: input.artSenseTemplate ?? "ArtSenseV3",
+				safeTxHash: input.safeTxHash,
+				constructorArgsRaw: input.constructorArgsRaw,
+			}),
+		});
 
 		if (!response.ok) {
 			console.warn(

@@ -19,7 +19,7 @@ export function FactoryEventsList() {
 		fetchEvents,
 	} = useEventStream({
 		filterType: "ArtSenseCreated",
-		filterAddress: "",
+		filterAddress: factoryAddress ?? "",
 		includeSiblings: false,
 		pollingIntervalMs: 8000,
 	});

@@ -237,6 +237,7 @@ export function Navigation() {
 		{ href: "/actions", label: "Actions" },
 		{ href: "/factory", label: "Factory" },
 		{ href: "/logs", label: "Logs" },
+		{ href: "/settings", label: "Settings" },
 	];
 
 	return (
@@ -246,7 +247,10 @@ export function Navigation() {
 				<BackfillStatus />
 				<div className="flex items-center gap-1">
 					{navItems.map((item) => {
-						const isActive = pathname === item.href;
+						const isActive =
+						item.href === "/settings"
+							? pathname.startsWith("/settings")
+							: pathname === item.href;
 						return (
 							<Link
 								key={item.href}
@@ -262,7 +266,7 @@ export function Navigation() {
 						);
 					})}
 				</div>
-				{pathname !== "/alerts" && pathname !== "/factory" && pathname !== "/logs" && (
+				{pathname !== "/alerts" && pathname !== "/factory" && pathname !== "/logs" && !pathname.startsWith("/settings") && (
 					<div className="flex items-center gap-1.5 border-l border-neutral-200 pl-4 dark:border-neutral-700">
 						<span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
 							Kontrat:

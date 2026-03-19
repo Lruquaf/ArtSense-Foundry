@@ -8,14 +8,30 @@ import type { FactoryInitFormValues } from "@/components/factory/FactoryInitForm
 
 const TOKEN_DECIMALS = 6; // ArtSenseV3 payment token (e.g. USDC)
 
+/**
+ * Ondalıklı string fiyat değerini token raw birimine çevirir.
+ * Float aritmetiği kullanmaz; string'i doğrudan ayrıştırır.
+ * Örnek: "1.5" → 1_500_000n, "0.001" → 1_000n (TOKEN_DECIMALS=6)
+ */
 function parseTokenAmountToRaw(value: string): bigint {
 	const trimmed = value.trim();
 	if (!trimmed) return 0n;
-	const num = Number(trimmed);
-	if (!Number.isFinite(num) || num < 0) return 0n;
-	const factor = 10 ** TOKEN_DECIMALS;
-	const raw = Math.floor(num * factor + 0.5);
-	return BigInt(raw);
+
+	// Negatif veya NaN kontrolü
+	if (!/^\d+(\.\d*)?$/.test(trimmed)) return 0n;
+
+	const dotIndex = trimmed.indexOf(".");
+	if (dotIndex === -1) {
+		// Tam sayı – doğrudan 10^6 ile çarp
+		return BigInt(trimmed) * BigInt(10 ** TOKEN_DECIMALS);
+	}
+
+	const intPart = trimmed.slice(0, dotIndex) || "0";
+	// Kesir kısmını TOKEN_DECIMALS uzunluğuna kes veya sıfırla doldur
+	const fracRaw = trimmed.slice(dotIndex + 1);
+	const fracPadded = fracRaw.slice(0, TOKEN_DECIMALS).padEnd(TOKEN_DECIMALS, "0");
+
+	return BigInt(intPart) * BigInt(10 ** TOKEN_DECIMALS) + BigInt(fracPadded);
 }
 
 // Reuse helpers from Safe proposal module

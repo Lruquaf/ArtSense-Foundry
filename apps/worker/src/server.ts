@@ -7,6 +7,7 @@ import healthRoutes from "./routes/health.js";
 import auditLogRoutes from "./routes/audit-log.js";
 import knownContractsRoutes from "./routes/known-contracts.js";
 import deployIntentsRoutes from "./routes/deploy-intents.js";
+import addressBookRoutes from "./routes/address-book.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -65,6 +66,9 @@ app.use("/api/known-contracts", knownContractsRoutes);
 
 // Deploy Intents – factory/page.tsx'in form datasını kaydeder
 app.use("/api/deploy-intents", json(), deployIntentsRoutes);
+
+// Address Book – settings sayfasından yönetilen adres → isim eşleştirmeleri
+app.use("/api/address-book", json(), addressBookRoutes);
 
 // Error handler - tüm hataları yakala
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

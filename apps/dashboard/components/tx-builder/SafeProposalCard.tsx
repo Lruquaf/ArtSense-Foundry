@@ -11,6 +11,7 @@ import type { OwnerFunction } from "@/lib/tx-builder/types";
 import { formatToken, formatBps } from "@/lib/format";
 import { getExplorerTxUrl } from "@/lib/config/explorer";
 import { SAFE_APP_BASE, getSafeAppUrl } from "@/lib/safe/config";
+import { useResolveAddress } from "@/lib/context/AddressBookContext";
 
 function shortenAddress(address: string): string {
 	if (!address) return "";
@@ -156,6 +157,7 @@ export function SafeProposalCard({
 	rejectError = null,
 	isCurrentSignerSafeOwner,
 }: SafeProposalCardProps) {
+	const resolveAddress = useResolveAddress();
 	const [showSignModal, setShowSignModal] = useState(false);
 	const [showExecuteModal, setShowExecuteModal] = useState(false);
 	const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -384,6 +386,7 @@ export function SafeProposalCard({
 							(s) => s.signer.toLowerCase() === signer.toLowerCase()
 						);
 						const signed = !!signature;
+						const signerLabel = resolveAddress(signer);
 						return (
 							<span
 								key={signer}
@@ -392,9 +395,9 @@ export function SafeProposalCard({
 										? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200"
 										: "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"
 								}`}
-								title={signed && signature.signedAt ? `Signed ${formatTimeAgo(signature.signedAt)}` : undefined}
+								title={`${signer}${signed && signature.signedAt ? ` · Signed ${formatTimeAgo(signature.signedAt)}` : ""}`}
 							>
-								{shortenAddress(signer)} {signed && "✓"}
+								{signerLabel} {signed && "✓"}
 							</span>
 						);
 					})}

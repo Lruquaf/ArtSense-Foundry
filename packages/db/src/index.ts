@@ -20,6 +20,19 @@ export {
 } from "./contracts.js";
 export { getLastBackfillBlock, setLastBackfillBlock } from "./backfill-state.js";
 export {
+	getAddressBook,
+	getAddressBookEntry,
+	createAddressBookEntry,
+	updateAddressBookEntry,
+	deleteAddressBookEntry,
+	resolveAddresses,
+} from "./address-book.js";
+export type {
+	AddressBookEntry,
+	CreateAddressBookInput,
+	UpdateAddressBookInput,
+} from "./address-book.js";
+export {
 	createDeployIntent,
 	linkDeployIntentToTx,
 	findDeployIntentByTxHash,

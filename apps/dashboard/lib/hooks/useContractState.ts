@@ -6,6 +6,7 @@ import { readContract } from "thirdweb";
 import { getArtSenseV3Contract, getErc20Contract } from "@fragmented-art/contracts";
 import { getClient, getAlchemyApiKey } from "../web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { isRateLimitError, mapWithConcurrency, toError, withRetry } from "@/lib/rpc/retry";
 
 export type ContractStateValue = bigint | number | boolean | string | string[] | null;
 
@@ -36,122 +37,157 @@ async function fetchContractState(
 		address: contractAddress as `0x${string}`,
 	});
 
-	const statePromises = readChecks.map(async (check) => {
-		try {
-			let value: ContractStateValue = null;
+	const safeRead = async <T>(fn: () => Promise<T>): Promise<T> => {
+		return withRetry(fn, { retries: 3, retryOn: isRateLimitError });
+	};
 
+	const results = await mapWithConcurrency(readChecks, 3, async (check) => {
+		let value: ContractStateValue = null;
+		try {
 			switch (check) {
 				case "saleEnabled":
-					value = await readContract({
-						contract,
-						method: "function saleEnabled() view returns (bool)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function saleEnabled() view returns (bool)",
+							params: [],
+						})
+					);
 					break;
 				case "dueDate":
-					value = await readContract({
-						contract,
-						method: "function dueDate() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function dueDate() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "publicMinted":
-					value = await readContract({
-						contract,
-						method: "function publicMinted() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function publicMinted() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "reservedMinted":
-					value = await readContract({
-						contract,
-						method: "function reservedMinted() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function reservedMinted() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "PUBLIC_SUPPLY":
-					value = await readContract({
-						contract,
-						method: "function PUBLIC_SUPPLY() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function PUBLIC_SUPPLY() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "RESERVE_SUPPLY":
-					value = await readContract({
-						contract,
-						method: "function RESERVE_SUPPLY() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function RESERVE_SUPPLY() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "maxPerWallet":
-					value = await readContract({
-						contract,
-						method: "function maxPerWallet() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function maxPerWallet() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "refundFeeBps":
-					value = await readContract({
-						contract,
-						method: "function refundFeeBps() view returns (uint96)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function refundFeeBps() view returns (uint96)",
+							params: [],
+						})
+					);
 					break;
 				case "auctionProceedsPerToken":
-					value = await readContract({
-						contract,
-						method: "function auctionProceedsPerToken() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function auctionProceedsPerToken() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "paused":
-					value = await readContract({
-						contract,
-						method: "function paused() view returns (bool)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function paused() view returns (bool)",
+							params: [],
+						})
+					);
 					break;
 				case "paymentToken":
-					value = await readContract({
-						contract,
-						method: "function paymentToken() view returns (address)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function paymentToken() view returns (address)",
+							params: [],
+						})
+					);
 					break;
 				case "preSaleQuantity":
-					value = await readContract({
-						contract,
-						method: "function preSaleQuantity() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function preSaleQuantity() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "openSaleQuantity":
-					value = await readContract({
-						contract,
-						method: "function openSaleQuantity() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function openSaleQuantity() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "preSalePrice":
-					value = await readContract({
-						contract,
-						method: "function preSalePrice() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function preSalePrice() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "openSalePrice":
-					value = await readContract({
-						contract,
-						method: "function openSalePrice() view returns (uint256)",
-						params: [],
-					});
+					value = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function openSalePrice() view returns (uint256)",
+							params: [],
+						})
+					);
 					break;
 				case "contractPaymentTokenBalance": {
-					const tokenAddress = await readContract({
-						contract,
-						method: "function paymentToken() view returns (address)",
-						params: [],
-					});
+					const tokenAddress = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function paymentToken() view returns (address)",
+							params: [],
+						})
+					);
 					if (
 						typeof tokenAddress === "string" &&
 						tokenAddress !== "0x0000000000000000000000000000000000000000"
@@ -161,42 +197,47 @@ async function fetchContractState(
 							alchemyApiKey: getAlchemyApiKey(),
 							token: tokenAddress as `0x${string}`,
 						});
-						value = await readContract({
-							contract: tokenContract,
-							method: "balanceOf",
-							params: [contractAddress as `0x${string}`],
-						});
+						value = await safeRead(() =>
+							readContract({
+								contract: tokenContract,
+								method: "balanceOf",
+								params: [contractAddress as `0x${string}`],
+							})
+						);
 					} else {
 						value = null;
 					}
 					break;
 				}
 				case "excludedWallets": {
-					const list = await readContract({
-						contract,
-						method: "function getWalletLimitExcludedAddresses() view returns (address[])",
-						params: [],
-					});
+					const list = await safeRead(() =>
+						readContract({
+							contract,
+							method: "function getWalletLimitExcludedAddresses() view returns (address[])",
+							params: [],
+						})
+					);
 					value = Array.isArray(list) ? list : [];
 					break;
 				}
 				default:
-					console.warn(`[useContractState] Unknown readCheck: ${check}`);
 					value = null;
 			}
-
-			return { key: check, value };
 		} catch (err) {
-			console.error(`[useContractState] Error reading ${check}:`, err);
-			return { key: check, value: null };
+			// Rate limit ise toplam sorguyu fail ederek React Query retry kullanalim.
+			if (isRateLimitError(err)) {
+				throw toError(err);
+			}
+			value = null;
 		}
+
+		return { key: check, value };
 	});
 
-	const results = await Promise.all(statePromises);
 	const newState: ContractState = {};
-	results.forEach(({ key, value }) => {
+	for (const { key, value } of results) {
 		newState[key] = value;
-	});
+	}
 
 	return newState;
 }
@@ -230,7 +271,7 @@ export function useContractState(readChecks?: string[]) {
 		staleTime: 15_000, // 15s — contract state changes infrequently
 		gcTime: 60_000, // 1 min cache retention
 		refetchOnWindowFocus: true, // Refresh when user returns to tab
-		refetchInterval: 30_000, // Poll every 30s while page is open
+		refetchInterval: 60_000, // Reduce RPC burst / rate limit pressure
 		retry: 2,
 		retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10_000),
 	});

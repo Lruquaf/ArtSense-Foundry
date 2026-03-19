@@ -94,16 +94,25 @@ function EventCard({
 							{shortenAddress(event.transactionHash as `0x${string}`)}
 						</a>
 					</div>
-					{event.fromAddress && (
+					{(event.fromAddress ??
+						(typeof event.args?.deployer === "string" ? event.args.deployer : undefined)) && (
 						<div className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
 							<strong>Executor:</strong>{" "}
 							<a
-								href={`${getEtherscanBase()}/address/${event.fromAddress}`}
+								href={`${getEtherscanBase()}/address/${
+									(event.fromAddress ??
+										(typeof event.args?.deployer === "string" ? event.args.deployer : undefined)) as string
+								}`}
 								target="_blank"
 								rel="noreferrer"
 								className="text-blue-600 hover:underline dark:text-blue-400"
 							>
-								{shortenAddress(event.fromAddress as `0x${string}`)}
+								{shortenAddress(
+									(
+										event.fromAddress ??
+										(typeof event.args?.deployer === "string" ? event.args.deployer : undefined)
+									) as `0x${string}`
+								)}
 							</a>
 						</div>
 					)}

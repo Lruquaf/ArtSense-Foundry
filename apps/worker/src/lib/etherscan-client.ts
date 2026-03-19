@@ -27,6 +27,8 @@ export interface VerifyParams {
 	constructorArguments: string; // 0x'siz hex
 	evmVersion?: string;
 	licenseType?: string;
+	/** viaIR compiler flag – Etherscan API'si destekler (viaIR=1) */
+	viaIR?: boolean;
 }
 
 export type SubmitOutcome =
@@ -122,6 +124,7 @@ export async function submitVerification(
 		constructorArguements: params.constructorArguments, // Etherscan'ın typo'su
 		...(params.evmVersion ? { evmversion: params.evmVersion } : {}),
 		...(params.licenseType ? { licenseType: params.licenseType } : {}),
+		...(params.viaIR ? { viaIR: "1" } : {}),
 	});
 
 	let json: { status: string; message: string; result: string };

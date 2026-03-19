@@ -3,7 +3,7 @@
 		"sepolia": {
 			"chainId": 11155111,
 			"ArtSenseV3": {
-				"address": "0xf99c22f345f4ac786639bd5ef9ed3a4113a8b373",
+				"address": "0x5cea0d7fe69ac643b8e77918dd53ea58086fb15b",
 				"abi": [
 					{
 						"type": "constructor",
@@ -30,6 +30,11 @@
 									},
 									{
 										"name": "finalTokenURI",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "contractURI",
 										"type": "string",
 										"internalType": "string"
 									},
@@ -259,6 +264,32 @@
 					},
 					{
 						"type": "function",
+						"name": "baseContractURI",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "baseTokenURI",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
 						"name": "computeTotalPrice",
 						"inputs": [
 							{
@@ -335,6 +366,19 @@
 					},
 					{
 						"type": "function",
+						"name": "finalTokenURI",
+						"inputs": [],
+						"outputs": [
+							{
+								"name": "",
+								"type": "string",
+								"internalType": "string"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
 						"name": "getAllOwners",
 						"inputs": [],
 						"outputs": [
@@ -393,6 +437,40 @@
 								"name": "",
 								"type": "bytes32",
 								"internalType": "bytes32"
+							}
+						],
+						"stateMutability": "view"
+					},
+					{
+						"type": "function",
+						"name": "getTokenDetails",
+						"inputs": [
+							{
+								"name": "tokenId",
+								"type": "uint256",
+								"internalType": "uint256"
+							}
+						],
+						"outputs": [
+							{
+								"name": "salePrice",
+								"type": "uint256",
+								"internalType": "uint256"
+							},
+							{
+								"name": "proceedStatus",
+								"type": "bool",
+								"internalType": "bool"
+							},
+							{
+								"name": "uri",
+								"type": "string",
+								"internalType": "string"
+							},
+							{
+								"name": "owner",
+								"type": "address",
+								"internalType": "address"
 							}
 						],
 						"stateMutability": "view"
@@ -1086,30 +1164,6 @@
 					},
 					{
 						"type": "function",
-						"name": "tokenInfo",
-						"inputs": [
-							{
-								"name": "tokenId",
-								"type": "uint256",
-								"internalType": "uint256"
-							}
-						],
-						"outputs": [
-							{
-								"name": "salePrice",
-								"type": "uint256",
-								"internalType": "uint256"
-							},
-							{
-								"name": "proceedStatus",
-								"type": "bool",
-								"internalType": "bool"
-							}
-						],
-						"stateMutability": "view"
-					},
-					{
-						"type": "function",
 						"name": "tokenURI",
 						"inputs": [
 							{
@@ -1297,25 +1351,6 @@
 					},
 					{
 						"type": "event",
-						"name": "BatchMetadataUpdate",
-						"inputs": [
-							{
-								"name": "_fromTokenId",
-								"type": "uint256",
-								"indexed": false,
-								"internalType": "uint256"
-							},
-							{
-								"name": "_toTokenId",
-								"type": "uint256",
-								"indexed": false,
-								"internalType": "uint256"
-							}
-						],
-						"anonymous": false
-					},
-					{
-						"type": "event",
 						"name": "ConsecutiveTransfer",
 						"inputs": [
 							{
@@ -1404,19 +1439,6 @@
 								"name": "newLimit",
 								"type": "uint256",
 								"indexed": true,
-								"internalType": "uint256"
-							}
-						],
-						"anonymous": false
-					},
-					{
-						"type": "event",
-						"name": "MetadataUpdate",
-						"inputs": [
-							{
-								"name": "_tokenId",
-								"type": "uint256",
-								"indexed": false,
 								"internalType": "uint256"
 							}
 						],
@@ -1701,6 +1723,37 @@
 								"type": "uint256",
 								"indexed": false,
 								"internalType": "uint256"
+							}
+						],
+						"anonymous": false
+					},
+					{
+						"type": "event",
+						"name": "TokenURIsUpdated",
+						"inputs": [
+							{
+								"name": "oldBaseTokenURI",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
+							},
+							{
+								"name": "newBaseTokenURI",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
+							},
+							{
+								"name": "oldFinalTokenURI",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
+							},
+							{
+								"name": "newFinalTokenURI",
+								"type": "string",
+								"indexed": false,
+								"internalType": "string"
 							}
 						],
 						"anonymous": false
@@ -2031,7 +2084,7 @@
 				]
 			},
 			"ArtSenseFactory": {
-				"address": "0x89ae56d1909602e471f072a912272159cc9bf913",
+				"address": "0x6bc1127d119f0e2720f4f32b1b670d1cb3816207",
 				"abi": [
 					{
 						"type": "constructor",
@@ -2083,6 +2136,11 @@
 									},
 									{
 										"name": "finalTokenURI",
+										"type": "string",
+										"internalType": "string"
+									},
+									{
+										"name": "contractURI",
 										"type": "string",
 										"internalType": "string"
 									},

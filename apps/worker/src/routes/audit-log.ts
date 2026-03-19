@@ -86,10 +86,18 @@ router.post("/", async (req: Request, res: Response) => {
 			blockTimestamp,
 		} = req.body ?? {};
 
+		const validModes = ["eoa", "safe", "settings"] as const;
 		if (!contractAddress || !functionName || !mode || !status) {
 			return res.status(400).json({
 				success: false,
 				error: "Missing required fields: contractAddress, functionName, mode, status",
+			});
+		}
+
+		if (!validModes.includes(mode as (typeof validModes)[number])) {
+			return res.status(400).json({
+				success: false,
+				error: `Invalid mode: ${mode}. Must be one of: ${validModes.join(", ")}`,
 			});
 		}
 

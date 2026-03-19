@@ -184,6 +184,22 @@ model SystemState {
 	@@map("system_state")
 }
 
+/// Adres → isim/etiket eşleştirme tablosu (Address Book)
+/// Settings sayfasından yönetilir; tüm UI'da shortenAddress() yerine isim gösterilir.
+model AddressBook {
+  id        String   @id @default(cuid())
+  address   String   @unique @db.VarChar(42)   // lowercase 0x adres
+  name      String   @db.VarChar(100)           // görünen isim/etiket
+  category  String?  @db.VarChar(50)            // "signer" | "wallet" | "contract" | "team" | null
+  note      String?  @db.Text                   // opsiyonel açıklama
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([address])
+  @@index([category])
+  @@map("address_book")
+}
+
 /// Frontend tabanlı işlem geçmişi için audit log tablosu
 model AuditLog {
   id                String   @id @default(uuid())

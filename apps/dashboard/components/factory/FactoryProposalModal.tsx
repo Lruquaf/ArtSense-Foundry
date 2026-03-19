@@ -21,7 +21,6 @@ interface FactoryProposalModalProps {
 	encodedCalldata?: string | null;
 	onConfirm: (note?: string) => Promise<void>;
 	isLoading: boolean;
-	error?: string | null;
 }
 
 const PARAM_LABELS: Record<keyof FactoryInitFormValues, string> = {
@@ -53,7 +52,6 @@ export function FactoryProposalModal({
 	encodedCalldata,
 	onConfirm,
 	isLoading,
-	error: propError,
 }: FactoryProposalModalProps) {
 	const [localError, setLocalError] = useState<string | null>(null);
 	const [isProcessing, setIsProcessing] = useState(false);
@@ -61,7 +59,7 @@ export function FactoryProposalModal({
 	const [showRawData, setShowRawData] = useState(false);
 
 	const safeAddress = getSafeAddress();
-	const error = propError ?? localError;
+	const error = localError;
 	const showLoading = isLoading || isProcessing;
 
 	useEffect(() => {

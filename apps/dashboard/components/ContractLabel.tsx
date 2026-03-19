@@ -25,14 +25,13 @@ export function ContractLabel({
 	etherscanBaseUrl,
 }: ContractLabelProps) {
 	const network = getDefaultNetwork();
+	const short = address.slice(0, 6) + "…" + address.slice(-4);
 	const primary =
 		name != null && symbol != null
 			? `${name} (${symbol})`
 			: name != null
 				? name
-				: address;
-	const short =
-		address.slice(0, 6) + "…" + address.slice(-4);
+				: short; // Tam adresi basma (alerts/sidebar taşmasını önler)
 	const href = `${etherscanBaseUrl ?? network.etherscanBaseUrl}/address/${address}`;
 
 	if (compact) {

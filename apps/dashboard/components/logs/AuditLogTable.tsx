@@ -6,6 +6,7 @@ import type { ArtSenseContractItem } from "@/lib/hooks/useArtSenseContractList";
 import { getFactoryAddress } from "@/lib/contracts";
 import { getSafeAddress, getSafeAppUrl } from "@/lib/safe/config";
 import { getExplorerTxUrl } from "@/lib/config/explorer";
+import { useResolveAddress } from "@/lib/context/AddressBookContext";
 
 function shortenAddress(address?: string | null): string {
 	if (!address) return "";
@@ -113,6 +114,7 @@ export function AuditLogTable({
 	onClearFilters,
 	onRefresh,
 }: AuditLogTableProps) {
+	const resolveAddress = useResolveAddress();
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const hasItems = auditLogs.length > 0;
 	const start = total === 0 ? 0 : page * pageSize + 1;
@@ -208,6 +210,7 @@ export function AuditLogTable({
 						<option value="">All</option>
 						<option value="eoa">EOA</option>
 						<option value="safe">Safe</option>
+						<option value="settings">Settings</option>
 					</select>
 				</div>
 				<div className="flex items-center gap-2">
@@ -312,6 +315,11 @@ export function AuditLogTable({
 																Safe{log.safeActionType ? ` · ${log.safeActionType}` : ""}
 															</span>
 														)}
+														{(log.mode as string) === "settings" && (
+															<span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+																Settings
+															</span>
+														)}
 														{factoryDeploy && (
 															<span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
 																Factory deploy
@@ -408,7 +416,7 @@ export function AuditLogTable({
 																			className="break-all font-mono text-xs text-neutral-800 dark:text-neutral-200"
 																			title={log.fromAddress}
 																		>
-																			{log.fromAddress}
+																			{resolveAddress(log.fromAddress, { fallback: "full" })}
 																		</div>
 																	</div>
 																)}
