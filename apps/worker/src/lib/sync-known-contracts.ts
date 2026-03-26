@@ -2,39 +2,24 @@
  * Factory'dan getAllArtSense() çağırıp KnownContract tablosunu name/symbol ile senkron eder.
  * 4.2C: Mevcut kontratlar için name/symbol doldurulur.
  * Factory recovery: Factory'da olup DB'de olmayan kontratları bulur, addKnownContract + webhook variable + backfill yapar.
+ * Recovery log taraması Etherscan getLogs API üzerinden yapılır — eth_getBlock çağrısı yoktur.
+ * getAllArtSense() readContract (eth_call) için viem client korunur.
  */
 import { createPublicClient, http } from "viem";
-import { getLogs, getBlockNumber, getBlock } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
 import { getArtSenseFactoryABI, type HexAddress } from "@fragmented-art/contracts";
 import { addKnownContract, addEvent, getKnownContracts } from "@fragmented-art/db";
 import type { ParsedEvent } from "@fragmented-art/db";
-import { getDeploymentBlock, getFactoryAddress, getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
+import { getDeploymentBlock, getFactoryAddress, getRpcUrl, getWorkerChain, getWorkerNetwork, getEtherscanLogsDelayMs } from "./config.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { runBackfill } from "./backfill.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
 import { emitNewEvents } from "./sse-emitter.js";
-
-/** Alchemy Free: eth_getLogs max 10 blok. PAYG için ALCHEMY_GETLOGS_BLOCK_RANGE artırılabilir. */
-function getLogsChunkSize(): number {
-	const raw = process.env.ALCHEMY_GETLOGS_BLOCK_RANGE;
-	if (raw != null && raw !== "") {
-		const n = parseInt(raw, 10);
-		if (!Number.isNaN(n) && n >= 1) return Math.min(n, 10_000);
-	}
-	return 10;
-}
-
-function getChunkDelayMs(): number {
-	const raw = process.env.BACKFILL_CHUNK_DELAY_MS;
-	if (raw != null && raw !== "") {
-		const n = parseInt(raw, 10);
-		if (!Number.isNaN(n) && n >= 0) return n;
-	}
-	return 80;
-}
-
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import {
+	fetchLogsFromEtherscan,
+	fetchBlockNumberFromEtherscan,
+	type EtherscanLog,
+} from "./etherscan-logs-client.js";
 
 const FACTORY_ABI = [
 	{
@@ -69,6 +54,7 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 		return 0;
 	}
 
+	// getAllArtSense() eth_call — viem client (Alchemy RPC) üzerinden yapılır
 	const client = createPublicClient({
 		chain: getWorkerChain(),
 		transport: http(getRpcUrl()),
@@ -91,42 +77,46 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 	if (missing.length > 0) {
 		const factoryABI = getArtSenseFactoryABI(getWorkerNetwork());
 		const fromBlock = getDeploymentBlock();
-		const toBlock = Number(await getBlockNumber(client));
+		// Etherscan proxy ile güncel blok numarasını al — getBlockNumber(client) kaldırıldı
+		const toBlock = await fetchBlockNumberFromEtherscan(getWorkerChain().id);
 		if (factoryABI && toBlock >= fromBlock) {
-			// Alchemy Free: eth_getLogs max 10 blok; range'i chunk'layıp istek atıyoruz
-			const chunkSize = getLogsChunkSize();
-			const chunkDelayMs = getChunkDelayMs();
-			const allLogs: Awaited<ReturnType<typeof getLogs>> = [];
-			for (let start = fromBlock; start <= toBlock; start += chunkSize) {
-				const end = Math.min(start + chunkSize - 1, toBlock);
-				const chunkLogs = await getLogs(client, {
-					address: factoryAddress,
-					fromBlock: BigInt(start),
-					toBlock: BigInt(end),
-				});
-				allLogs.push(...chunkLogs);
-				if (chunkDelayMs > 0 && end < toBlock) await delay(chunkDelayMs);
-			}
+			// Tek Etherscan çağrısı (paginated) — chunk döngüsü kaldırıldı
+			const allLogs: EtherscanLog[] = await fetchLogsFromEtherscan(
+				getWorkerChain().id,
+				factoryAddress,
+				fromBlock,
+				toBlock,
+				{ delayMs: getEtherscanLogsDelayMs() },
+			);
 			const creationInfoByAddress = new Map<
 				string,
-				{ blockNumber: number; transactionHash: string; logIndex: number; deployer: string; name: string; symbol: string }
+				{
+					blockNumber: number;
+					blockTimestamp: number;
+					transactionHash: string;
+					logIndex: number;
+					deployer: string;
+					name: string;
+					symbol: string;
+				}
 			>();
 			for (const log of allLogs) {
 				if (!log.topics?.length) continue;
 				try {
 					const decoded = decodeEventLog({
 						abi: factoryABI as Abi,
-						data: log.data,
-						topics: log.topics,
+						data: log.data as `0x${string}`,
+						topics: log.topics as [`0x${string}`, ...`0x${string}`[]],
 					});
 					if (decoded.eventName === "ArtSenseCreated") {
 						const args = decoded.args as { artsense?: string; deployer?: string; name?: string; symbol?: string };
 						const addr = (args.artsense ?? "").toLowerCase();
 						if (addr)
 							creationInfoByAddress.set(addr, {
-								blockNumber: Number(log.blockNumber),
-								transactionHash: (log.transactionHash ?? "").toLowerCase(),
-								logIndex: log.logIndex ?? 0,
+								blockNumber: parseInt(log.blockNumber, 16),
+								blockTimestamp: parseInt(log.timeStamp, 16), // Etherscan log'dan — getBlock yok
+								transactionHash: log.transactionHash.toLowerCase(),
+								logIndex: parseInt(log.logIndex, 16),
 								deployer: (args.deployer ?? "").toLowerCase(),
 								name: args.name ?? "",
 								symbol: args.symbol ?? "",
@@ -149,14 +139,8 @@ export async function syncKnownContractsFromFactory(): Promise<number> {
 					name: row?.name ?? info.name,
 					symbol: row?.symbol ?? info.symbol,
 				});
-				// ArtSenseCreated event'ini DB'ye yaz (Factory sayfasında görünsün; webhook tetiklenmese bile)
-				let blockTimestampSec = info.blockNumber;
-				try {
-					const block = await getBlock(client, { blockNumber: BigInt(info.blockNumber) });
-					blockTimestampSec = Number(block.timestamp ?? info.blockNumber);
-				} catch {
-					// fallback: block number as rough proxy
-				}
+				// blockTimestamp Etherscan log'dan geldi — getBlock çağrısı yapılmaz
+				const blockTimestampSec = info.blockTimestamp;
 				const artsenseCreatedEvent: ParsedEvent = {
 					id: `${info.transactionHash}-${info.logIndex}`,
 					type: "ArtSenseCreated",

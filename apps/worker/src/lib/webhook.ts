@@ -10,6 +10,22 @@ import { checkEventAlert } from "./event-alerts.js";
 import { createAlert } from "./alert.js";
 import { getFactoryAddress, getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
 
+/**
+ * parseAlchemyWebhook için opsiyonel seçenekler.
+ * Belirtilmezse varsayılan davranış korunur (getKnownContracts + factory, ArtSenseV3ABI).
+ */
+export interface ParseAlchemyWebhookOptions {
+	/**
+	 * Yalnızca bu adreslerden gelen logları işle (DB sorgusu yapılmaz).
+	 * ArtSenseV1 gibi fixed-address standalone kontratlar için kullanılır.
+	 */
+	fixedAddresses?: string[];
+	/**
+	 * Decode için kullanılacak ABI. Belirtilmezse ArtSenseV3ABI kullanılır.
+	 */
+	abi?: Abi;
+}
+
 /** Factory webhook'tan parse edilen ArtSenseCreated sonucu (Adım 3.1) */
 export interface FactoryWebhookResult {
 	newContractAddress: string;
@@ -78,20 +94,29 @@ export function verifyAlchemySignature(
  * Desteklenen formatlar: block.logs, event.data.block.logs, direct logs.
  * Allowed adresler: getKnownContracts() + Factory (Factory log’ları decode edilmez, factory route’da işlenir).
  */
-export async function parseAlchemyWebhook(payload: unknown): Promise<ParsedEvent[]> {
+export async function parseAlchemyWebhook(payload: unknown, options?: ParseAlchemyWebhookOptions): Promise<ParsedEvent[]> {
 	const parsed: ParsedEvent[] = [];
 
 	try {
-		const [knownAddresses, factoryAddr] = await Promise.all([
-			getKnownContracts(),
-			Promise.resolve(getFactoryAddress()),
-		]);
-		const allowedSet = new Set(knownAddresses.map((a) => a.toLowerCase()));
-		if (factoryAddr) allowedSet.add(factoryAddr.toLowerCase());
-		const factoryAddressLower = factoryAddr?.toLowerCase() ?? null;
+		let allowedSet: Set<string>;
+		let factoryAddressLower: string | null;
+
+		if (options?.fixedAddresses?.length) {
+			// Fixed-address mod (ör. ArtSenseV1): DB sorgusu yok, yalnızca belirtilen adresler
+			allowedSet = new Set(options.fixedAddresses.map((a) => a.toLowerCase()));
+			factoryAddressLower = null;
+		} else {
+			const [knownAddresses, factoryAddr] = await Promise.all([
+				getKnownContracts(),
+				Promise.resolve(getFactoryAddress()),
+			]);
+			allowedSet = new Set(knownAddresses.map((a) => a.toLowerCase()));
+			if (factoryAddr) allowedSet.add(factoryAddr.toLowerCase());
+			factoryAddressLower = factoryAddr?.toLowerCase() ?? null;
+		}
 
 		console.log(
-			`[webhook] ✅ Allowed addresses: ${allowedSet.size} (known contracts + factory). Factory in set: ${!!factoryAddressLower}`,
+			`[webhook] ✅ Allowed addresses: ${allowedSet.size}. Factory in set: ${!!factoryAddressLower}`,
 		);
 
 		// Log raw payload for debugging
@@ -404,7 +429,7 @@ export async function parseAlchemyWebhook(payload: unknown): Promise<ParsedEvent
 				const topicsTuple = log.topics as [`0x${string}`, ...`0x${string}`[]];
 
 				const decoded = decodeEventLog({
-					abi: ArtSenseV3ABI as Abi,
+					abi: (options?.abi ?? ArtSenseV3ABI) as Abi,
 					data: log.data as `0x${string}`,
 					topics: topicsTuple,
 				});
@@ -855,6 +880,130 @@ export async function processArtsenseWebhook(
 			console.error("[webhook] Error message:", error.message);
 			console.error("[webhook] Error stack:", error.stack);
 		}
+		return {
+			success: false,
+			eventsProcessed: 0,
+			error: error instanceof Error ? error.message : "Unknown error",
+		};
+	}
+}
+
+/**
+ * ArtSenseV1 webhook handler.
+ * ArtSenseV1'e özel Alchemy Custom GraphQL webhook'unu işler.
+ * - Adres: ArtSenseV1Deployment.json'dan gelir (sabit, env variable yok)
+ * - ABI: ArtSenseV1Deployment.json'dan gelir (farklı ABI, V3 ile karışmaz)
+ * - parseAlchemyWebhook'u fixedAddresses + custom abi ile çağırır → mevcut akışa dokunmaz
+ *
+ * Endpoint: POST /api/webhook/artsense-v1
+ */
+export async function processArtsenseV1Webhook(
+	body: string,
+	signature: string | null,
+	signingKey: string,
+	v1Address: string,
+	v1Abi: Abi,
+): Promise<{ success: boolean; eventsProcessed: number; error?: string }> {
+	try {
+		if (body.length === 0) {
+			return { success: true, eventsProcessed: 0 };
+		}
+
+		if (!signature) {
+			createAlert({
+				type: "operational",
+				severity: "high",
+				code: "webhook_signature_invalid",
+				message: "ArtSenseV1 webhook: imza başlığı eksik (X-Alchemy-Signature yok)",
+				metadata: { source: "artsense_v1_webhook", reason: "missing_signature" },
+			}).catch((err) => console.error("[webhook/v1] signature alert error:", err));
+			return { success: false, eventsProcessed: 0, error: "Missing signature" };
+		}
+
+		const isValid = verifyAlchemySignature(body, signature, signingKey);
+		if (!isValid) {
+			console.error("[webhook/v1] ❌ Signature verification failed");
+			createAlert({
+				type: "operational",
+				severity: "high",
+				code: "webhook_signature_invalid",
+				message: "ArtSenseV1 webhook: imza doğrulama başarısız — sahte istek veya yanlış signing key",
+				metadata: { source: "artsense_v1_webhook", reason: "signature_mismatch" },
+			}).catch((err) => console.error("[webhook/v1] signature alert error:", err));
+			return { success: false, eventsProcessed: 0, error: "Invalid signature" };
+		}
+
+		let payload: unknown;
+		try {
+			payload = JSON.parse(body);
+		} catch (parseError) {
+			return {
+				success: false,
+				eventsProcessed: 0,
+				error: `JSON parse error: ${parseError instanceof Error ? parseError.message : "Unknown"}`,
+			};
+		}
+
+		// parseAlchemyWebhook: fixedAddresses ile sadece V1 adresi işlenir, custom ABI ile decode edilir
+		const events = await parseAlchemyWebhook(payload, {
+			fixedAddresses: [v1Address],
+			abi: v1Abi,
+		});
+
+		if (events.length === 0) {
+			return { success: true, eventsProcessed: 0 };
+		}
+
+		// fromAddress enrichment (V3 ile aynı)
+		let enrichedEvents: ParsedEvent[] = events;
+		try {
+			const client = createPublicClient({
+				chain: getWorkerChain(),
+				transport: http(getRpcUrl()),
+			});
+			const uniqueTxHashes = Array.from(new Set(events.map((e) => e.transactionHash.toLowerCase())));
+			const executorByTx = new Map<string, string>();
+			await Promise.all(
+				uniqueTxHashes.map(async (hash) => {
+					try {
+						const tx = await getTransaction(client, { hash: hash as `0x${string}` });
+						if (tx?.from) executorByTx.set(hash, tx.from.toLowerCase());
+					} catch {
+						// non-fatal
+					}
+				}),
+			);
+			enrichedEvents = events.map((e) => {
+				const fromAddress = executorByTx.get(e.transactionHash.toLowerCase());
+				return fromAddress ? { ...e, fromAddress } : e;
+			});
+		} catch (err) {
+			console.warn("[webhook/v1] fromAddress enrichment failed (non-fatal):", err instanceof Error ? err.message : String(err));
+		}
+
+		const { metadataByEventId } = computeGroups(enrichedEvents);
+		const grouped = enrichedEvents.map((e) => {
+			const meta = metadataByEventId.get(e.id);
+			return {
+				...e,
+				groupPrimaryId: meta?.groupPrimaryId ?? undefined,
+				parentEventId: meta?.parentEventId ?? undefined,
+				groupOrder: meta?.groupOrder ?? undefined,
+			};
+		});
+
+		const storedCount = await addBatchEvents(grouped, {
+			onInserted: (e: ParsedEvent) => {
+				emitNewEvents([e]);
+				checkEventAlert(e).catch((err) => console.error("[webhook/v1] Event alert error:", err));
+			},
+			metadataByEventId,
+		});
+
+		console.log(`[webhook/v1] ✅ ${storedCount} V1 events stored`);
+		return { success: true, eventsProcessed: storedCount };
+	} catch (error) {
+		console.error("[webhook/v1] ❌ Processing error:", error);
 		return {
 			success: false,
 			eventsProcessed: 0,

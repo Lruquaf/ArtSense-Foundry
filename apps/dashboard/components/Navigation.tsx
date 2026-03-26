@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSystemStatus } from "@/lib/hooks";
+import { useAuth } from "@/lib/hooks/useAuth";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import type { ArtSenseContractItem } from "@/lib/hooks/useArtSenseContractList";
 
@@ -71,25 +72,60 @@ function ContractDropdown() {
 					</>
 				)}
 			</button>
-			{open && (
-				<div className="absolute right-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-950 dark:shadow-neutral-900/50">
-					{list.map((item) => (
-						<button
-							key={item.artsense}
-							type="button"
-							onClick={() => handleSelect(item)}
-							className="flex w-full flex-col items-start gap-0.5 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
-						>
-							<span className="font-medium text-neutral-900 dark:text-neutral-100">
-								{item.name} ({item.symbol})
-							</span>
-							<span className="text-xs text-neutral-500 dark:text-neutral-400">
-								{item.artsense.slice(0, 10)}…{item.artsense.slice(-8)}
-							</span>
-						</button>
-					))}
-				</div>
-			)}
+		{open && (
+			<div className="absolute right-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-950 dark:shadow-neutral-900/50">
+				{(() => {
+					const v3Items = list.filter((i) => i.contractType !== "v1");
+					const v1Items = list.filter((i) => i.contractType === "v1");
+					return (
+						<>
+							{v3Items.map((item) => (
+								<button
+									key={item.artsense}
+									type="button"
+									onClick={() => handleSelect(item)}
+									className="flex w-full flex-col items-start gap-0.5 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+								>
+									<span className="font-medium text-neutral-900 dark:text-neutral-100">
+										{item.name} ({item.symbol})
+									</span>
+									<span className="text-xs text-neutral-500 dark:text-neutral-400">
+										{item.artsense.slice(0, 10)}…{item.artsense.slice(-8)}
+									</span>
+								</button>
+							))}
+							{v1Items.length > 0 && (
+								<>
+									<div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-600 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900">
+										Standalone
+									</div>
+									{v1Items.map((item) => (
+										<button
+											key={item.artsense}
+											type="button"
+											onClick={() => handleSelect(item)}
+											className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+										>
+											<div className="flex flex-col gap-0.5 min-w-0">
+												<span className="font-medium text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
+													{item.name}
+													<span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+														V1
+													</span>
+												</span>
+												<span className="text-xs text-neutral-500 dark:text-neutral-400">
+													{item.artsense.slice(0, 10)}…{item.artsense.slice(-8)}
+												</span>
+											</div>
+										</button>
+									))}
+								</>
+							)}
+						</>
+					);
+				})()}
+			</div>
+		)}
 		</div>
 	);
 }
@@ -227,6 +263,58 @@ function SystemStatusBanner() {
 	);
 }
 
+/** Admin adresini kısalt: 0x1234…5678 */
+function truncateAddress(address: string): string {
+	if (address.length < 10) return address;
+	return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+/** Navigation sağ üstünde admin bilgisi + logout butonu */
+function AdminSession() {
+	const { admin, isLoading, logout } = useAuth();
+	const [loggingOut, setLoggingOut] = useState(false);
+
+	if (isLoading) {
+		return (
+			<div className="h-5 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+		);
+	}
+
+	if (!admin) return null;
+
+	const handleLogout = async () => {
+		setLoggingOut(true);
+		await logout();
+	};
+
+	return (
+		<div className="flex items-center gap-2 ml-auto">
+			<div className="flex items-center gap-1.5 rounded-lg bg-neutral-100 px-3 py-1.5 dark:bg-neutral-800">
+				<span className="h-2 w-2 rounded-full bg-emerald-500 flex-shrink-0" />
+				<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+					{truncateAddress(admin.address)}
+				</span>
+				{admin.label && (
+					<>
+						<span className="text-neutral-400 dark:text-neutral-600">·</span>
+						<span className="text-xs text-neutral-500 dark:text-neutral-400 max-w-[120px] truncate">
+							{admin.label}
+						</span>
+					</>
+				)}
+			</div>
+			<button
+				type="button"
+				onClick={handleLogout}
+				disabled={loggingOut}
+				className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400 dark:hover:border-red-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+			>
+				{loggingOut ? "Çıkılıyor…" : "Çıkış"}
+			</button>
+		</div>
+	);
+}
+
 export function Navigation() {
 	const pathname = usePathname();
 
@@ -274,6 +362,7 @@ export function Navigation() {
 						<ContractDropdown />
 					</div>
 				)}
+				<AdminSession />
 			</div>
 		</nav>
 	);

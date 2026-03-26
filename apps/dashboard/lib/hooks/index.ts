@@ -48,3 +48,9 @@ export {
 	type SafeProposalSignature,
 } from "./useSafeProposals";
 export { useSafeTransaction } from "./useSafeTransaction";
+
+export { useAuth } from "./useAuth";
+export type { AuthAdmin } from "./useAuth";
+
+export { useAdminWallets } from "./useAdminWallets";
+export type { AdminWallet } from "./useAdminWallets";

@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import {
@@ -9,8 +8,8 @@ import {
 } from "@fragmented-art/db";
 
 const router = Router();
-const AUDIT_LOG_API_KEY = process.env.AUDIT_LOG_API_KEY;
 
+// Auth: jwtAuthMiddleware server.ts'de bu router'dan önce uygulanır
 const rateLimiter = rateLimit({
 	windowMs: 60 * 1000,
 	max: 120,
@@ -19,38 +18,12 @@ const rateLimiter = rateLimit({
 	legacyHeaders: false,
 });
 
-function extractApiKey(req: Request): string | null {
-	const authHeader = req.header("authorization");
-	if (authHeader?.toLowerCase().startsWith("bearer ")) {
-		return authHeader.slice(7).trim() || null;
-	}
-	return req.header("x-api-key")?.trim() || null;
-}
-
-function safeEqual(a: string, b: string): boolean {
-	const aB = Buffer.from(a);
-	const bB = Buffer.from(b);
-	if (aB.length !== bB.length) return false;
-	return timingSafeEqual(aB, bB);
-}
-
 /** EIP-55 / lowercase Ethereum adres formatı kontrolü */
 function isValidEthAddress(addr: string): boolean {
 	return /^0x[0-9a-fA-F]{40}$/.test(addr);
 }
 
 router.use(rateLimiter);
-
-router.use((req: Request, res: Response, next: () => void) => {
-	if (!AUDIT_LOG_API_KEY) {
-		return res.status(503).json({ success: false, error: "API key not configured" });
-	}
-	const key = extractApiKey(req);
-	if (!key || !safeEqual(key, AUDIT_LOG_API_KEY)) {
-		return res.status(401).json({ success: false, error: "Unauthorized" });
-	}
-	next();
-});
 
 // GET /api/address-book
 router.get("/", async (_req: Request, res: Response) => {

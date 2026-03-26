@@ -6,19 +6,19 @@ const WORKER_API_URL =
 	process.env.WORKER_API_URL ??
 	process.env.NEXT_PUBLIC_API_URL ??
 	"http://localhost:3000";
-const AUDIT_LOG_API_KEY = process.env.AUDIT_LOG_API_KEY;
 
 async function forwardRequest(request: NextRequest): Promise<Response> {
-	if (!AUDIT_LOG_API_KEY) {
+	const token = request.cookies.get("auth-token")?.value;
+	if (!token) {
 		return Response.json(
-			{ success: false, error: "AUDIT_LOG_API_KEY is missing on dashboard server" },
-			{ status: 500 },
+			{ success: false, error: "Not authenticated" },
+			{ status: 401 },
 		);
 	}
 
 	const upstreamUrl = `${WORKER_API_URL.replace(/\/$/, "")}/api/deploy-intents`;
 	const headers = new Headers({
-		"x-api-key": AUDIT_LOG_API_KEY,
+		authorization: `Bearer ${token}`,
 		"content-type": "application/json",
 	});
 

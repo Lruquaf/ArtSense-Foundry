@@ -1,9 +1,8 @@
 /**
  * Birleşik Backfill Motoru – tek runBackfill() ile tüm senaryolar (gap, incremental, Factory).
- * Her kontrat: lastBackfillBlock + 1 → currentBlock aralığını zincirden çeker, DB'ye yazar.
+ * Her kontrat: lastBackfillBlock + 1 → currentBlock aralığını Etherscan getLogs API üzerinden çeker, DB'ye yazar.
+ * eth_getBlock çağrısı yapılmaz; timestamp Etherscan log yanıtından doğrudan alınır.
  */
-import { createPublicClient, http } from "viem";
-import { getLogs, getBlock, getBlockNumber } from "viem/actions";
 import { decodeEventLog, type Abi } from "viem";
 import { ArtSenseV3ABI, getArtSenseFactoryABI } from "@fragmented-art/contracts";
 import {
@@ -23,26 +22,33 @@ import {
 } from "@fragmented-art/db";
 import { computeGroups } from "@fragmented-art/event-grouping";
 import {
-	getChunkSize,
 	getChunkDelayMs,
-	getBlockBatchSize,
-	getBlockDelayMs,
 	getEntityDelayMs,
 	getRetryCount,
+	getEtherscanConfirmationBuffer,
 	getRetryInitialMs,
 	getBackfillAlertStaleThresholdHours,
 	getDeploymentBlock,
 	getFactoryAddress,
-	getRpcUrl,
 	getWorkerChain,
 	getWorkerNetwork,
+	getEtherscanLogsDelayMs,
+	getArtSenseV1Address,
+	getArtSenseV1DeploymentBlock,
+	getArtSenseV1ABI,
 } from "./config.js";
+import {
+	fetchLogsFromEtherscan,
+	fetchBlockNumberFromEtherscan,
+	ARTSENSE_CREATED_TOPIC,
+	type EtherscanLog,
+} from "./etherscan-logs-client.js";
 import { updateCustomWebhookVariable, getCustomWebhookVariableName } from "./alchemy-notify-api.js";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
 import { createAlert } from "./alert.js";
 
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** In-memory backfill durumu – Health API için */
 let backfillStatus: {
@@ -67,42 +73,6 @@ export function getBackfillStatus(): {
 	};
 }
 
-function isRateLimitError(err: unknown): boolean {
-	if (err instanceof Error) {
-		const msg = err.message.toLowerCase();
-		if (msg.includes("429") || msg.includes("too many requests") || msg.includes("rate limit"))
-			return true;
-		const status = (err as { status?: number }).status;
-		if (status === 429) return true;
-	}
-	return false;
-}
-
-async function getLogsWithRetry(
-	client: ReturnType<typeof createPublicClient>,
-	args: Parameters<typeof getLogs>[1],
-): Promise<Awaited<ReturnType<typeof getLogs>>> {
-	const maxRetries = getRetryCount();
-	const initialMs = getRetryInitialMs();
-	let lastErr: unknown;
-	for (let attempt = 0; attempt <= maxRetries; attempt++) {
-		try {
-			return await getLogs(client, args);
-		} catch (err) {
-			lastErr = err;
-			if (attempt < maxRetries && isRateLimitError(err)) {
-				const backoff = initialMs * Math.pow(2, attempt);
-				console.warn(
-					`[backfill] Rate limit (429), retry in ${backoff}ms (attempt ${attempt + 1}/${maxRetries})`,
-				);
-				await delay(backoff);
-			} else {
-				throw err;
-			}
-		}
-	}
-	throw lastErr;
-}
 
 export type BackfillTrigger = "startup" | "webhook_recovery" | "cron" | "manual";
 
@@ -117,85 +87,58 @@ export interface FetchEventsForEntityResult {
 }
 
 /**
- * Tek kontrat veya Factory için getLogs + decode.
- * Factory: sadece ArtSenseCreated. ArtSense: tüm event'ler (Approval hariç).
+ * Tek kontrat veya Factory için Etherscan getLogs + decode.
+ * Factory: sadece ArtSenseCreated (topic0 filtresi). ArtSense: tüm event'ler (Approval hariç).
+ * timestamp Etherscan log'undan doğrudan gelir — eth_getBlock çağrısı yapılmaz.
+ *
+ * @param customAbi - Opsiyonel: Varsayılan ArtSenseV3ABI yerine kullanılacak ABI (ör. ArtSenseV1).
+ *                   Sadece non-factory entity'ler için geçerlidir.
  */
 export async function fetchEventsForEntity(
-	client: ReturnType<typeof createPublicClient>,
 	address: `0x${string}`,
 	fromBlock: number,
 	toBlock: number,
 	isFactory: boolean,
+	customAbi?: Abi,
 ): Promise<FetchEventsForEntityResult> {
 	const knownAddressSet = new Set((await getKnownContracts()).map((a) => a.toLowerCase()));
-	const factoryAddr = getFactoryAddress();
-	const factoryAddressLower = factoryAddr?.toLowerCase() ?? null;
 	const factoryABI = getArtSenseFactoryABI(getWorkerNetwork());
-	const artsenseABI = ArtSenseV3ABI;
+	const artsenseABI = customAbi ?? (ArtSenseV3ABI as Abi);
+	const chainId = getWorkerChain().id;
+	const delayMs = getEtherscanLogsDelayMs();
+	const retryCount = getRetryCount();
 
-	const chunkSize = getChunkSize();
-	const chunkDelayMs = getChunkDelayMs();
-
-	const allLogs: Array<{
-		address: `0x${string}`;
-		topics: [`0x${string}`, ...`0x${string}`[]];
-		data: `0x${string}`;
-		blockNumber: bigint;
-		transactionHash: `0x${string}`;
-		logIndex: number;
-	}> = [];
-
-	for (let start = fromBlock; start <= toBlock; start += chunkSize) {
-		const end = Math.min(start + chunkSize - 1, toBlock);
-		const logs = await getLogsWithRetry(client, {
-			address,
-			fromBlock: BigInt(start),
-			toBlock: BigInt(end),
-		});
-		for (const l of logs) {
-			if (!l.topics?.length || !l.transactionHash) continue;
-			allLogs.push({
-				address: l.address,
-				topics: l.topics as [`0x${string}`, ...`0x${string}`[]],
-				data: l.data,
-				blockNumber: l.blockNumber!,
-				transactionHash: l.transactionHash,
-				logIndex: l.logIndex ?? 0,
-			});
-		}
-		if (chunkDelayMs > 0 && end < toBlock) await delay(chunkDelayMs);
-	}
-
-	const blockNumbers = [...new Set(allLogs.map((l) => Number(l.blockNumber)))];
-	const blockTimestampMap = new Map<number, number>();
-	const blockBatchSize = getBlockBatchSize();
-	const blockDelayMs = getBlockDelayMs();
-	for (let i = 0; i < blockNumbers.length; i += blockBatchSize) {
-		const batch = blockNumbers.slice(i, i + blockBatchSize);
-		await Promise.all(
-			batch.map(async (num) => {
-				const block = await getBlock(client, { blockNumber: BigInt(num) });
-				blockTimestampMap.set(num, Number(block.timestamp));
-			}),
-		);
-		if (blockDelayMs > 0 && i + blockBatchSize < blockNumbers.length) await delay(blockDelayMs);
-	}
+	const logs: EtherscanLog[] = await fetchLogsFromEtherscan(
+		chainId,
+		address,
+		fromBlock,
+		toBlock,
+		{
+			topic0: isFactory ? ARTSENSE_CREATED_TOPIC : undefined,
+			delayMs,
+			retryCount,
+		},
+	);
 
 	const parsed: ParsedEvent[] = [];
 	const recoveredFromFactory: Array<{ address: string; blockNumber: number }> = [];
-	const logAddressLower = address.toLowerCase();
 
-	for (const log of allLogs) {
-		const isFactoryLog = factoryAddressLower !== null && logAddressLower === factoryAddressLower;
+	for (const log of logs) {
+		const blockNum = parseInt(log.blockNumber, 16);
+		const blockTimestamp = parseInt(log.timeStamp, 16); // UNIX saniye — eth_getBlock YOK
+		const txHash = log.transactionHash.toLowerCase();
+		const logIndex = parseInt(log.logIndex, 16);
+		const topics = log.topics as [`0x${string}`, ...`0x${string}`[]];
 
-		if (isFactoryLog && factoryABI) {
+		if (isFactory && factoryABI) {
 			try {
 				const decoded = decodeEventLog({
 					abi: factoryABI as Abi,
-					data: log.data,
-					topics: log.topics,
+					data: log.data as `0x${string}`,
+					topics,
 				});
 				if (decoded.eventName !== "ArtSenseCreated") continue;
+
 				const args = decoded.args as {
 					artsense?: string;
 					deployer?: string;
@@ -205,10 +148,6 @@ export async function fetchEventsForEntity(
 				const newAddress = (args.artsense ?? "").toLowerCase();
 				if (!newAddress) continue;
 
-				const blockNum = Number(log.blockNumber);
-				const txHash = String(log.transactionHash).toLowerCase();
-
-				// Yeni kontrat: addKnownContract + webhook variable
 				if (!knownAddressSet.has(newAddress)) {
 					await addKnownContract(newAddress, {
 						createdAt: blockNum * 1000,
@@ -222,14 +161,13 @@ export async function fetchEventsForEntity(
 							add: [newAddress],
 						});
 					} catch (e) {
-						console.warn("[backfill] Recovered contract but variable update failed:", newAddress, e);
+						console.warn("[backfill] Webhook variable update failed:", newAddress, e);
 					}
 					knownAddressSet.add(newAddress);
 					recoveredFromFactory.push({ address: newAddress, blockNumber: blockNum });
 
-					// Verify job enqueue (constructor args tx decode ile verify-worker'da yapılır)
 					enqueueVerifyJob({
-						chainId: 11155111, // Sepolia
+						chainId,
 						artSenseAddress: newAddress,
 						artSenseTemplate: "ArtSenseV3",
 						txHash,
@@ -242,15 +180,14 @@ export async function fetchEventsForEntity(
 					});
 				}
 
-				// ArtSenseCreated event'ini DB'ye ekle (Factory events listesi için)
 				parsed.push({
-					id: `${txHash}-${log.logIndex}`,
+					id: `${txHash}-${logIndex}`,
 					type: "ArtSenseCreated",
 					contractAddress: log.address,
 					transactionHash: txHash as `0x${string}`,
 					blockNumber: blockNum,
-					blockTimestamp: blockTimestampMap.get(blockNum) ?? Math.floor(Date.now() / 1000),
-					logIndex: log.logIndex,
+					blockTimestamp,
+					logIndex,
 					args: {
 						newContractAddress: newAddress,
 						deployer: (args.deployer ?? "").toLowerCase(),
@@ -259,53 +196,39 @@ export async function fetchEventsForEntity(
 					},
 				});
 			} catch {
-				// Factory log decode fail
+				// Factory log decode fail — skip
 			}
 			continue;
 		}
 
+		// ArtSense kontrat event'leri
 		try {
-			const decoded = decodeEventLog({
-				abi: artsenseABI as Abi,
-				data: log.data,
-				topics: log.topics,
+		const decoded = decodeEventLog({
+			abi: artsenseABI,
+				data: log.data as `0x${string}`,
+				topics,
 			});
 			if (!decoded.eventName || decoded.eventName === "Approval") continue;
 
 			let args: Record<string, unknown> = {};
-			if (decoded.args) {
-				if (Array.isArray(decoded.args)) {
-					args = decoded.args.reduce(
-						(acc, val, idx) => {
-							acc[`arg${idx}`] = typeof val === "bigint" ? val.toString() : val;
-							return acc;
-						},
-						{} as Record<string, unknown>,
-					);
-				} else if (
-					typeof decoded.args === "object" &&
-					decoded.args !== null
-				) {
-					const rawArgs = decoded.args as unknown as Record<string, unknown>;
-					args = Object.fromEntries(
-						Object.entries(rawArgs).map(([key, val]) => [
-							key,
-							typeof val === "bigint" ? val.toString() : val,
-						]),
-					);
-				}
+			if (decoded.args && typeof decoded.args === "object" && !Array.isArray(decoded.args)) {
+				const rawArgs = decoded.args as unknown as Record<string, unknown>;
+				args = Object.fromEntries(
+					Object.entries(rawArgs).map(([key, val]) => [
+						key,
+						typeof val === "bigint" ? val.toString() : val,
+					]),
+				);
 			}
 
-			const blockNum = Number(log.blockNumber);
-			const txHash = String(log.transactionHash).toLowerCase();
 			parsed.push({
-				id: `${txHash}-${log.logIndex}`,
+				id: `${txHash}-${logIndex}`,
 				type: decoded.eventName as EventType,
 				contractAddress: log.address,
 				transactionHash: txHash as `0x${string}`,
 				blockNumber: blockNum,
-				blockTimestamp: blockTimestampMap.get(blockNum) ?? Math.floor(Date.now() / 1000),
-				logIndex: log.logIndex,
+				blockTimestamp,   // Etherscan log'dan — eth_getBlock yok
+				logIndex,
 				args,
 			});
 		} catch {
@@ -320,14 +243,18 @@ export async function fetchEventsForEntity(
 export interface ProcessAndPersistChunkOptions {
 	/** Özel onInserted callback (staleness + summary için). Yoksa varsayılan kullanılır. */
 	onInserted?: (event: ParsedEvent) => void;
+	/**
+	 * Opsiyonel: Varsayılan ArtSenseV3ABI yerine kullanılacak ABI.
+	 * ArtSenseV1 gibi farklı ABI'ye sahip standalone kontratlar için.
+	 */
+	customAbi?: Abi;
 }
 
 /**
- * Tek chunk işler: zincirden çek, DB'ye yaz, setLastBackfillBlock, SSE emit.
- * Başarılı chunk sonunda lastBackfillBlock güncellenir; 429/timeout durumunda güncellenmez.
+ * Tek aralık işler: Etherscan'dan çek, DB'ye yaz, setLastBackfillBlock, SSE emit.
+ * Başarılı çalışma sonunda lastBackfillBlock güncellenir.
  */
 export async function processAndPersistChunk(
-	client: ReturnType<typeof createPublicClient>,
 	entityAddress: string,
 	fromBlock: number,
 	toBlock: number,
@@ -344,12 +271,12 @@ export async function processAndPersistChunk(
 	};
 	const onInserted = chunkOptions?.onInserted ?? defaultOnInserted;
 
-		const { events, recoveredFromFactory } = await fetchEventsForEntity(
-		client,
+	const { events, recoveredFromFactory } = await fetchEventsForEntity(
 		addr,
 		fromBlock,
 		toBlock,
 		isFactory,
+		chunkOptions?.customAbi,
 	);
 
 		let added = 0;
@@ -379,10 +306,15 @@ export async function processAndPersistChunk(
 /**
  * Entity için lastBackfillBlock değerini döner.
  * Kayıt var: backfill_state. Yeni kontrat: createdAtBlock - 1. Factory kayıt yok: CONTRACT_DEPLOYMENT_BLOCK - 1.
+ *
+ * @param fallbackBlock - Backfill_state yoksa ve known contract da yoksa kullanılacak blok numarası.
+ *                        ArtSenseV1 gibi knownContracts tablosunda yer almayan standalone kontratlar için.
+ *                        Belirtilmezse getDeploymentBlock() - 1 kullanılır.
  */
 async function resolveLastBackfillBlock(
 	entityAddress: string,
 	isFactory: boolean,
+	fallbackBlock?: number,
 ): Promise<number> {
 	const normalized = entityAddress.toLowerCase();
 	const stored = await getLastBackfillBlock(normalized);
@@ -395,7 +327,7 @@ async function resolveLastBackfillBlock(
 	const known = await getKnownContract(normalized);
 	if (known) return known.createdAtBlock - 1;
 
-	return getDeploymentBlock() - 1;
+	return (fallbackBlock ?? getDeploymentBlock()) - 1;
 }
 
 /** Kısa adres formatı (log için) */
@@ -472,23 +404,27 @@ function formatBackfillSummaryMessage(entries: BackfillSummaryEntry[]): string {
 
 /**
  * Ana backfill döngüsü.
- * Her entity için: lastBackfillBlock + 1 → currentBlock aralığını chunk'lar halinde işler.
+ * Her entity için: lastBackfillBlock + 1 → currentBlock aralığının tamamını Etherscan getLogs ile çeker.
+ * Chunk döngüsü yoktur; tüm blok aralığı tek Etherscan çağrısında (paginated) alınır.
  */
 export async function runBackfill(options?: RunBackfillOptions): Promise<{
 	processed: number;
 	eventsAdded: number;
 }> {
 	const trigger = options?.trigger ?? "manual";
-	const client = createPublicClient({
-		chain: getWorkerChain(),
-		transport: http(getRpcUrl()),
-	});
 
 	// Yeni bir backfill run'ı başlarken, önceki backfill hata kaydını temizle.
 	// Eğer bu run sırasında tekrar hata oluşursa, setBackfillError ile güncel hata yazılır.
 	await clearBackfillError();
 
-	const currentBlock = Number(await getBlockNumber(client));
+	const currentBlock = await fetchBlockNumberFromEtherscan(getWorkerChain().id);
+
+	// Etherscan indexleme gecikmesine karşı confirmation buffer.
+	// Son BUFFER blok her run'da yeniden sorgulanır → yeni deploy edilen kontratların
+	// eventleri Etherscan'a gecikmeli düşse bile bir sonraki run'da yakalanır.
+	const confirmationBuffer = getEtherscanConfirmationBuffer();
+	const safeCurrentBlock = Math.max(currentBlock - confirmationBuffer, 0);
+
 	// Factory + kontratlar için işleme sırası:
 	// 1) Factory
 	// 2) ArtSense kontratları: createdAtBlock DESC (en güncel önce)
@@ -496,9 +432,28 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 	const sortedKnown = [...knownList].sort((a, b) => b.createdAtBlock - a.createdAtBlock);
 	const factoryAddr = getFactoryAddress();
 
-	const entities: Array<{ address: string; isFactory: boolean }> = [
+	// V1: standalone kontrat — knownContracts tablosunda değil, kendi JSON'undan okunur
+	const v1Address = getArtSenseV1Address();
+	const v1ABI = v1Address ? getArtSenseV1ABI() : null;
+	const v1DeploymentBlock = v1Address ? getArtSenseV1DeploymentBlock() : 0;
+
+	const entities: Array<{
+		address: string;
+		isFactory: boolean;
+		customAbi?: Abi;
+		deploymentBlock?: number;
+	}> = [
 		...(factoryAddr ? [{ address: factoryAddr.toLowerCase(), isFactory: true }] : []),
 		...sortedKnown.map((k) => ({ address: k.address.toLowerCase(), isFactory: false })),
+		// ArtSenseV1: adres ve ABI konfigüre edilmişse listeye ekle
+		...(v1Address && v1ABI
+			? [{
+				address: v1Address.toLowerCase(),
+				isFactory: false as const,
+				customAbi: v1ABI as Abi,
+				deploymentBlock: v1DeploymentBlock,
+			}]
+			: []),
 	];
 
 	// Factory + known contracts'te unique olabilir (Factory aynı zamanda known olabilir)
@@ -521,8 +476,6 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 	const staleThresholdHours = getBackfillAlertStaleThresholdHours();
 
 	try {
-		const chunkSize = getChunkSize();
-		const chunkDelayMs = getChunkDelayMs();
 		const entityDelayMs = getEntityDelayMs();
 
 		for (let i = 0; i < uniqueEntities.length; i++) {
@@ -531,77 +484,77 @@ export async function runBackfill(options?: RunBackfillOptions): Promise<{
 			if (i > 0 && entityDelayMs > 0) await delay(entityDelayMs);
 
 			try {
-				const lastBlock = await resolveLastBackfillBlock(entity.address, entity.isFactory);
-				if (lastBlock >= currentBlock) {
-					console.log(
-						`[backfill] 📍 ${shortAddr(entity.address)} (${entityType}) | güncel (skip)`,
-					);
-					continue;
-				}
+			const lastBlock = await resolveLastBackfillBlock(
+				entity.address,
+				entity.isFactory,
+				entity.deploymentBlock,
+			);
 
-				const fromBlock = lastBlock + 1;
-				const toBlock = currentBlock;
-				let entityAdded = 0;
-				const totalChunks = Math.ceil((toBlock - fromBlock + 1) / chunkSize);
+			// safeCurrentBlock = currentBlock - confirmationBuffer
+			// Son N blok her zaman yeniden sorgulanır (Etherscan indexleme gecikmesi).
+			if (lastBlock >= safeCurrentBlock) {
+				console.log(
+					`[backfill] 📍 ${shortAddr(entity.address)} (${entityType}) | güncel (skip)`,
+				);
+				continue;
+			}
+
+			const fromBlock = lastBlock + 1;
+			const toBlock = safeCurrentBlock;
 
 				console.log(
-					`[backfill] ▶ ${shortAddr(entity.address)} (${entityType}) | blocks ${fromBlock} → ${toBlock} | ${totalChunks} chunk | başlıyor`,
+					`[backfill] ▶ ${shortAddr(entity.address)} (${entityType}) | blocks ${fromBlock} → ${toBlock} | başlıyor`,
 				);
 
-				for (let start = fromBlock; start <= toBlock; start += chunkSize) {
-					const end = Math.min(start + chunkSize - 1, toBlock);
-					try {
-						const result = await processAndPersistChunk(
-							client,
-							entity.address,
-							start,
-							end,
-							entity.isFactory,
-							{
-								onInserted: (e) => {
-									emitNewEvents([e]);
-									checkEventAlert(e, {
-										fromBackfill: true,
-										staleThresholdHours,
-									}).catch((err) => console.error("[backfill] Event alert error:", err));
-									summaryAccumulator.add(e, start, end);
-								},
-							},
+				try {
+				const result = await processAndPersistChunk(
+					entity.address,
+					fromBlock,
+					toBlock,
+					entity.isFactory,
+					{
+						onInserted: (e) => {
+							emitNewEvents([e]);
+							checkEventAlert(e, {
+								fromBackfill: true,
+								staleThresholdHours,
+							}).catch((err) => console.error("[backfill] Event alert error:", err));
+							summaryAccumulator.add(e, fromBlock, toBlock);
+						},
+						customAbi: entity.customAbi,
+					},
+				);
+					if (result.added > 0) {
+						console.log(
+							`[backfill]   ${shortAddr(entity.address)} | +${result.added} events`,
 						);
-						entityAdded += result.added;
-						if (result.added > 0) {
-							console.log(
-								`[backfill]   chunk ${start}→${end} | +${result.added} events`,
-							);
-						}
-						if (result.recovered > 0) {
-							console.log(
-								`[backfill]   +${result.recovered} recovered contract(s)`,
-							);
-						}
-					} catch (err) {
-						const errMsg = err instanceof Error ? err.message : String(err);
-						console.error(
-							`[backfill] ❌ ${shortAddr(entity.address)} | blocks ${start}→${end} failed:`,
-							errMsg,
-						);
-						await setBackfillError(errMsg);
-						createAlert({
-							type: "operational",
-							severity: "medium",
-							code: "backfill_error",
-							message: `Backfill failed: ${shortAddr(entity.address)}`,
-							metadata: { error: errMsg, fromBlock: start, toBlock: end },
-						}).catch((e) => console.error("[backfill] Alert error:", e));
-						throw err;
 					}
-					if (chunkDelayMs > 0 && end < toBlock) await delay(chunkDelayMs);
+					if (result.recovered > 0) {
+						console.log(
+							`[backfill]   +${result.recovered} recovered contract(s)`,
+						);
+					}
+					processed++;
+					eventsAdded += result.added;
+				} catch (err) {
+					const errMsg = err instanceof Error ? err.message : String(err);
+					console.error(
+						`[backfill] ❌ ${shortAddr(entity.address)} | blocks ${fromBlock}→${toBlock} failed:`,
+						errMsg,
+					);
+					await setBackfillError(errMsg);
+					createAlert({
+						type: "operational",
+						severity: "medium",
+						code: "backfill_error",
+						message: `Backfill failed: ${shortAddr(entity.address)}`,
+						metadata: { error: errMsg, fromBlock, toBlock },
+					}).catch((e) => console.error("[backfill] Alert error:", e));
+					throw err;
 				}
 
-				processed++;
-				eventsAdded += entityAdded;
 				console.log(
-					`[backfill] ✓ ${shortAddr(entity.address)} (${entityType}) | blocks ${fromBlock} → ${toBlock} | +${entityAdded} events | tamamlandı`,
+					`[backfill] ✓ ${shortAddr(entity.address)} (${entityType}) | blocks ${fromBlock} → ${toBlock} | tamamlandı`,
 				);
 			} catch (err) {
 				const errMsg = err instanceof Error ? err.message : String(err);

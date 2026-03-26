@@ -6,6 +6,7 @@ import { syncKnownContractsFromFactory } from "./lib/sync-known-contracts.js";
 import { acquireBackfillLock, releaseBackfillLock } from "./lib/backfill-lock.js";
 import { startVerifyWorker } from "./lib/verify-worker.js";
 import { getFactoryAddress } from "./lib/config.js";
+import { cleanExpiredNonces, bootstrapInitialAdmin } from "@fragmented-art/db";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -62,8 +63,22 @@ async function main() {
 	const factoryAddr = getFactoryAddressForLog();
 	console.log(`[worker] starting. interval=${interval}ms | Factory: ${factoryAddr}`);
 
+	// Auth bootstrap: Hiç admin yoksa INITIAL_ADMIN_ADDRESS'ten ilk admini ekle
+	try {
+		await bootstrapInitialAdmin();
+	} catch (e) {
+		console.error("[worker] bootstrap admin error:", e);
+	}
+
 	// Start API server (webhook, events, backfill)
 	await startServer();
+
+	// SIWE nonce temizleme cron – 10 dakikada bir süresi dolmuş kayıtları sil
+	setInterval(() => {
+		cleanExpiredNonces().catch((e) =>
+			console.error("[worker] cleanExpiredNonces error:", e),
+		);
+	}, 10 * 60 * 1000);
 
 	// 4.2C: Factory'dan KnownContract name/symbol senkronu (başlangıçta bir kez).
 	// Gap backfill için sync tamamlanmalı; backfill sync sonrası çalışır.

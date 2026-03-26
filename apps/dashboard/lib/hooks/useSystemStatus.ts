@@ -13,9 +13,9 @@ export function useSystemStatus() {
 		queryKey: ["systemStatus"],
 		queryFn: fetchSystemStatus,
 		enabled: typeof window !== "undefined", // Only run on client-side
-		refetchInterval: 30000, // 30 seconds
-		staleTime: 10000, // 10 seconds
-		refetchOnWindowFocus: true,
+		refetchInterval: 60000, // 60 seconds
+		staleTime: 30000, // 30 seconds
+		refetchOnWindowFocus: false,
 		refetchOnReconnect: true,
 		// Worker başlamamış/crashed iken retry ile konsol spam'i önle
 		retry: 1,

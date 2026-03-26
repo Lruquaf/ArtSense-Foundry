@@ -7,42 +7,12 @@
  *
  * Aynı safeTxHash ile tekrar çağrılırsa (duplicate) sessizce 200 döner.
  *
- * Auth: AUDIT_LOG_API_KEY (x-api-key veya Authorization: Bearer <key>)
+ * Auth: jwtAuthMiddleware (server.ts'de bu router'dan önce uygulanır)
  */
-import { timingSafeEqual } from "node:crypto";
-import { Router, type Request, type Response, type NextFunction } from "express";
+import { Router, type Request, type Response } from "express";
 import { createDeployIntent } from "@fragmented-art/db";
 
 const router = Router();
-
-const AUDIT_LOG_API_KEY = process.env.AUDIT_LOG_API_KEY;
-
-function extractApiKey(req: Request): string | null {
-	const authHeader = req.header("authorization");
-	if (authHeader?.toLowerCase().startsWith("bearer ")) {
-		return authHeader.slice(7).trim() || null;
-	}
-	return req.header("x-api-key")?.trim() || null;
-}
-
-function safeEqual(left: string, right: string): boolean {
-	const l = Buffer.from(left);
-	const r = Buffer.from(right);
-	if (l.length !== r.length) return false;
-	return timingSafeEqual(l, r);
-}
-
-router.use((req: Request, res: Response, next: NextFunction) => {
-	if (!AUDIT_LOG_API_KEY) {
-		console.error("[deploy-intents] AUDIT_LOG_API_KEY is missing; refusing request");
-		return res.status(503).json({ success: false, error: "Deploy intents API is not configured" });
-	}
-	const provided = extractApiKey(req);
-	if (!provided || !safeEqual(provided, AUDIT_LOG_API_KEY)) {
-		return res.status(401).json({ success: false, error: "Unauthorized" });
-	}
-	next();
-});
 
 router.post("/", async (req: Request, res: Response) => {
 	try {

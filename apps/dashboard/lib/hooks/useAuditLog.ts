@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 export interface AuditLog {
 	id: string;
@@ -39,6 +39,8 @@ export function useAuditLog(options?: UseAuditLogOptions) {
 	const [total, setTotal] = useState<number>(0);
 	const [isLoading, setIsLoading] = useState<boolean>(true);
 	const [error, setError] = useState<Error | null>(null);
+	const lastUrlRef = useRef<string | null>(null);
+	const lastFetchAtRef = useRef<number>(0);
 
 	const fetchAuditLogs = useCallback(async () => {
 		// SSR sırasında sessizce çık
@@ -60,6 +62,12 @@ export function useAuditLog(options?: UseAuditLogOptions) {
 			if (options?.order) params.set("order", options.order);
 
 			const url = `/api/audit-log${params.toString() ? `?${params.toString()}` : ""}`;
+			const now = Date.now();
+			if (lastUrlRef.current === url && now - lastFetchAtRef.current < 1000) {
+				return;
+			}
+			lastUrlRef.current = url;
+			lastFetchAtRef.current = now;
 			const res = await fetch(url, { cache: "no-store" });
 			if (!res.ok) {
 				throw new Error(`Failed to fetch audit logs: ${res.status}`);

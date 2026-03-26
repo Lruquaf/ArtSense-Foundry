@@ -6,17 +6,9 @@ const WORKER_API_URL =
 	process.env.WORKER_API_URL ??
 	process.env.NEXT_PUBLIC_API_URL ??
 	"http://localhost:3000";
-const API_KEY = process.env.AUDIT_LOG_API_KEY;
 
 function workerUrl(id: string): string {
 	return `${WORKER_API_URL.replace(/\/$/, "")}/api/address-book/${encodeURIComponent(id)}`;
-}
-
-function missingKeyResponse(): Response {
-	return Response.json(
-		{ success: false, error: "API key not configured on dashboard server" },
-		{ status: 500 },
-	);
 }
 
 async function proxy(
@@ -25,10 +17,16 @@ async function proxy(
 	id: string,
 	body?: string,
 ): Promise<Response> {
-	if (!API_KEY) return missingKeyResponse();
+	const token = request.cookies.get("auth-token")?.value;
+	if (!token) {
+		return Response.json(
+			{ success: false, error: "Not authenticated" },
+			{ status: 401 },
+		);
+	}
 
 	const headers = new Headers({
-		"x-api-key": API_KEY,
+		authorization: `Bearer ${token}`,
 		accept: "application/json",
 	});
 	if (body !== undefined) headers.set("content-type", "application/json");

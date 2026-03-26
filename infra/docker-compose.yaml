@@ -31,9 +31,9 @@ services:
                 - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
                 - NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS:-}
                 - NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS:-}
-                - NEXT_PUBLIC_SAFE_SIGNER_1=${NEXT_PUBLIC_SAFE_SIGNER_1:-}
-                - NEXT_PUBLIC_SAFE_SIGNER_2=${NEXT_PUBLIC_SAFE_SIGNER_2:-}
-                - NEXT_PUBLIC_SAFE_SIGNER_3=${NEXT_PUBLIC_SAFE_SIGNER_3:-}
+                # Faz 8: NEXT_PUBLIC_SAFE_SIGNER_1/2/3 kaldırıldı — signer adresleri DB'de yönetilir
+                # SIWE domain – build-time embed (NEXT_PUBLIC_ prefix)
+                - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:5173}
         ports:
             - "5173:5173"
         environment:
@@ -45,7 +45,10 @@ services:
             - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
             - WORKER_API_URL=${WORKER_API_URL:-http://worker:3000}
             - SAFE_API_KEY=${SAFE_API_KEY:-}
-            - AUDIT_LOG_API_KEY=${AUDIT_LOG_API_KEY:-}
+            # JWT auth – server-side secret (runtime only, never build arg)
+            - JWT_SECRET=${JWT_SECRET}
+            # Prisma – auth route'ları doğrudan DB kullanır (challenge, verify, me)
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
         env_file:
             - ../apps/dashboard/.env.local
         restart: unless-stopped
@@ -60,7 +63,11 @@ services:
             - "3000:3000"
         environment:
             - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
-            - AUDIT_LOG_API_KEY=${AUDIT_LOG_API_KEY:-}
+            # JWT auth – server-side secret (runtime only, never build arg)
+            - JWT_SECRET=${JWT_SECRET}
+            # Bootstrap: seed tamamlandıktan sonra kaldırılabilir
+            - INITIAL_ADMIN_ADDRESS=${INITIAL_ADMIN_ADDRESS:-}
+            - INITIAL_ADMIN_LABEL=${INITIAL_ADMIN_LABEL:-}
         env_file:
             - ../apps/worker/.env.local
         depends_on:

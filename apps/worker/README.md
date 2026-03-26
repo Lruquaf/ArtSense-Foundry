@@ -17,13 +17,18 @@ Event processing worker service for ArtSense contracts. Supports both webhook-ba
 - `THIRDWEB_CLIENT_ID`: Thirdweb client ID
 - `ALCHEMY_API_KEY`: Alchemy API key for RPC calls
 
+### Auth (JWT – zorunlu)
+
+- `JWT_SECRET`: Dashboard ile paylaşılan JWT imzalama anahtarı (min 64 hex karakter). `openssl rand -hex 64` ile üret.
+- `INITIAL_ADMIN_ADDRESS`: İlk bootstrap için admin cüzdan adresi (seed tamamlandıktan sonra kaldırılabilir).
+- `INITIAL_ADMIN_LABEL`: İlk admin için görünen isim (opsiyonel).
+
 ### Optional
 
 - `PORT`: Server port (default: 3000)
 - `CORS_ORIGIN`: CORS allowed origin (default: http://localhost:5173)
 - `POLL_INTERVAL_MS`: Contract state polling interval (default: 15000)
 - `GAP_BACKFILL_INTERVAL_MS`: Gap backfill interval (default: 24 hours)
-- `AUDIT_LOG_API_KEY`: Shared secret required by `/api/audit-log` endpoints
 
 ### Subgraph Configuration (Optional)
 

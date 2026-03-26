@@ -1,8 +1,13 @@
-// ENV VAR KULLANMAZ - LatestDeployment.json tek kaynak
+// ENV VAR KULLANMAZ - LatestDeployment.json ve ArtSenseV1Deployment.json tek kaynak
 import { mainnet, sepolia } from "viem/chains";
-import { getAlchemyRpcUrl } from "@fragmented-art/contracts";
+import {
+	getAlchemyRpcUrl,
+	getArtSenseFactoryAddress,
+	getArtSenseV1Address as getV1AddressFromDeployment,
+	getArtSenseV1DeploymentBlock as getV1BlockFromDeployment,
+	getArtSenseV1ABI as getV1ABIFromDeployment,
+} from "@fragmented-art/contracts";
 import { getContractAddress as getContractAddressFromFile } from "./get-contract-address.js";
-import { getArtSenseFactoryAddress } from "@fragmented-art/contracts";
 import { getKnownContracts } from "@fragmented-art/db";
 
 export type WorkerNetwork = "sepolia" | "mainnet";
@@ -58,6 +63,33 @@ export async function getKnownContractAddresses(): Promise<`0x${string}`[]> {
 }
 
 /**
+ * ArtSenseV1 kontrat adresini döner.
+ * ArtSenseV1Deployment.json'dan okunur — env variable yoktur.
+ * Adres konfigüre edilmemişse (sıfır adres / boş ABI) null döner.
+ */
+export function getArtSenseV1Address(): `0x${string}` | null {
+	return getV1AddressFromDeployment(getWorkerNetwork());
+}
+
+/**
+ * ArtSenseV1'in deploy edildiği blok numarasını döner.
+ * Backfill başlangıç bloğu olarak kullanılır.
+ * ArtSenseV1Deployment.json'dan okunur.
+ */
+export function getArtSenseV1DeploymentBlock(): number {
+	return getV1BlockFromDeployment(getWorkerNetwork());
+}
+
+/**
+ * ArtSenseV1 ABI'sini döner.
+ * ArtSenseV1Deployment.json'dan okunur.
+ * ABI konfigüre edilmemişse null döner.
+ */
+export function getArtSenseV1ABI(): readonly unknown[] | null {
+	return getV1ABIFromDeployment(getWorkerNetwork());
+}
+
+/**
  * Factory kontrat adresini döner.
  * LatestDeployment.json'dan getArtSenseFactoryAddress(getWorkerNetwork()) ile alınır.
  * @returns Factory adresi veya null (yapılandırılmamışsa)
@@ -87,17 +119,7 @@ export function getRpcUrl(): string {
 	return getAlchemyRpcUrl(getWorkerNetwork(), key);
 }
 
-// --- Backfill rate limit parametreleri (Alchemy Free tier için) ---
-
-/** getLogs başına blok sayısı. Alchemy Free: max 10. PAYG: 100–1000. */
-export function getChunkSize(): number {
-	const raw = process.env.ALCHEMY_GETLOGS_BLOCK_RANGE;
-	if (raw != null && raw !== "") {
-		const n = parseInt(raw, 10);
-		if (!Number.isNaN(n) && n >= 1) return Math.min(n, 10_000);
-	}
-	return 10;
-}
+// --- Backfill parametreleri ---
 
 /** Chunk'lar arası bekleme (ms). 200–400 önerilir. */
 export function getChunkDelayMs(): number {
@@ -107,26 +129,6 @@ export function getChunkDelayMs(): number {
 		if (!Number.isNaN(n) && n >= 0) return n;
 	}
 	return 250;
-}
-
-/** getBlock paralel batch boyutu. */
-export function getBlockBatchSize(): number {
-	const raw = process.env.BACKFILL_BLOCK_BATCH_SIZE;
-	if (raw != null && raw !== "") {
-		const n = parseInt(raw, 10);
-		if (!Number.isNaN(n) && n >= 1) return Math.min(n, 50);
-	}
-	return 5;
-}
-
-/** getBlock batch'leri arası bekleme (ms). */
-export function getBlockDelayMs(): number {
-	const raw = process.env.BACKFILL_BLOCK_DELAY_MS;
-	if (raw != null && raw !== "") {
-		const n = parseInt(raw, 10);
-		if (!Number.isNaN(n) && n >= 0) return n;
-	}
-	return 120;
 }
 
 /** Kontratlar arası bekleme (ms). */
@@ -180,4 +182,40 @@ export function getDeploymentBlock(): number {
 		if (!Number.isNaN(n) && n >= 0) return n;
 	}
 	return 10_131_453; // Sepolia deploy from foundry/broadcast
+}
+
+/**
+ * Backfill için Etherscan indexleme gecikmesine karşı blok tamponu.
+ * Her run'da toBlock = currentBlock - BUFFER olarak hesaplanır.
+ * Bu sayede son N blok bir sonraki run'da yeniden kontrol edilir.
+ *
+ * Neden gerekli: Yeni deploy edilen kontratların eventleri Etherscan'a gecikmeli
+ * (genellikle 30–120 saniye) düşer. Hemen çalışan backfill 0 event döndürse de
+ * setLastBackfillBlock(currentBlock) çağrılır → sonraki run o blokları atlar.
+ * Buffer ile son N blok her zaman yeniden sorgulanır.
+ *
+ * Ethereum: ~12s/blok → 10 blok ≈ 2 dakika gecikme marjı.
+ * Varsayılan: 10
+ */
+export function getEtherscanConfirmationBuffer(): number {
+	const raw = process.env.ETHERSCAN_CONFIRMATION_BUFFER;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 10;
+}
+
+/**
+ * Etherscan getLogs sayfa istekleri arası bekleme (ms).
+ * Free tier 3 çağrı/sn → 400ms güvenli marj. PAYG veya Lite+ planlarda 150-200ms kullanılabilir.
+ * Varsayılan: 400ms
+ */
+export function getEtherscanLogsDelayMs(): number {
+	const raw = process.env.ETHERSCAN_LOGS_DELAY_MS;
+	if (raw != null && raw !== "") {
+		const n = parseInt(raw, 10);
+		if (!Number.isNaN(n) && n >= 0) return n;
+	}
+	return 400;
 }

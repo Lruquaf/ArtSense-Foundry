@@ -36,12 +36,15 @@ services:
             - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
             # Safe Multisig Configuration
             - NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS:-}
-            - NEXT_PUBLIC_SAFE_SIGNER_1=${NEXT_PUBLIC_SAFE_SIGNER_1:-}
-            - NEXT_PUBLIC_SAFE_SIGNER_2=${NEXT_PUBLIC_SAFE_SIGNER_2:-}
-            - NEXT_PUBLIC_SAFE_SIGNER_3=${NEXT_PUBLIC_SAFE_SIGNER_3:-}
+            # Faz 8: NEXT_PUBLIC_SAFE_SIGNER_1/2/3 kaldırıldı — signer adresleri DB'de yönetilir
             # Server-only secrets for Next.js route handlers
             - SAFE_API_KEY=${SAFE_API_KEY:-}
-            - AUDIT_LOG_API_KEY=${AUDIT_LOG_API_KEY:-}
+            # JWT auth – server-side secret (runtime only, never build arg)
+            - JWT_SECRET=${JWT_SECRET}
+            # Prisma – auth route'ları doğrudan DB kullanır (challenge, verify, me)
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
+            # SIWE domain kontrolü
+            - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:5173}
             # Container-to-container URL (server-side fetch in dashboard route handlers)
             - WORKER_API_URL=${WORKER_API_URL:-http://worker:3000}
         env_file:
@@ -54,7 +57,8 @@ services:
             # Exclude node_modules to use container's node_modules
             - /repo/node_modules
             - /repo/apps/dashboard/node_modules
-            - /repo/apps/dashboard/.next
+            # Named volume: compilation cache persists between container restarts (faster startup)
+            - dashboard_next_cache:/repo/apps/dashboard/.next
             - /repo/packages/contracts/node_modules
             # packages/contracts/dist will be built in container and synced to host
             # LatestDeployment.json is mounted from host (read-only)
@@ -77,7 +81,11 @@ services:
             - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
             - ETHERSCAN_BASE=${ETHERSCAN_BASE:-https://sepolia.etherscan.io}
             - ART_SENSE_FACTORY_ADDRESS=${ART_SENSE_FACTORY_ADDRESS:-}
-            - AUDIT_LOG_API_KEY=${AUDIT_LOG_API_KEY:-}
+            # JWT auth – server-side secret (runtime only, never build arg)
+            - JWT_SECRET=${JWT_SECRET}
+            # Bootstrap: seed tamamlandıktan sonra kaldırılabilir
+            - INITIAL_ADMIN_ADDRESS=${INITIAL_ADMIN_ADDRESS:-}
+            - INITIAL_ADMIN_LABEL=${INITIAL_ADMIN_LABEL:-}
             # Alchemy Notify API (Custom webhook variable güncelleme)
             - ALCHEMY_NOTIFY_TOKEN=${ALCHEMY_NOTIFY_TOKEN:-}
             - ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME=${ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME:-artsenseAddresses}
@@ -115,3 +123,4 @@ services:
 
 volumes:
     postgres_data:
+    dashboard_next_cache:

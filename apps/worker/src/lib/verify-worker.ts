@@ -12,8 +12,7 @@
  * Verifier loop startVerifyWorker() ile başlatılır; index.ts'den çağrılır.
  */
 
-import { createPublicClient, http, encodeAbiParameters, keccak256 } from "viem";
-import { getTransaction } from "viem/actions";
+import { encodeAbiParameters, keccak256 } from "viem";
 import { decodeFunctionData, type Abi } from "viem";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -33,11 +32,22 @@ import {
 	isAlreadyVerified,
 } from "./etherscan-client.js";
 import { createAlert } from "./alert.js";
-import { getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
+import { getWorkerNetwork } from "./config.js";
+import {
+	fetchTransactionFromEtherscan,
+	fetchCodeFromEtherscan,
+} from "./etherscan-logs-client.js";
 
 // ---------------------------------------------------------------------------
 // Template yükleme
 // ---------------------------------------------------------------------------
+
+interface ImmutableRef {
+	/** Deployed bytecode içindeki immutable değerin başlangıç byte ofseti */
+	start: number;
+	/** Immutable değerin byte uzunluğu (genellikle 32) */
+	length: number;
+}
 
 interface VerifyTemplate {
 	contractName: string;
@@ -49,7 +59,18 @@ interface VerifyTemplate {
 	licenseType: string;
 	codeFormat: "solidity-single-file" | "solidity-standard-json-input";
 	sourceCode: string;
+	/**
+	 * keccak256 of the runtime bytecode with immutable positions zeroed.
+	 * Matches forge artifact deployedBytecode.object (which has zeros at immutable slots).
+	 * Use maskImmutables() before comparing against deployed bytecode.
+	 */
 	deployedBytecodeHash: string;
+	/**
+	 * Byte positions of immutable variables in the deployed bytecode.
+	 * Extracted from forge artifact deployedBytecode.immutableReferences.
+	 * Required to normalize deployed bytecode before hash comparison.
+	 */
+	immutableReferences?: ImmutableRef[];
 	constructorAbi: Array<{
 		type: string;
 		inputs: Array<{ name: string; type: string; components?: unknown[] }>;
@@ -129,8 +150,40 @@ function encodeConstructorArgs(rawArgs: RawArgs, template: VerifyTemplate): stri
 // ---------------------------------------------------------------------------
 
 /**
+ * Gnosis Safe execTransaction selector.
+ * Safe üzerinden deploy edilmiş kontratların outer tx'i bu selector ile başlar.
+ * Outer tx decode edilip inner `data` alanı çıkartılır, sonra Factory ABI ile decode edilir.
+ */
+const SAFE_EXEC_TX_SELECTOR = "0x6a761202";
+
+const SAFE_EXEC_TX_ABI = [
+	{
+		name: "execTransaction",
+		type: "function",
+		stateMutability: "payable",
+		inputs: [
+			{ name: "to", type: "address" },
+			{ name: "value", type: "uint256" },
+			{ name: "data", type: "bytes" },
+			{ name: "operation", type: "uint8" },
+			{ name: "safeTxGas", type: "uint256" },
+			{ name: "baseGas", type: "uint256" },
+			{ name: "gasPrice", type: "uint256" },
+			{ name: "gasToken", type: "address" },
+			{ name: "refundReceiver", type: "address" },
+			{ name: "signatures", type: "bytes" },
+		],
+		outputs: [{ name: "success", type: "bool" }],
+	},
+] as const;
+
+/**
  * Factory tx hash'inden InitParams struct'ını decode eder.
  * Backfill senaryosunda constructorArgsRaw yokken kullanılır.
+ * Etherscan proxy eth_getTransactionByHash — createPublicClient/getTransaction kaldırıldı.
+ *
+ * Safe multisig desteği: tx Gnosis Safe execTransaction ise inner `data` alanı
+ * çıkartılır ve Factory ABI ile decode edilir.
  */
 async function decodeConstructorArgsFromTx(
 	txHash: string,
@@ -143,14 +196,29 @@ async function decodeConstructorArgsFromTx(
 	}
 
 	try {
-		const rpcUrl = getRpcUrl();
-		const client = createPublicClient({ chain: getWorkerChain(), transport: http(rpcUrl) });
-		const tx = await getTransaction(client, { hash: txHash as `0x${string}` });
+		const tx = await fetchTransactionFromEtherscan(chainId, txHash);
 		if (!tx?.input) return null;
+
+		let callData = tx.input as `0x${string}`;
+
+		// Gnosis Safe multisig üzerinden deploy: execTransaction inner data'sını çıkart
+		if (callData.startsWith(SAFE_EXEC_TX_SELECTOR)) {
+			console.log(`[verify-worker] Safe multisig tx detected (${SAFE_EXEC_TX_SELECTOR}); extracting inner call data…`);
+			const safeDecoded = decodeFunctionData({
+				abi: SAFE_EXEC_TX_ABI as Abi,
+				data: callData,
+			});
+			const innerData = (safeDecoded.args as unknown[])[2] as `0x${string}`;
+			if (!innerData || innerData === "0x") {
+				console.warn("[verify-worker] Safe tx inner data is empty; cannot decode constructor args");
+				return null;
+			}
+			callData = innerData;
+		}
 
 		const decoded = decodeFunctionData({
 			abi: factoryABI as Abi,
-			data: tx.input,
+			data: callData,
 		});
 
 		// createArtSense(InitParams p) → decoded.args[0] = InitParams struct
@@ -173,20 +241,48 @@ async function decodeConstructorArgsFromTx(
 // Bytecode verification (opsiyonel guard)
 // ---------------------------------------------------------------------------
 
+/**
+ * Deployed bytecode'daki immutable pozisyonlarını sıfırlar.
+ * Forge artifact'ta bu pozisyonlar zaten 0x00…00'dır; deployed bytecode'da ise
+ * constructor'dan gelen gerçek değerler (MAX_SUPPLY vb.) bulunur.
+ * Karşılaştırma öncesi her ikisi de aynı "maskelenmiş" forma getirilir.
+ */
+function maskImmutables(hexCode: string, refs: ImmutableRef[]): string {
+	if (refs.length === 0) return hexCode;
+	const prefix = hexCode.startsWith("0x") ? "0x" : "";
+	const hex = hexCode.startsWith("0x") ? hexCode.slice(2) : hexCode;
+	const buf = Buffer.from(hex, "hex");
+	for (const { start, length } of refs) {
+		buf.fill(0, start, start + length);
+	}
+	return prefix + buf.toString("hex");
+}
+
+/**
+ * Deployed bytecode hash'ini Etherscan proxy üzerinden doğrular.
+ * Etherscan proxy eth_getCode — createPublicClient/client.getCode kaldırıldı.
+ *
+ * immutableReferences: ArtSenseV3 gibi immutable state variable'ları olan
+ * kontratlar için her deployment farklı bytecode üretir (MAX_SUPPLY vb. baked-in).
+ * Bu nedenle karşılaştırma öncesi immutable pozisyonları sıfırlanır (maskImmutables).
+ * deployedBytecodeHash, forge artifact bytecode'unun (sıfırlı immutable'larla) hash'idir.
+ */
 async function verifyBytecodeHash(
 	artSenseAddress: string,
-	expectedHash: string,
+	template: VerifyTemplate,
 	chainId: number,
 ): Promise<boolean> {
 	try {
-		const rpcUrl = getRpcUrl();
-		const client = createPublicClient({ chain: getWorkerChain(), transport: http(rpcUrl) });
-		const code = await client.getCode({ address: artSenseAddress as `0x${string}` });
-		if (!code || code === "0x") return false;
-		const actualHash = keccak256(code);
-		if (actualHash !== expectedHash) {
+		const code = await fetchCodeFromEtherscan(chainId, artSenseAddress);
+		if (!code) return false;
+
+		const refs = template.immutableReferences ?? [];
+		const maskedCode = maskImmutables(code, refs);
+		const actualHash = keccak256(maskedCode as `0x${string}`);
+
+		if (actualHash !== template.deployedBytecodeHash) {
 			console.warn(
-				`[verify-worker] Bytecode mismatch for ${artSenseAddress}: expected ${expectedHash}, got ${actualHash}`,
+				`[verify-worker] Bytecode mismatch for ${artSenseAddress}: expected ${template.deployedBytecodeHash}, got ${actualHash}${refs.length > 0 ? ` (${refs.length} immutable positions masked)` : ""}`,
 			);
 			return false;
 		}
@@ -352,7 +448,7 @@ async function processJob(job: VerifyJobRow): Promise<void> {
 	}
 
 	// 4. Bytecode hash check (opsiyonel – mismatch varsa erken çık)
-	const bytecodeOk = await verifyBytecodeHash(artSenseAddress, template.deployedBytecodeHash, chainId);
+	const bytecodeOk = await verifyBytecodeHash(artSenseAddress, template, chainId);
 	if (!bytecodeOk) {
 		const lastError = "Deployed bytecode hash does not match template. Check compiler settings or template version.";
 		console.error(`${logPrefix} ❌ Bytecode hash mismatch; wrong template or contract. Skipping verify.`);

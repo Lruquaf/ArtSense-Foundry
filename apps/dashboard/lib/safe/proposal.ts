@@ -74,7 +74,8 @@ export async function proposeTransactionDirect(
 ): Promise<void> {
 	const safe = safeAddress.replace(/^[a-z]+:/i, ""); // strip chain prefix
 	const safeChecksummed = isAddress(safe) ? getAddress(safe) : safe;
-	const senderChecksummed = isAddress(senderAddress) ? getAddress(senderAddress.replace(/^[a-z]+:/i, "")) : senderAddress.replace(/^[a-z]+:/i, "");
+	const senderNormalized = senderAddress.replace(/^[a-z]+:/i, "");
+	const senderChecksummed = isAddress(senderNormalized) ? getAddress(senderNormalized) : senderNormalized;
 
 	const normalizedData = checksumTransactionData(safeTransactionData);
 

@@ -1,10 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import { prisma } from "@fragmented-art/db";
 
 const router = Router();
-const AUDIT_LOG_API_KEY = process.env.AUDIT_LOG_API_KEY;
 
 /** BigInt alanlarını string'e çevirir — JSON serialize için */
 function serializeAuditLog<T extends { blockNumber?: bigint | null; blockTimestamp?: bigint | null }>(log: T) {
@@ -15,7 +13,8 @@ function serializeAuditLog<T extends { blockNumber?: bigint | null; blockTimesta
 	};
 }
 
-// I-2: Rate limiting — IP bazlı, dakikada 100 istek (GET+POST+PATCH toplam)
+// Rate limiting — IP bazlı, dakikada 100 istek (GET+POST+PATCH toplam)
+// Auth: jwtAuthMiddleware server.ts'de bu router'dan önce uygulanır
 const auditLogRateLimiter = rateLimit({
 	windowMs: 60 * 1000,
 	max: 100,
@@ -24,46 +23,7 @@ const auditLogRateLimiter = rateLimit({
 	legacyHeaders: false,
 });
 
-function extractApiKey(req: Request): string | null {
-	const authHeader = req.header("authorization");
-	if (authHeader?.toLowerCase().startsWith("bearer ")) {
-		const bearerToken = authHeader.slice(7).trim();
-		return bearerToken || null;
-	}
-
-	const apiKeyHeader = req.header("x-api-key")?.trim();
-	return apiKeyHeader || null;
-}
-
-function safeEqual(left: string, right: string): boolean {
-	const leftBuffer = Buffer.from(left);
-	const rightBuffer = Buffer.from(right);
-	if (leftBuffer.length !== rightBuffer.length) {
-		return false;
-	}
-	return timingSafeEqual(leftBuffer, rightBuffer);
-}
-
 router.use(auditLogRateLimiter);
-router.use((req: Request, res: Response, next: NextFunction) => {
-	if (!AUDIT_LOG_API_KEY) {
-		console.error("[audit-log] AUDIT_LOG_API_KEY is missing; refusing requests");
-		return res.status(503).json({
-			success: false,
-			error: "Audit log API is not configured",
-		});
-	}
-
-	const providedApiKey = extractApiKey(req);
-	if (!providedApiKey || !safeEqual(providedApiKey, AUDIT_LOG_API_KEY)) {
-		return res.status(401).json({
-			success: false,
-			error: "Unauthorized",
-		});
-	}
-
-	next();
-});
 
 // POST /api/audit-log - Yeni Audit Log Kaydı
 router.post("/", async (req: Request, res: Response) => {

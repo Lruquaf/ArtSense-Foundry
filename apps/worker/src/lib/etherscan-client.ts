@@ -129,8 +129,12 @@ export async function submitVerification(
 
 	let json: { status: string; message: string; result: string };
 
+	// V2: chainid URL query parametresi olarak gönderilmeli
+	const postUrl = new URL(cfg.apiUrl);
+	postUrl.searchParams.set("chainid", String(chainId));
+
 	try {
-		const res = await fetch(cfg.apiUrl, {
+		const res = await fetch(postUrl.toString(), {
 			method: "POST",
 			headers: { "Content-Type": "application/x-www-form-urlencoded" },
 			body: body.toString(),
@@ -191,6 +195,7 @@ export async function checkVerificationStatus(
 	const apiKey = getApiKey(cfg);
 
 	const url = new URL(cfg.apiUrl);
+	url.searchParams.set("chainid", String(chainId));
 	url.searchParams.set("module", "contract");
 	url.searchParams.set("action", "checkverifystatus");
 	url.searchParams.set("guid", guid);
@@ -246,6 +251,7 @@ export async function isAlreadyVerified(
 	const apiKey = getApiKey(cfg);
 
 	const url = new URL(cfg.apiUrl);
+	url.searchParams.set("chainid", String(chainId));
 	url.searchParams.set("module", "contract");
 	url.searchParams.set("action", "getabi");
 	url.searchParams.set("address", contractAddress);

@@ -42,6 +42,7 @@ export {
 	getConstructorArgsForJob,
 	updateVerifyJobStatus,
 	getVerifyJobStatus,
+	resetVerifyJob,
 } from "./verify.js";
 export type {
 	VerifyStatus,
@@ -66,3 +67,16 @@ export type {
 	AlertType,
 	AlertSeverity,
 } from "./alerts.js";
+export {
+	getActiveAdmins,
+	getAdminByAddress,
+	isActiveAdmin,
+	getActiveAdminCount,
+	addAdminWallet,
+	deactivateAdminWallet,
+	createSiweNonce,
+	consumeSiweNonce,
+	cleanExpiredNonces,
+	bootstrapInitialAdmin,
+} from "./auth.js";
+export type { AdminWalletRow } from "./auth.js";

@@ -86,12 +86,20 @@ export const SAFE_CONFIG = {
 		| `0x${string}`
 		| undefined,
 
+	/**
+	 * Safe signer adresleri.
+	 *
+	 * Faz 8: NEXT_PUBLIC_SAFE_SIGNER_* env var'ları deprecated olarak işaretlendi.
+	 * Yeni kurulumlar için signer adresleri Settings > Admin Wallets sayfasından
+	 * DB'ye kaydedilir. Bu getter geriye uyumluluk amacıyla korunmaktadır.
+	 * Env var set edilmemişse (boş veya undefined) o signer atlanır.
+	 */
 	get SIGNERS(): `0x${string}`[] {
 		return [
-			process.env.NEXT_PUBLIC_SAFE_SIGNER_1 as `0x${string}` | undefined,
-			process.env.NEXT_PUBLIC_SAFE_SIGNER_2 as `0x${string}` | undefined,
-			process.env.NEXT_PUBLIC_SAFE_SIGNER_3 as `0x${string}` | undefined,
-		].filter((s): s is `0x${string}` => s !== undefined);
+			process.env.NEXT_PUBLIC_SAFE_SIGNER_1,
+			process.env.NEXT_PUBLIC_SAFE_SIGNER_2,
+			process.env.NEXT_PUBLIC_SAFE_SIGNER_3,
+		].filter((s): s is `0x${string}` => !!s && s.startsWith("0x"));
 	},
 
 	get THRESHOLD(): number {

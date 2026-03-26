@@ -10,6 +10,7 @@ import { useActiveWalletChain } from "thirdweb/react";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { ContractLabel } from "@/components/ContractLabel";
 import { StatCard } from "@/components/StatCard";
+import { V1DashboardPanel } from "@/components/V1DashboardPanel";
 import {
 	shortenAddress,
 	formatBool,
@@ -74,6 +75,8 @@ export default function Page() {
 	const { selectedContract } = useSelectedContract();
 	const chain = useActiveWalletChain();
 	const activeNetwork = chain ? getNetworkByChainId(chain.id) : getDefaultNetwork();
+
+	const isV1 = selectedContract?.contractType === "v1";
 
 	// Multicall ile tüm state'leri tek seferde oku
 	const {
@@ -151,6 +154,15 @@ export default function Page() {
 						Contract list is loading or no contract has been selected yet.
 					</p>
 				</div>
+			</main>
+		);
+	}
+
+	// V1 contract selected – show dedicated V1 dashboard
+	if (isV1) {
+		return (
+			<main className="mx-auto max-w-6xl px-4 py-10">
+				<V1DashboardPanel />
 			</main>
 		);
 	}

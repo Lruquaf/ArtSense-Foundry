@@ -21,6 +21,7 @@ export interface SelectedContract {
 	address: HexAddress;
 	name: string;
 	symbol: string;
+	contractType: "v3" | "v1";
 }
 
 type SelectedContractContextValue = {
@@ -40,6 +41,7 @@ function itemToSelected(item: ArtSenseContractItem): SelectedContract {
 		address: item.artsense,
 		name: item.name,
 		symbol: item.symbol,
+		contractType: item.contractType ?? "v3",
 	};
 }
 

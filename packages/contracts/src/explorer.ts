@@ -13,27 +13,20 @@ export interface ExplorerConfig {
 	apiKeyEnvVar: string;
 }
 
-/** Desteklenen chainId'ler için explorer konfigürasyonu */
+/**
+ * Desteklenen chainId'ler için explorer konfigürasyonu.
+ * apiUrl: Etherscan V2 unified endpoint — tüm isteklerde ?chainid=<ID> parametresi eklenmeli.
+ */
 export const EXPLORER_CONFIG: Record<number, ExplorerConfig> = {
 	1: {
-		apiUrl: "https://api.etherscan.io/api",
+		apiUrl: "https://api.etherscan.io/v2/api",
 		baseUrl: "https://etherscan.io",
 		apiKeyEnvVar: "ETHERSCAN_MAINNET_API_KEY",
 	},
 	11155111: {
-		apiUrl: "https://api-sepolia.etherscan.io/api",
+		apiUrl: "https://api.etherscan.io/v2/api",
 		baseUrl: "https://sepolia.etherscan.io",
 		apiKeyEnvVar: "ETHERSCAN_SEPOLIA_API_KEY",
-	},
-	8453: {
-		apiUrl: "https://api.basescan.org/api",
-		baseUrl: "https://basescan.org",
-		apiKeyEnvVar: "BASESCAN_MAINNET_API_KEY",
-	},
-	84532: {
-		apiUrl: "https://api-sepolia.basescan.org/api",
-		baseUrl: "https://sepolia.basescan.org",
-		apiKeyEnvVar: "BASESCAN_SEPOLIA_API_KEY",
 	},
 } as const;
 

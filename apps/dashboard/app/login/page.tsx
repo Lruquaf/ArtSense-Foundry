@@ -1,0 +1,211 @@
+"use client";
+
+/**
+ * Login Sayfası – SIWE (Sign-In With Ethereum)
+ *
+ * Akış:
+ * 1. Thirdweb ConnectButton ile cüzdan bağla
+ * 2. "Dashboard'a Giriş Yap" butonuna tıkla
+ * 3. GET /api/auth/challenge?address=... → SIWE mesajı al
+ * 4. account.signMessage(message) → imzala
+ * 5. POST /api/auth/verify { payload, signature } → JWT cookie set
+ * 6. /dashboard'a yönlendir
+ */
+
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ConnectButton, useActiveAccount } from "thirdweb/react";
+import { client } from "@/lib/client";
+
+interface SiwePayload {
+  message: string;
+  expiresAt: string;
+}
+
+export default function LoginPage() {
+  const searchParams = useSearchParams();
+  const account = useActiveAccount();
+
+  const [prefetchedChallenge, setPrefetchedChallenge] = useState<SiwePayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const didCheckSessionRef = useRef(false);
+
+  const hasConfigError = searchParams.get("config_error") === "1";
+
+  // Zaten oturum açıksa arka planda yönlendir.
+  // httpOnly cookie JS tarafından okunamaz; /api/auth/me ile kontrol gerekli.
+  // Form hemen gösterilir — redirect gelirse sayfa değişir.
+  useEffect(() => {
+    if (didCheckSessionRef.current) return;
+    didCheckSessionRef.current = true;
+    let cancelled = false;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => {
+        if (!cancelled && r.ok) {
+          const from = searchParams.get("from") ?? "/dashboard";
+          window.location.replace(from);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
+
+  // Cüzdan bağlanır bağlanmaz challenge'i hazırla (imza adımını hızlandırır).
+  useEffect(() => {
+    const address = account?.address?.toLowerCase();
+    if (!address) {
+      setPrefetchedChallenge(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(`/api/auth/challenge?address=${address}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        setPrefetchedChallenge((data as { payload?: SiwePayload }).payload ?? null);
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [account?.address]);
+
+  const handleSignIn = async () => {
+    if (!account) return;
+    const address = account.address.toLowerCase();
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // 1. Challenge al
+      let payload = prefetchedChallenge;
+      if (!payload || new Date(payload.expiresAt).getTime() <= Date.now()) {
+        const challengeRes = await fetch(`/api/auth/challenge?address=${address}`);
+        if (!challengeRes.ok) {
+          throw new Error("Challenge alinamadi");
+        }
+        const data = await challengeRes.json();
+        payload = (data as { payload?: SiwePayload }).payload ?? null;
+      }
+      if (!payload) throw new Error("Challenge alinamadi");
+
+      // 2. Mesajı imzala
+      const signature = await account.signMessage({
+        message: payload.message,
+      });
+
+      // 3. Verify – JWT cookie set edilir
+      const verifyRes = await fetch("/api/auth/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload, signature }),
+      });
+
+      if (!verifyRes.ok) {
+        const data = await verifyRes.json().catch(() => ({}));
+        throw new Error(
+          (data as { error?: string }).error ??
+            "Giriş başarısız. Bu adres yönetici listesinde olmayabilir.",
+        );
+      }
+
+      // 4. Yönlendir – router.push() Next.js cache'i temizlemez,
+      // httpOnly cookie'yi middleware hemen göremez. Tam sayfa navigasyonu gerekli.
+      const from = searchParams.get("from") ?? "/dashboard";
+      window.location.href = from;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Beklenmeyen bir hata oluştu");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-950 px-4">
+      <div className="w-full max-w-sm space-y-8">
+        {/* Logo / Başlık */}
+        <div className="text-center space-y-2">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/5 border border-white/10 mb-4">
+            <span className="text-3xl">🎨</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
+            ArtSense Dashboard
+          </h1>
+          <p className="text-sm text-gray-400">
+            Yönetici cüzdanınızla giriş yapın
+          </p>
+        </div>
+
+        {/* Sunucu Yapılandırma Hatası */}
+        {hasConfigError && (
+          <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+            <p className="text-xs text-red-400 font-semibold">Sunucu Yapılandırma Hatası</p>
+            <p className="text-xs text-red-400 mt-1">
+              JWT_SECRET env var eksik veya çok kısa. Sunucu loglarını kontrol edin.
+            </p>
+          </div>
+        )}
+
+        {/* Kart */}
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-5">
+          {/* Cüzdan Bağlantısı */}
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">
+              1. Cüzdan bağla
+            </p>
+            <div className="flex justify-center">
+              <ConnectButton
+                client={client}
+                connectModal={{ size: "compact" }}
+              />
+            </div>
+          </div>
+
+          {/* Giriş Butonu */}
+          {account && (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">
+                2. İmzala ve giriş yap
+              </p>
+              <button
+                onClick={handleSignIn}
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white text-gray-900 font-semibold rounded-xl hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
+              >
+                {loading ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-gray-400 border-t-gray-900 rounded-full animate-spin" />
+                    <span>İmzalanıyor…</span>
+                  </>
+                ) : (
+                  "Dashboard'a Giriş Yap"
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Hata Mesajı */}
+          {error && (
+            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+              <p className="text-xs text-red-400">{error}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Alt Bilgi */}
+        <p className="text-center text-xs text-gray-600">
+          Yalnızca yetkili admin cüzdanları giriş yapabilir.
+          <br />
+          İmzalama işlemi hiçbir işlem ücreti gerektirmez.
+        </p>
+      </div>
+    </div>
+  );
+}

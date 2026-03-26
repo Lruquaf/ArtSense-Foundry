@@ -200,6 +200,38 @@ model AddressBook {
   @@map("address_book")
 }
 
+/// Dashboard ve Worker API'sine erişim yetkisi olan cüzdan adresleri.
+/// AUDIT_LOG_API_KEY'in yerini alan dinamik admin listesi.
+model AdminWallet {
+  id            String    @id @default(uuid())
+  address       String    @unique @db.VarChar(42)  // lowercase 0x adres
+  label         String    @db.VarChar(100)          // gorunen isim (orn. "Yavuz - Signer 1")
+  addedBy       String?   @db.VarChar(42)           // ekleyen admin adresi (bootstrap için null)
+  isActive      Boolean   @default(true)
+  deactivatedAt DateTime?
+  deactivatedBy String?   @db.VarChar(42)           // kaldıran admin adresi
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([address, isActive])
+  @@map("admin_wallets")
+}
+
+/// SIWE login akışında nonce replay saldırısını önlemek için.
+/// Her nonce tek kullanımlık ve 5 dakika geçerli.
+model SiweNonce {
+  id        String    @id @default(uuid())
+  address   String    @db.VarChar(42)   // hangi adres için üretildi (lowercase)
+  nonce     String    @unique           // rastgele string (16+ karakter)
+  expiresAt DateTime                    // üretimden 5 dakika sonra
+  usedAt    DateTime?                   // kullanıldıktan sonra işaretlenir (cleanup için)
+  createdAt DateTime  @default(now())
+
+  @@index([address])
+  @@index([expiresAt])
+  @@map("siwe_nonces")
+}
+
 /// Frontend tabanlı işlem geçmişi için audit log tablosu
 model AuditLog {
   id                String   @id @default(uuid())

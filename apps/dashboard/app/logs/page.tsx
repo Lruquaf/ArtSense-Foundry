@@ -34,15 +34,15 @@ export default function LogsPage() {
 		offset: page * PAGE_SIZE,
 		from,
 		to,
-		status: statusFilter || undefined,
-		mode: modeFilter || undefined,
+		status: (statusFilter || undefined) as "pending" | "success" | "fail" | undefined,
+		mode: (modeFilter || undefined) as "eoa" | "safe" | undefined,
 		orderBy: "createdAt",
 		order: "desc",
 		enablePolling: false,
 	});
 
 	const totalPages = Math.ceil(total / PAGE_SIZE);
-	const hasFilters = contractAddress || fromDate || toDate || statusFilter || modeFilter;
+	const hasFilters = !!(contractAddress || fromDate || toDate || statusFilter || modeFilter);
 
 	const clearFilters = useCallback(() => {
 		setContractAddress("");

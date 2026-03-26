@@ -9,11 +9,15 @@
 import type { ParsedEvent } from "@fragmented-art/db";
 import { getKnownContract } from "@fragmented-art/db";
 import { createAlert } from "./alert.js";
+import { getArtSenseV1Address } from "./config.js";
 
 const REFUND_SPIKE_THRESHOLD = 5;
 const PROCEEDS_PAID_SPIKE_THRESHOLD = 10;
 const SPIKE_WINDOW_MS = 60 * 1000; // 1 dakika
 const PURCHASED_AMOUNT_THRESHOLD = 5;
+
+// ArtSenseV1: Web2 refund spike eşiği (V3'ten bağımsız, aynı değer)
+const V1_WEB2_REFUND_SPIKE_THRESHOLD = 5;
 
 /** Kontrat bazlı spike durumu */
 interface ContractSpikeState {
@@ -26,6 +30,8 @@ interface ContractSpikeState {
 /** contractAddress (lowercase) → spike state */
 const refundSpikeByContract = new Map<string, ContractSpikeState>();
 const proceedsPaidSpikeByContract = new Map<string, ContractSpikeState>();
+/** ArtSenseV1 Web2UserRefunded spike takibi */
+const v1Web2RefundSpikeByContract = new Map<string, ContractSpikeState>();
 
 /**
  * Verilen kontrat için spike state'i döner; yoksa oluşturur.
@@ -103,8 +109,11 @@ export async function checkEventAlert(
 	const txHash = typeof transactionHash === "string" ? transactionHash : String(transactionHash);
 
 	const known = await getKnownContract(contractAddress);
-	const contractName = known?.name ?? "ArtSenseV3";
-	const contractSymbol = known?.symbol ?? null;
+	// V1 is not in known_contracts (factory-deployed V3 only) — identify it by address
+	const v1Address = getArtSenseV1Address();
+	const isV1 = !!v1Address && contractAddress.toLowerCase() === v1Address.toLowerCase();
+	const contractName = known?.name ?? (isV1 ? "ArtSenseV1" : "ArtSense");
+	const contractSymbol = known?.symbol ?? (isV1 ? "ASV1" : null);
 
 	const baseMeta: Record<string, unknown> = {
 		eventType: type,
@@ -249,15 +258,19 @@ export async function checkEventAlert(
 			break;
 		}
 		case "MaxPerWalletUpdated": {
+			// V3: previousMaxPerWallet / newMaxPerWallet
+			// V1: oldLimit / newLimit
+			const prevLimit = args.previousMaxPerWallet ?? args.oldLimit;
+			const nextLimit = args.newMaxPerWallet ?? args.newLimit;
 			await createAlert({
 				type: "event_admin",
 				severity: "medium",
 				code: "max_per_wallet_updated",
-				message: "Cüzdan başına maksimum mint limiti güncellendi",
+				message: `Cüzdan başına maksimum mint limiti güncellendi: ${prevLimit ?? "?"} → ${nextLimit ?? "?"}`,
 				metadata: {
 					...baseMeta,
-					previousMaxPerWallet: (args as Record<string, unknown>).previousMaxPerWallet,
-					newMaxPerWallet: (args as Record<string, unknown>).newMaxPerWallet,
+					previousMaxPerWallet: prevLimit,
+					newMaxPerWallet: nextLimit,
 					args,
 				},
 			});
@@ -339,6 +352,139 @@ export async function checkEventAlert(
 					...baseMeta,
 					previousOwner,
 					newOwner,
+				},
+			});
+			break;
+		}
+
+		// ─── ArtSenseV1 olayları ───────────────────────────────────────────────
+
+		case "OwnershipTransferStarted": {
+			// Ownable2Step: sahiplik devri başlatıldı, henüz kabul edilmedi
+			const previousOwner = args.previousOwner;
+			const newOwner = args.newOwner;
+			await createAlert({
+				type: "event_security",
+				severity: "high",
+				code: "ownership_transfer_started",
+				message: `Sahiplik devri başlatıldı: ${String(previousOwner)} → ${String(newOwner)} (henüz onaylanmadı)`,
+				metadata: { ...baseMeta, previousOwner, newOwner },
+			});
+			break;
+		}
+
+		case "Web2UserMinted": {
+			const to = args.to;
+			const quantity = parseAmount(args.quantity);
+			const fromRefunded = parseAmount(args.fromRefunded);
+			const fromMint = parseAmount(args.fromMint);
+			await createAlert({
+				type: "event_sales",
+				severity: "low",
+				code: "web2_user_minted",
+				message: `Web2 kullanıcısına ${quantity} token dağıtıldı${to ? ` → ${String(to).substring(0, 10)}...` : ""}${fromRefunded > 0 ? ` (${fromRefunded} refunded'dan)` : ""}`,
+				metadata: { ...baseMeta, to, quantity, fromRefunded, fromMint },
+			});
+			break;
+		}
+
+		case "Web2UserRefunded": {
+			// Spike tespiti: kısa sürede çok fazla iade → yüksek öncelikli alert
+			const refundedUser = args.user;
+			const refundedTokenId = args.tokenId;
+			const now = Date.now();
+			const v1RefundState = getSpikeState(v1Web2RefundSpikeByContract, contractAddress);
+			v1RefundState.timestamps.push(now);
+
+			if (
+				v1RefundState.timestamps.length > V1_WEB2_REFUND_SPIKE_THRESHOLD &&
+				now - v1RefundState.lastSpikeAlertAt > SPIKE_WINDOW_MS
+			) {
+				v1RefundState.lastSpikeAlertAt = now;
+				await createAlert({
+					type: "event_sales",
+					severity: "high",
+					code: "v1_web2_refund_spike",
+					message: `Web2 iade spike: ${v1RefundState.timestamps.length} iade son 1 dakikada`,
+					metadata: { ...baseMeta, count: v1RefundState.timestamps.length, windowMinutes: 1 },
+				});
+			} else {
+				await createAlert({
+					type: "event_sales",
+					severity: "medium",
+					code: "web2_user_refunded",
+					message: `Web2 iade: token #${String(refundedTokenId)}${refundedUser ? ` ← ${String(refundedUser).substring(0, 10)}...` : ""}`,
+					metadata: { ...baseMeta, user: refundedUser, tokenId: refundedTokenId },
+				});
+			}
+			break;
+		}
+
+		case "AuctionFullySettledUpdated": {
+			const newSettledValue = args.newValue === true || args.newValue === "true";
+			const oldSettledValue = args.oldValue === true || args.oldValue === "true";
+			if (newSettledValue) {
+				// Müzayede tamamlandı: kritik — tüm metadata güncellenmeli
+				await createAlert({
+					type: "event_admin",
+					severity: "critical",
+					code: "auction_fully_settled",
+					message: "Müzayede tamamen tamamlandı (auctionFullySettled = true) — tüm token metadata'ları settled URI'ya geçti",
+					metadata: { ...baseMeta, oldValue: oldSettledValue, newValue: newSettledValue },
+				});
+			} else {
+				// Settlement geri alındı: beklenmedik durum
+				await createAlert({
+					type: "event_admin",
+					severity: "high",
+					code: "auction_settlement_reverted",
+					message: "Settlement bayrağı geri alındı (auctionFullySettled = false) — token metadata'ları unsettled URI'ya döndü",
+					metadata: { ...baseMeta, oldValue: oldSettledValue, newValue: newSettledValue },
+				});
+			}
+			break;
+		}
+
+		case "AuctionPaymentStatusUpdated": {
+			const tokenOwner = args.tokenOwner;
+			const paymentCount = parseAmount(args.paymentCount);
+			await createAlert({
+				type: "event_admin",
+				severity: "low",
+				code: "auction_payment_status_updated",
+				message: `Ödeme durumu güncellendi: ${paymentCount} token${tokenOwner ? ` — ${String(tokenOwner).substring(0, 10)}...` : ""}`,
+				metadata: { ...baseMeta, tokenOwner, paymentCount },
+			});
+			break;
+		}
+
+		case "TokenURIsUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "medium",
+				code: "token_uris_updated",
+				message: "Token URI'leri güncellendi (unsettled ve/veya settled)",
+				metadata: {
+					...baseMeta,
+					oldUnsettled: args.oldUnsettled,
+					newUnsettled: args.newUnsettled,
+					oldSettled: args.oldSettled,
+					newSettled: args.newSettled,
+				},
+			});
+			break;
+		}
+
+		case "ContractURIUpdated": {
+			await createAlert({
+				type: "event_admin",
+				severity: "low",
+				code: "contract_uri_updated",
+				message: "Kontrat metadata URI'si güncellendi",
+				metadata: {
+					...baseMeta,
+					oldContractURI: args.oldContractURI,
+					newContractURI: args.newContractURI,
 				},
 			});
 			break;

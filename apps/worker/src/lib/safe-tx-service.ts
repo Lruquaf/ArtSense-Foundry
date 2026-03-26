@@ -33,8 +33,8 @@ interface SafeMultisigTxResponse {
  * Safe Transaction Service API:
  *   GET /v1/multisig-transactions/?transaction_hash={onChainTxHash}
  *
- * Timeout: 5 saniye. Herhangi bir hata durumunda null döner.
- * Çağıran taraf null dönüşünü RPC fallback olarak ele almalıdır.
+ * 429 veya 5xx durumunda 2 kez retry (1s, 2s backoff).
+ * Timeout: istek başına 5 saniye. Herhangi bir hata durumunda null döner.
  */
 export async function getSafeTxHashFromOnChainTx(
 	onChainTxHash: string,
@@ -42,31 +42,53 @@ export async function getSafeTxHashFromOnChainTx(
 	const baseUrl = getSafeTxServiceBaseUrl();
 	const url = `${baseUrl}/v1/multisig-transactions/?transaction_hash=${onChainTxHash.toLowerCase()}`;
 
-	try {
-		const res = await fetch(url, {
-			signal: AbortSignal.timeout(5_000),
-			headers: { Accept: "application/json" },
-		});
+	const MAX_ATTEMPTS = 3;
 
-		if (!res.ok) {
-			console.warn(`[safe-tx-service] GET returned ${res.status} for txHash: ${onChainTxHash}`);
+	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+		try {
+			const res = await fetch(url, {
+				signal: AbortSignal.timeout(5_000),
+				headers: { Accept: "application/json" },
+			});
+
+			if (res.status === 429 || res.status >= 500) {
+				const waitMs = attempt * 1_000;
+				console.warn(
+					`[safe-tx-service] GET returned ${res.status} for txHash: ${onChainTxHash} — retrying in ${waitMs}ms (attempt ${attempt}/${MAX_ATTEMPTS})`,
+				);
+				if (attempt < MAX_ATTEMPTS) {
+					await new Promise((r) => setTimeout(r, waitMs));
+					continue;
+				}
+				return null;
+			}
+
+			if (!res.ok) {
+				console.warn(`[safe-tx-service] GET returned ${res.status} for txHash: ${onChainTxHash}`);
+				return null;
+			}
+
+			const json = (await res.json()) as SafeMultisigTxResponse;
+			const safeTxHash = json.results?.[0]?.safeTxHash;
+
+			if (!safeTxHash) {
+				console.warn(`[safe-tx-service] No safeTxHash found for on-chain txHash: ${onChainTxHash}`);
+				return null;
+			}
+
+			return safeTxHash.toLowerCase();
+		} catch (err) {
+			if (attempt < MAX_ATTEMPTS) {
+				await new Promise((r) => setTimeout(r, attempt * 1_000));
+				continue;
+			}
+			console.warn(
+				"[safe-tx-service] getSafeTxHashFromOnChainTx failed:",
+				err instanceof Error ? err.message : err,
+			);
 			return null;
 		}
-
-		const json = (await res.json()) as SafeMultisigTxResponse;
-		const safeTxHash = json.results?.[0]?.safeTxHash;
-
-		if (!safeTxHash) {
-			console.warn(`[safe-tx-service] No safeTxHash found for on-chain txHash: ${onChainTxHash}`);
-			return null;
-		}
-
-		return safeTxHash.toLowerCase();
-	} catch (err) {
-		console.warn(
-			"[safe-tx-service] getSafeTxHashFromOnChainTx failed:",
-			err instanceof Error ? err.message : err,
-		);
-		return null;
 	}
+
+	return null;
 }

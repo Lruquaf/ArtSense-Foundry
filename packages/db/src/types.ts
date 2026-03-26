@@ -1,5 +1,6 @@
 // Event types (DB model uyumlu)
 export type EventType =
+	// ─── ArtSenseV3 events ───────────────────────────────────────────────────
 	| "Transfer" // ERC721 Transfer event (tokenId bilgisi için önemli)
 	| "Purchased"
 	| "Refunded"
@@ -22,7 +23,15 @@ export type EventType =
 	| "RoleGranted"
 	| "RoleRevoked"
 	| "RoleAdminChanged"
-	| "ArtSenseCreated"; // Factory: yeni kontrat deploy
+	| "ArtSenseCreated" // Factory: yeni kontrat deploy
+	// ─── ArtSenseV1 events ───────────────────────────────────────────────────
+	| "Web2UserMinted"              // Kullanıcıya token dağıtıldı
+	| "Web2UserRefunded"            // Token iade alındı
+	| "AuctionFullySettledUpdated"  // Müzayede tamamlandı bayrağı değişti
+	| "AuctionPaymentStatusUpdated" // Cüzdan ödeme durumu güncellendi
+	| "BatchMetadataUpdate"         // EIP-4906: toplu metadata güncelleme
+	| "OwnershipTransferStarted"    // Ownable2Step: devir başlatıldı
+	| "ConsecutiveTransfer";        // ERC721A: toplu mint için optimize transfer
 
 /** V3 event grouping metadata – DB'de groupPrimaryId, parentEventId, groupOrder olarak saklanır */
 export interface EventGroupMetadata {

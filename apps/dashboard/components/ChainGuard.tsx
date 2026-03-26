@@ -3,10 +3,25 @@
 import { useActiveWalletChain } from "thirdweb/react";
 import { getNetworkByChainId } from "@/lib/config/network";
 import { SAFE_CONFIG } from "@/lib/safe/config";
+import { useAuth } from "@/lib/hooks/useAuth";
 
+/**
+ * ChainGuard – Yanlış ağ uyarısı.
+ *
+ * Yalnızca kimliği doğrulanmış (authenticated) kullanıcılara gösterilir.
+ * Kullanıcı henüz giriş yapmamışsa uyarı atlanır (middleware zaten /login'e yönlendirir).
+ */
 export function ChainGuard({ children }: { children: React.ReactNode }) {
+	const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 	const chain = useActiveWalletChain();
 
+	// Auth yükleniyorsa veya authenticated değilse → çocukları doğrudan render et
+	// (middleware zaten login koruması yapıyor; burada ekstra engel oluşturma)
+	if (isAuthLoading || !isAuthenticated) {
+		return <>{children}</>;
+	}
+
+	// Wallet bağlı değilse → çocukları render et
 	if (!chain) return <>{children}</>;
 
 	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);

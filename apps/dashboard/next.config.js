@@ -9,6 +9,10 @@ const nextConfig = {
 	output: "standalone",
 	outputFileTracingRoot: path.join(__dirname, "../../"),
 	transpilePackages: ["@fragmented-art/contracts"],
+	serverExternalPackages: ["@fragmented-art/db", "@prisma/client", "prisma"],
+	experimental: {
+		optimizePackageImports: ["thirdweb", "viem", "ethers", "@tanstack/react-query"],
+	},
 	// Allow runtime environment variables in Docker
 	// NEXT_PUBLIC_CONTRACT_ADDRESS removed - using LatestDeployment.json instead
 	env: {
@@ -18,6 +22,20 @@ const nextConfig = {
 		// NEXT_PUBLIC_CONTRACT_ADDRESS removed - LatestDeployment.json is the single source of truth
 	},
 	webpack: (config, { isServer, webpack }) => {
+		// @fragmented-art/contracts içindeki JSON importları pnpm symlink nedeniyle
+		// .pnpm store'un gerçek yolundan resolve edilir ve kırılır.
+		// NormalModuleReplacementPlugin ile bu importları mutlak yola yönlendiriyoruz.
+		config.plugins.push(
+			new webpack.NormalModuleReplacementPlugin(
+				/[/\\]foundry[/\\]LatestDeployment\.json/,
+				path.resolve(__dirname, "../../foundry/LatestDeployment.json")
+			),
+			new webpack.NormalModuleReplacementPlugin(
+				/[/\\]foundry[/\\]ArtSenseV1Deployment\.json/,
+				path.resolve(__dirname, "../../foundry/ArtSenseV1Deployment.json")
+			)
+		);
+
 		// pino-pretty is Node-only (WalletConnect/thirdweb); stub for browser
 		if (!isServer) {
 			config.resolve.alias = {
@@ -31,6 +49,22 @@ const nextConfig = {
 				)
 			);
 		}
+
+		// Dev watch invalidation'i daralt:
+		// - worker/build çıktıları dashboard'ı gereksiz yere tekrar derletmesin
+		// - tsbuildinfo churn'i HMR compile dalgaları üretmesin
+		config.watchOptions = {
+			...(config.watchOptions || {}),
+			ignored: [
+				"**/.git/**",
+				"**/node_modules/**",
+				"**/.next/**",
+				"**/dist/**",
+				"**/*.tsbuildinfo",
+				"**/apps/worker/**",
+				"**/infra/**",
+			],
+		};
 		return config;
 	},
 };

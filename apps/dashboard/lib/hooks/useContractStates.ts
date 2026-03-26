@@ -65,6 +65,8 @@ export function useContractStates(options?: UseContractStatesOptions) {
 	const { selectedContract } = useSelectedContract();
 
 	const contractAddress = options?.address ?? selectedContract?.address;
+	// V1 has a different ABI — V3 multicall reads must not fire against a V1 address
+	const isV1Selected = !options?.address && selectedContract?.contractType === "v1";
 	const network = getDefaultNetwork();
 	const rpcUrl = network.rpcUrl;
 
@@ -75,7 +77,7 @@ export function useContractStates(options?: UseContractStatesOptions) {
 			contractAddress ?? "none",
 			network.id,
 		],
-		enabled: !!contractAddress,
+		enabled: !!contractAddress && !isV1Selected,
 		queryFn: async (): Promise<ContractStates> => {
 			if (!contractAddress)
 				throw new Error("Contract address is required");

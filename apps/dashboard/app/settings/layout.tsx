@@ -1,11 +1,17 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 const settingsTabs = [
 	{ href: "/settings/address-book", label: "Address Book" },
+	{ href: "/settings/admin-wallets", label: "Admin Wallets" },
 ];
 
 export default function SettingsLayout({ children }: { children: ReactNode }) {
+	const pathname = usePathname();
+
 	return (
 		<div className="mx-auto max-w-5xl px-4 py-8">
 			<div className="mb-6">
@@ -18,16 +24,23 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
 				{/* Sidebar nav */}
 				<nav className="w-44 shrink-0">
 					<ul className="space-y-1">
-						{settingsTabs.map((tab) => (
-							<li key={tab.href}>
-								<Link
-									href={tab.href}
-									className="flex items-center rounded-md px-3 py-2 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-								>
-									{tab.label}
-								</Link>
-							</li>
-						))}
+						{settingsTabs.map((tab) => {
+							const isActive = pathname.startsWith(tab.href);
+							return (
+								<li key={tab.href}>
+									<Link
+										href={tab.href}
+										className={`flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+											isActive
+												? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+												: "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+										}`}
+									>
+										{tab.label}
+									</Link>
+								</li>
+							);
+						})}
 					</ul>
 				</nav>
 				{/* Content */}

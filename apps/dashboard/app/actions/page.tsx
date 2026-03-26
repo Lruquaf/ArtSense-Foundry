@@ -1,23 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { ConnectButton } from "thirdweb/react";
 import { createWallet } from "thirdweb/wallets";
 import { getClient } from "@/lib/web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
 import { ContractLabel } from "@/components/ContractLabel";
-import { CategorySection } from "@/components/tx-builder/CategorySection";
-import { TransactionHistoryWidget } from "@/components/tx-builder/TransactionHistoryWidget";
-import {
-	getAllCategories,
-	getFunctionsByCategory,
-} from "@/lib/tx-builder/functions";
-import { SafeProposalList } from "@/components/tx-builder/SafeProposalList";
 import { useSafeProposals } from "@/lib/hooks";
 import { getNetworkByChainId } from "@/lib/config/network";
 import { SAFE_CONFIG } from "@/lib/safe/config";
 
-// Configure wallets - only external wallets, no social login
 const wallets = [
 	createWallet("io.metamask"),
 	createWallet("com.coinbase.wallet"),
@@ -25,22 +18,35 @@ const wallets = [
 	createWallet("io.zerion.wallet"),
 ];
 
+const ActionsSections = dynamic(() => import("./ActionsSections"), {
+	ssr: false,
+	loading: () => (
+		<div className="rounded-xl border border-neutral-200 bg-white p-6 text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
+			Loading actions...
+		</div>
+	),
+});
+
 export default function ActionsPage() {
 	const account = useActiveAccount();
 	const chain = useActiveWalletChain();
 	const { selectedContract } = useSelectedContract();
-	const categories = getAllCategories();
+	const isV1 = selectedContract?.contractType === "v1";
+
 	const { proposals, isInitialLoading } = useSafeProposals();
 	const hasPendingSafeProposal =
 		!isInitialLoading &&
 		proposals.some(
-			(p) =>
-				p.to?.toLowerCase() === selectedContract?.address?.toLowerCase()
+			(p) => p.to?.toLowerCase() === selectedContract?.address?.toLowerCase()
 		);
 
-	// A-2: Dinamik zincir adı — getNetworkByChainId ile merkezi config'den
 	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);
 	const isWrongChain = account && chain && chain.id !== SAFE_CONFIG.CHAIN_ID;
+
+	const contractLabel = isV1 ? "ArtSenseV1 • Actions" : "ArtSenseV3 • Actions";
+	const contractDescription = isV1
+		? "Execute owner functions on the ArtSenseV1 contract (standalone, Ownable2Step)"
+		: "Execute owner functions on the ArtSenseV3 contract";
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -48,7 +54,12 @@ export default function ActionsPage() {
 				<div className="flex items-center justify-between">
 					<div>
 						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
-							<span>ArtSenseV3 • Actions • {expectedNetwork.label}</span>
+							<span>{contractLabel} • {expectedNetwork.label}</span>
+							{isV1 && (
+								<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+									V1
+								</span>
+							)}
 							{selectedContract && (
 								<ContractLabel
 									address={selectedContract.address}
@@ -60,24 +71,22 @@ export default function ActionsPage() {
 						</div>
 						<h1 className="mt-2 text-3xl font-semibold">Actions</h1>
 						<p className="text-sm text-neutral-600 mt-1 dark:text-neutral-400">
-							Execute owner functions on the ArtSenseV3 contract
+							{contractDescription}
 						</p>
 					</div>
-				<div className="flex items-center gap-2">
-					<ConnectButton
-						client={getClient()}
-						wallets={wallets}
-						connectButton={{
-							label: account ? "Disconnect" : "Connect Wallet",
-							className: account
-								? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-300 !bg-white hover:!bg-neutral-50 dark:!border-neutral-700 dark:!bg-neutral-900 dark:hover:!bg-neutral-800 !transition-colors"
-								: "!py-2 !px-4 !text-sm !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !transition-colors",
-						}}
-					connectModal={{
-						showThirdwebBranding: false,
-					}}
-					/>
-				</div>
+					<div className="flex items-center gap-2">
+						<ConnectButton
+							client={getClient()}
+							wallets={wallets}
+							connectButton={{
+								label: account ? "Disconnect" : "Connect Wallet",
+								className: account
+									? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-300 !bg-white hover:!bg-neutral-50 dark:!border-neutral-700 dark:!bg-neutral-900 dark:hover:!bg-neutral-800 !transition-colors"
+									: "!py-2 !px-4 !text-sm !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !transition-colors",
+							}}
+							connectModal={{ showThirdwebBranding: false }}
+						/>
+					</div>
 				</div>
 			</header>
 
@@ -105,34 +114,11 @@ export default function ActionsPage() {
 				</div>
 			)}
 
-			{/* Top Section: Safe Proposals (1/2) + Transaction History (1/2) */}
-			<div className="mb-6 flex flex-col lg:flex-row lg:gap-6 items-stretch">
-				{/* Safe Proposals - flex-1 on desktop */}
-				<div className="w-full lg:flex-1 flex-shrink-0 min-w-0">
-					<SafeProposalList />
-				</div>
-
-				{/* Transaction History Widget - flex-1 on desktop */}
-				<div className="w-full lg:flex-1 flex-shrink-0 min-w-0 overflow-hidden">
-					<TransactionHistoryWidget />
-				</div>
-			</div>
-
-			{/* Bottom Section: Transaction Categories - Full width */}
-			<div className="space-y-3">
-				{categories.map((category) => {
-					const functions = getFunctionsByCategory(category);
-					return (
-						<CategorySection
-							key={category}
-							category={category}
-							functions={functions}
-							hasPendingSafeProposal={hasPendingSafeProposal}
-							isSafeProposalLoading={isInitialLoading}
-						/>
-					);
-				})}
-			</div>
+			<ActionsSections
+				isV1={isV1}
+				hasPendingSafeProposal={hasPendingSafeProposal}
+				isSafeProposalLoading={isInitialLoading}
+			/>
 		</main>
 	);
 }

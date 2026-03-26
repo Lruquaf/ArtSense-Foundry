@@ -255,6 +255,33 @@ export async function updateVerifyJobStatus(
 	}
 }
 
+/**
+ * FAILED_PERMANENT veya herhangi bir statüdeki VerifyJob'u PENDING'e sıfırlar.
+ * Yanlış template / bytecode mismatch gibi hatalar düzeltildikten sonra
+ * manual retry için kullanılır.
+ *
+ * @returns Güncellenen kayıt sayısı (0 = job bulunamadı)
+ */
+export async function resetVerifyJob(
+	chainId: number,
+	artSenseAddress: string,
+): Promise<number> {
+	const result = await prisma.verifyJob.updateMany({
+		where: {
+			chainId,
+			artSenseAddress: artSenseAddress.toLowerCase(),
+		},
+		data: {
+			status: "PENDING" satisfies VerifyStatus,
+			retryCount: 0,
+			etherscanGuid: null,
+			lastError: null,
+			nextRetryAt: null,
+		},
+	});
+	return result.count;
+}
+
 /** Belirli bir kontrat için VerifyJob durumunu döner (frontend için). */
 export async function getVerifyJobStatus(
 	chainId: number,

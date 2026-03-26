@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
-import { getArtSenseFactoryAddress, type HexAddress } from "@fragmented-art/contracts";
+import { getArtSenseFactoryAddress, getArtSenseV1Address, type HexAddress } from "@fragmented-art/contracts";
+import { getV1Network } from "@/lib/config/v1-network";
 import { getRpcUrl } from "@/lib/config/network";
 
 export interface ArtSenseContractItem {
@@ -13,6 +14,8 @@ export interface ArtSenseContractItem {
 	name: string;
 	symbol: string;
 	deployedAt: number;
+	/** "v1" for the fixed ArtSenseV1 contract; "v3" (default) for factory-deployed contracts */
+	contractType?: "v3" | "v1";
 }
 
 const STORAGE_KEY = "selectedContractAddress";
@@ -116,6 +119,24 @@ function useIsEventsOrFactoryPage(): boolean {
 	return pathname === "/events" || pathname.startsWith("/events/") || pathname === "/factory" || pathname.startsWith("/factory/");
 }
 
+/** Inject fixed ArtSenseV1 entry at the end of the list (if configured in deployment JSON). */
+function appendV1Entry(list: ArtSenseContractItem[]): ArtSenseContractItem[] {
+	const v1Address = getArtSenseV1Address(getV1Network());
+	if (!v1Address) return list;
+	// Don't duplicate if already present (e.g. also in known-contracts)
+	if (list.some((c) => c.artsense.toLowerCase() === v1Address.toLowerCase())) return list;
+	return [
+		...list,
+		{
+			artsense: v1Address,
+			name: "ArtSenseV1",
+			symbol: "ASV1",
+			deployedAt: 0,
+			contractType: "v1" as const,
+		},
+	];
+}
+
 export function useArtSenseContractList() {
 	const queryClient = useQueryClient();
 	const isEventsOrFactoryPage = useIsEventsOrFactoryPage();
@@ -123,8 +144,8 @@ export function useArtSenseContractList() {
 		queryKey: ["artsense-contract-list"],
 		queryFn: async (): Promise<ArtSenseContractItem[]> => {
 			const fromApi = await fetchKnownContractsFromApi();
-			if (fromApi != null && fromApi.length > 0) return fromApi;
-			return fetchArtSenseList();
+			const base = (fromApi != null && fromApi.length > 0) ? fromApi : await fetchArtSenseList();
+			return appendV1Entry(base);
 		},
 		staleTime: 60_000,
 	});

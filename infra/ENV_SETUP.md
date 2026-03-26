@@ -39,9 +39,6 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 # Dashboard server-side route handler'larının worker container'a erişimi için
 WORKER_API_URL=http://worker:3000
 
-# Dashboard (proxy) ve Worker (audit-log route) arasında paylaşılan secret
-AUDIT_LOG_API_KEY=replace-with-a-long-random-secret
-
 # Safe Transaction Service API key (yalnızca server-side)
 SAFE_API_KEY=your_safe_builder_api_key
 
@@ -147,7 +144,6 @@ NEXT_PUBLIC_API_URL=http://localhost:3000
 - `${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY}` → Worker container
 - `${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY}` → Worker container
 - `${WORKER_API_URL}` → Dashboard container (server-side proxy -> worker)
-- `${AUDIT_LOG_API_KEY}` → Dashboard + Worker container
 - `${SAFE_API_KEY}` → Dashboard container (Safe proxy)
 - `${DATABASE_URL}` → Worker container (otomatik oluşturulur: `postgresql://artsense:${POSTGRES_PASSWORD}@postgres:5432/artsense_dev`)
 

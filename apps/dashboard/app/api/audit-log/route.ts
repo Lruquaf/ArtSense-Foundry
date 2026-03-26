@@ -6,30 +6,24 @@ const WORKER_API_URL =
 	process.env.WORKER_API_URL ??
 	process.env.NEXT_PUBLIC_API_URL ??
 	"http://localhost:3000";
-const AUDIT_LOG_API_KEY = process.env.AUDIT_LOG_API_KEY;
 
 function getWorkerAuditLogUrl(search: string): string {
 	return `${WORKER_API_URL.replace(/\/$/, "")}/api/audit-log${search}`;
 }
 
-function missingKeyResponse(): Response {
-	return Response.json(
-		{
-			success: false,
-			error: "AUDIT_LOG_API_KEY is missing on dashboard server",
-		},
-		{ status: 500 },
-	);
-}
-
+/** auth-token cookie'sini JWT Bearer token olarak worker'a iletir */
 async function forwardAuditLogRequest(request: NextRequest): Promise<Response> {
-	if (!AUDIT_LOG_API_KEY) {
-		return missingKeyResponse();
+	const token = request.cookies.get("auth-token")?.value;
+	if (!token) {
+		return Response.json(
+			{ success: false, error: "Not authenticated" },
+			{ status: 401 },
+		);
 	}
 
 	const upstreamUrl = getWorkerAuditLogUrl(request.nextUrl.search);
 	const headers = new Headers({
-		"x-api-key": AUDIT_LOG_API_KEY,
+		authorization: `Bearer ${token}`,
 		accept: request.headers.get("accept") ?? "application/json",
 	});
 	const contentType = request.headers.get("content-type");

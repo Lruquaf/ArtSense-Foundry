@@ -98,12 +98,6 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		eventSource.onopen = () => {
 			reconnectAttemptRef.current = 0;
 			setConnected(true);
-			// İlk mount'taki useEffect zaten fetch yapıyor; birkaç saniye içinde tekrar istek atma
-			const now = Date.now();
-			if (now - lastFetchAtRef.current > 2000) {
-				lastFetchAtRef.current = now;
-				fetchAlertsData();
-			}
 		};
 
 		eventSource.onmessage = (e) => {

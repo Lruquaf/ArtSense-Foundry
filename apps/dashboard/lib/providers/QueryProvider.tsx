@@ -11,7 +11,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
 				defaultOptions: {
 					queries: {
 						staleTime: 10000, // 10 saniye default cache
-						refetchOnWindowFocus: true,
+						refetchOnWindowFocus: false,
 						refetchOnReconnect: true,
 						retry: 3,
 						retryDelay: (attemptIndex) =>

@@ -66,7 +66,7 @@ NEXT_PUBLIC_THIRDWEB_CLIENT_ID=your_id
 NEXT_PUBLIC_ALCHEMY_API_KEY=your_key
 ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=your_factory_signing_key
 ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=your_artsense_signing_key
-AUDIT_LOG_API_KEY=shared_secret_for_dashboard_and_worker
+JWT_SECRET=64-char-random-hex  # openssl rand -hex 64
 SAFE_API_KEY=safe_builder_api_key
 WORKER_API_URL=http://worker:3000
 ```

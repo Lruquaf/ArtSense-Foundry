@@ -8,14 +8,14 @@ import { TransactionCard } from "./TransactionCard";
 const STORAGE_KEY = "actions_category_collapsed_v1";
 
 function getStoredCollapsed(category: string): boolean {
-	if (typeof window === "undefined") return false;
+	if (typeof window === "undefined") return true;
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) return false;
+		if (!raw) return true;
 		const parsed = JSON.parse(raw) as Record<string, boolean>;
-		return parsed[category] ?? false;
+		return parsed[category] ?? true;
 	} catch {
-		return false;
+		return true;
 	}
 }
 
