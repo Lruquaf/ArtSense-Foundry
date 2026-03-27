@@ -58,7 +58,7 @@ services:
             # Harici/cloud DB (RDS, Supabase, Neon vb.): POSTGRES_SSL_MODE=require olarak set edin.
             - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD}@postgres:5432/artsense_dev?sslmode=${POSTGRES_SSL_MODE:-disable}
         env_file:
-            - ../apps/dashboard/.env.local
+            - ../apps/dashboard/.env
         restart: unless-stopped
 
     worker:
@@ -79,7 +79,7 @@ services:
             - INITIAL_ADMIN_ADDRESS=${INITIAL_ADMIN_ADDRESS:-}
             - INITIAL_ADMIN_LABEL=${INITIAL_ADMIN_LABEL:-}
         env_file:
-            - ../apps/worker/.env.local
+            - ../apps/worker/.env
         depends_on:
             postgres:
                 condition: service_healthy

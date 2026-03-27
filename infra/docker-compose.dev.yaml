@@ -53,7 +53,7 @@ services:
             # Container-to-container URL (server-side fetch in dashboard route handlers)
             - WORKER_API_URL=${WORKER_API_URL:-http://worker:3000}
         env_file:
-            - ../apps/dashboard/.env.local
+            - ../apps/dashboard/.env
         depends_on:
             - worker
         volumes:
@@ -95,7 +95,7 @@ services:
             - ALCHEMY_NOTIFY_TOKEN=${ALCHEMY_NOTIFY_TOKEN:-}
             - ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME=${ALCHEMY_CUSTOM_WEBHOOK_VARIABLE_NAME:-artsenseAddresses}
         env_file:
-            - ../apps/worker/.env.local
+            - ../apps/worker/.env
         depends_on:
             postgres:
                 condition: service_healthy
