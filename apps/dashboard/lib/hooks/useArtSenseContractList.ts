@@ -72,17 +72,15 @@ async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
 	return list;
 }
 
-function getApiBase(): string {
-	if (typeof window === "undefined") return "";
-	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
-}
-
-/** Fetches known contracts list from Worker API (DB – updated via webhook/sync). */
+/**
+ * Fetches known contracts list from Worker API (DB – updated via webhook/sync).
+ * BUL-002/BUL-010: BFF proxy üzerinden (/api/worker/known-contracts).
+ */
 async function fetchKnownContractsFromApi(): Promise<ArtSenseContractItem[] | null> {
-	const apiBase = getApiBase();
-	if (!apiBase) return null;
+	if (typeof window === "undefined") return null;
 	try {
-		const res = await fetch(`${apiBase.replace(/\/$/, "")}/api/known-contracts`);
+		// BFF proxy: cookie'deki JWT otomatik iletilir
+		const res = await fetch("/api/worker/known-contracts");
 		if (!res.ok) return null;
 		const data = await res.json();
 		const contracts = data?.contracts ?? [];
@@ -167,13 +165,11 @@ export function useArtSenseContractList() {
 	}, [queryClient]);
 
 	// SSE for Factory ArtSenseCreated events – only on Events and Factory tabs (closed on Actions to avoid pending)
+	// BUL-002/BUL-010: BFF proxy üzerinden same-origin EventSource → /api/worker/events/stream
 	useEffect(() => {
-		if (!isEventsOrFactoryPage) return;
-		const apiBase = getApiBase();
-		if (!apiBase || typeof window === "undefined") return;
+		if (!isEventsOrFactoryPage || typeof window === "undefined") return;
 
-		const url = `${apiBase.replace(/\/$/, "")}/api/events/stream`;
-		const eventSource = new EventSource(url);
+		const eventSource = new EventSource("/api/worker/events/stream");
 		eventSseRef.current = eventSource;
 
 		eventSource.onmessage = (e) => {

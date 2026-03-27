@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ParsedEvent } from "@/lib/events";
 
-function getApiBase(): string {
-	if (typeof window === "undefined") return "";
-	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
-}
+// BUL-002/BUL-010: BFF proxy üzerinden — /api/worker/* → Next.js middleware JWT doğrulama → worker
+// Artık NEXT_PUBLIC_API_URL ile doğrudan worker'a bağlanılmıyor.
 
 export interface UseEventStreamParams {
 	filterType?: string;
@@ -61,8 +59,6 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 	const fetchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const currentPageRef = useRef(1);
 
-	const apiBase = getApiBase();
-
 	const buildQueryString = useCallback(
 		(page: number) => {
 			const q = new URLSearchParams({ limit: String(EVENTS_PER_PAGE), page: String(page) });
@@ -95,12 +91,11 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 
 	/** Sayfa 1'den itibaren tazele — SSE, polling ve filtre değişikliklerinde kullanılır */
 	const fetchEvents = useCallback(async () => {
-		if (!apiBase) return;
 		try {
 			setLoading(true);
 			currentPageRef.current = 1;
-			const baseUrl = apiBase.replace(/\/$/, "");
-			const response = await fetch(`${baseUrl}/api/events?${buildQueryString(1)}`);
+			// BFF proxy: cookie'deki JWT otomatik iletilir
+			const response = await fetch(`/api/worker/events?${buildQueryString(1)}`);
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const data = await response.json();
 			setEvents(data.events || []);
@@ -112,16 +107,16 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		} finally {
 			setLoading(false);
 		}
-	}, [apiBase, buildQueryString]);
+	}, [buildQueryString]);
 
 	/** Sonraki sayfayı mevcut listeye ekle */
 	const loadMore = useCallback(async () => {
-		if (!hasMore || loadingMore || !apiBase) return;
+		if (!hasMore || loadingMore) return;
 		const nextPage = currentPageRef.current + 1;
 		try {
 			setLoadingMore(true);
-			const baseUrl = apiBase.replace(/\/$/, "");
-			const response = await fetch(`${baseUrl}/api/events?${buildQueryString(nextPage)}`);
+			// BFF proxy: cookie'deki JWT otomatik iletilir
+			const response = await fetch(`/api/worker/events?${buildQueryString(nextPage)}`);
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const data = await response.json();
 			currentPageRef.current = nextPage;
@@ -139,7 +134,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		} finally {
 			setLoadingMore(false);
 		}
-	}, [hasMore, loadingMore, apiBase, buildQueryString]);
+	}, [hasMore, loadingMore, buildQueryString]);
 
 	/**
 	 * Checks whether SSE event matches active filters.
@@ -208,12 +203,12 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 		}, 300);
 	}, [fetchEvents]);
 
-	// SSE bağlantısı
+	// SSE bağlantısı — BFF proxy üzerinden: /api/worker/events/stream
 	useEffect(() => {
-		if (!sseEnabled || !apiBase) return;
+		if (!sseEnabled) return;
 
-		const url = `${apiBase.replace(/\/$/, "")}/api/events/stream`;
-		const eventSource = new EventSource(url);
+		// BFF proxy: same-origin EventSource → middleware JWT doğrula → worker SSE stream
+		const eventSource = new EventSource("/api/worker/events/stream");
 		sseRef.current = eventSource;
 
 		eventSource.onopen = () => {
@@ -281,7 +276,7 @@ export function useEventStream(params: UseEventStreamParams = {}) {
 			sseRef.current = null;
 			setConnected(false);
 		};
-	}, [sseEnabled, apiBase, reconnectTrigger, fetchEvents, matchesFilter, onNewEvent, debouncedFetch]);
+	}, [sseEnabled, reconnectTrigger, fetchEvents, matchesFilter, onNewEvent, debouncedFetch]);
 
 	// Polling fallback (SSE kalıcı olarak kapandıysa)
 	useEffect(() => {

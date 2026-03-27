@@ -8,15 +8,33 @@ import {
 	type ParsedEvent,
 } from "@fragmented-art/db";
 import { runBackfill } from "../lib/backfill.js";
-import { eventEmitter } from "../lib/sse-emitter.js";
+import {
+	eventEmitter,
+	acquireEventSseSlot,
+	releaseEventSseSlot,
+	getActiveEventSseCount,
+} from "../lib/sse-emitter.js";
 import { acquireBackfillLock, releaseBackfillLock } from "../lib/backfill-lock.js";
 
 const router = Router();
 
 /**
  * GET /api/events/stream - SSE endpoint for real-time event updates
+ * PERF-004: Aktif bağlantı sayısı sınırlı (dev: 200, prod: 50).
  */
 router.get("/stream", (req: Request, res: Response) => {
+	// PERF-004: Slot kontrolü — dolu ise 503
+	if (!acquireEventSseSlot()) {
+		console.warn(
+			`[events/stream] SSE limit reached (${getActiveEventSseCount()} active). Rejecting new connection.`,
+		);
+		res.status(503).json({
+			error: "SSE connection limit reached. Please try again later.",
+			activeConnections: getActiveEventSseCount(),
+		});
+		return;
+	}
+
 	res.setHeader("Content-Type", "text/event-stream");
 	res.setHeader("Cache-Control", "no-cache");
 	res.setHeader("Connection", "keep-alive");
@@ -31,17 +49,15 @@ router.get("/stream", (req: Request, res: Response) => {
 
 	eventEmitter.on("newEvent", onNewEvent);
 
-	req.on("close", () => {
-		eventEmitter.removeListener("newEvent", onNewEvent);
-		res.end();
-	});
-
 	const keepAlive = setInterval(() => {
 		res.write(": ping\n\n");
 	}, 30000);
 
 	req.on("close", () => {
+		eventEmitter.removeListener("newEvent", onNewEvent);
 		clearInterval(keepAlive);
+		releaseEventSseSlot();
+		res.end();
 	});
 });
 

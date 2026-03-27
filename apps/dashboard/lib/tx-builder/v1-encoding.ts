@@ -1,4 +1,5 @@
-import { encodeFunctionData, type Abi } from "viem";
+import { encodeFunctionData, type Abi, type AbiFunction } from "viem";
+import { getContract, prepareTransaction } from "thirdweb";
 import { getArtSenseV1ABI } from "@fragmented-art/contracts";
 import type { V1OwnerFunction } from "./v1-types";
 import { V1_FUNCTION_DEFINITIONS } from "./v1-functions";
@@ -24,6 +25,39 @@ export function encodeV1Transaction(functionName: V1OwnerFunction, params: unkno
 		args: params,
 	});
 	return data;
+}
+
+/**
+ * Build EIP-5792 compatible calls (PreparedTransaction) for useSendAndConfirmCalls.
+ * Uses raw calldata encoding via encodeV1Transaction so the V1 ABI is respected.
+ * V1 is a single fixed-address contract — no contract selection needed.
+ */
+export function buildV1BatchCallsForEIP5792(
+	client: Parameters<typeof getContract>[0]["client"],
+	chain: Parameters<typeof getContract>[0]["chain"],
+	contractAddress: `0x${string}`,
+	functionName: V1OwnerFunction,
+	paramRows: Record<string, unknown>[]
+): ReturnType<typeof prepareTransaction>[] {
+	const abi = getV1Abi();
+	// Verify the function exists in the V1 ABI before encoding
+	const abiFn = abi.find(
+		(item): item is AbiFunction =>
+			(item as AbiFunction).type === "function" && (item as AbiFunction).name === functionName,
+	);
+	if (!abiFn) throw new Error(`Function ${functionName} not found in ArtSenseV1 ABI`);
+
+	return paramRows.map((paramValues) => {
+		const params = prepareV1TransactionParams(functionName, paramValues);
+		const data = encodeV1Transaction(functionName, params);
+		return prepareTransaction({
+			client,
+			chain,
+			to: contractAddress,
+			data: data as `0x${string}`,
+			value: 0n,
+		});
+	});
 }
 
 /**

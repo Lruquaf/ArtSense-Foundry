@@ -7,9 +7,10 @@
  * Böylece farklı kontratlardan gelen eventler birbirinin spike eşiğini etkilemez.
  */
 import type { ParsedEvent } from "@fragmented-art/db";
-import { getKnownContract } from "@fragmented-art/db";
 import { createAlert } from "./alert.js";
 import { getArtSenseV1Address } from "./config.js";
+// PERF-005: Her event için getKnownContract() DB sorgusunu önbelleğe alır (backfill'de N×DB'yi önler)
+import { getCachedKnownContract } from "./contracts-cache.js";
 
 const REFUND_SPIKE_THRESHOLD = 5;
 const PROCEEDS_PAID_SPIKE_THRESHOLD = 10;
@@ -108,7 +109,8 @@ export async function checkEventAlert(
 	const { type, args, transactionHash, contractAddress, fromAddress } = event;
 	const txHash = typeof transactionHash === "string" ? transactionHash : String(transactionHash);
 
-	const known = await getKnownContract(contractAddress);
+	// PERF-005: TTL cache kullan — her event için DB sorgusu atılmaz
+	const known = await getCachedKnownContract(contractAddress);
 	// V1 is not in known_contracts (factory-deployed V3 only) — identify it by address
 	const v1Address = getArtSenseV1Address();
 	const isV1 = !!v1Address && contractAddress.toLowerCase() === v1Address.toLowerCase();

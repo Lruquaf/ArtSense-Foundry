@@ -138,9 +138,14 @@ function BackfillStatus() {
 
 	const { backfill } = status;
 	const isRunning = backfill?.isRunning ?? false;
-	const hasError = backfill?.lastErrorAt !== null;
+	const hasErrorRaw = !!backfill?.lastErrorAt;
 	const lastRunAt = backfill?.lastRunAt;
 	const lastRunSummary = backfill?.lastRunSummary;
+	const hasRecoveredAfterError =
+		!!backfill?.lastErrorAt &&
+		!!lastRunAt &&
+		new Date(lastRunAt).getTime() >= new Date(backfill.lastErrorAt).getTime();
+	const hasError = hasErrorRaw && !hasRecoveredAfterError;
 
 	if (isRunning) {
 		return (
@@ -200,8 +205,14 @@ function SystemStatusBanner() {
 	}
 
 	// Degraded durumunda banner göster
-	const hasWebhookError = status.webhook.lastErrorAt !== null;
-	const hasBackfillError = status.backfill.lastErrorAt !== null;
+	const hasWebhookError = !!status.webhook.lastErrorAt;
+	const hasBackfillErrorRaw = !!status.backfill.lastErrorAt;
+	const hasBackfillRecovered =
+		!!status.backfill.lastErrorAt &&
+		!!status.backfill.lastRunAt &&
+		new Date(status.backfill.lastRunAt).getTime() >=
+			new Date(status.backfill.lastErrorAt).getTime();
+	const hasBackfillError = hasBackfillErrorRaw && !hasBackfillRecovered;
 
 	return (
 		<div className="mb-4 rounded-lg border border-amber-500 bg-amber-50 px-4 py-3 dark:border-amber-600 dark:bg-amber-950/30">

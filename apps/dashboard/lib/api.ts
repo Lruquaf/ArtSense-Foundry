@@ -18,6 +18,51 @@ export interface SystemStatus {
 	timestamp: string;
 }
 
+function normalizeSystemStatus(raw: any): SystemStatus {
+	const nowIso = new Date().toISOString();
+	const backfill = raw?.backfill ?? {};
+	const webhook = raw?.webhook ?? {};
+
+	return {
+		status:
+			raw?.status === "ok" || raw?.status === "degraded" || raw?.status === "error"
+				? raw.status
+				: "error",
+		webhook: {
+			lastErrorAt:
+				typeof webhook.lastErrorAt === "string" || webhook.lastErrorAt === null
+					? webhook.lastErrorAt
+					: null,
+			lastError:
+				typeof webhook.lastError === "string" || webhook.lastError === null
+					? webhook.lastError
+					: null,
+		},
+		backfill: {
+			lastErrorAt:
+				typeof backfill.lastErrorAt === "string" || backfill.lastErrorAt === null
+					? backfill.lastErrorAt
+					: null,
+			lastError:
+				typeof backfill.lastError === "string" || backfill.lastError === null
+					? backfill.lastError
+					: null,
+			lastRunAt:
+				typeof backfill.lastRunAt === "string" || backfill.lastRunAt === null
+					? backfill.lastRunAt
+					: null,
+			lastRunSummary:
+				backfill.lastRunSummary &&
+				typeof backfill.lastRunSummary.processed === "number" &&
+				typeof backfill.lastRunSummary.eventsAdded === "number"
+					? backfill.lastRunSummary
+					: null,
+			isRunning: typeof backfill.isRunning === "boolean" ? backfill.isRunning : false,
+		},
+		timestamp: typeof raw?.timestamp === "string" ? raw.timestamp : nowIso,
+	};
+}
+
 export interface AlertItem {
 	id: string;
 	type: string;
@@ -132,26 +177,22 @@ export async function updateAuditLog(
  * Fetch system health status from worker API
  */
 export async function fetchSystemStatus(): Promise<SystemStatus> {
-	const apiBase = getApiBaseUrl();
-	
-	// SSR sırasında veya API URL yoksa hata fırlatma
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
+	if (typeof window === "undefined") {
+		throw new Error("fetchSystemStatus can only be called from the browser");
 	}
 
 	try {
-		const url = `${apiBase.replace(/\/$/, "")}/api/health`;
-		const response = await fetch(url, {
-			// Cache for 30 seconds
+		// Prefer authenticated BFF detail endpoint for stable response shape.
+		const response = await fetch("/api/worker/health/detail", {
 			cache: "no-store",
-			next: { revalidate: 30 },
 		});
 
 		if (!response.ok) {
 			throw new Error(`Failed to fetch system status: ${response.status}`);
 		}
 
-		return response.json();
+		const data = await response.json();
+		return normalizeSystemStatus(data);
 	} catch (error) {
 		// Network errors veya diğer hatalar için
 		if (error instanceof TypeError && error.message.includes("fetch")) {
@@ -173,6 +214,7 @@ export interface EventStatsResponse {
 
 /**
  * Fetch event stats from worker Stats API
+ * BUL-002/BUL-010: BFF proxy üzerinden (/api/worker/*) → JWT cookie otomatik iletilir.
  */
 export async function fetchEventStats(params?: {
 	fromDate?: string;
@@ -180,10 +222,8 @@ export async function fetchEventStats(params?: {
 	type?: string;
 	address?: string;
 }): Promise<EventStatsResponse> {
-	const apiBase = getApiBaseUrl();
-
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
+	if (typeof window === "undefined") {
+		throw new Error("fetchEventStats can only be called from the browser");
 	}
 
 	const search = new URLSearchParams();
@@ -193,7 +233,8 @@ export async function fetchEventStats(params?: {
 	if (params?.address) search.set("address", params.address);
 
 	const qs = search.toString();
-	const url = `${apiBase.replace(/\/$/, "")}/api/events/stats${qs ? `?${qs}` : ""}`;
+	// BFF proxy: /api/worker/events/stats → Next.js middleware JWT doğrulama → worker
+	const url = `/api/worker/events/stats${qs ? `?${qs}` : ""}`;
 	const response = await fetch(url, { cache: "no-store" });
 
 	if (!response.ok) {
@@ -205,6 +246,7 @@ export async function fetchEventStats(params?: {
 
 /**
  * Fetch alerts from worker API
+ * BUL-002/BUL-010: BFF proxy üzerinden (/api/worker/*) → JWT cookie otomatik iletilir.
  */
 export async function fetchAlerts(params?: {
 	severity?: string;
@@ -215,10 +257,8 @@ export async function fetchAlerts(params?: {
 	offset?: number;
 	contractAddress?: string;
 }): Promise<AlertsResponse> {
-	const apiBase = getApiBaseUrl();
-
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
+	if (typeof window === "undefined") {
+		throw new Error("fetchAlerts can only be called from the browser");
 	}
 
 	const search = new URLSearchParams();
@@ -231,7 +271,8 @@ export async function fetchAlerts(params?: {
 	if (params?.contractAddress) search.set("contractAddress", params.contractAddress);
 
 	const qs = search.toString();
-	const url = `${apiBase.replace(/\/$/, "")}/api/alerts${qs ? `?${qs}` : ""}`;
+	// BFF proxy: /api/worker/alerts → Next.js middleware JWT doğrulama → worker
+	const url = `/api/worker/alerts${qs ? `?${qs}` : ""}`;
 	const response = await fetch(url, { cache: "no-store" });
 
 	if (!response.ok) {
@@ -243,18 +284,16 @@ export async function fetchAlerts(params?: {
 
 /**
  * Alert'i okundu olarak işaretler.
+ * BUL-002: BFF proxy üzerinden JWT korumalı PATCH isteği.
  */
 export async function markAlertRead(id: string): Promise<void> {
-	const apiBase = getApiBaseUrl();
+	if (typeof window === "undefined") return;
 
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
-	}
-
-	const response = await fetch(
-		`${apiBase.replace(/\/$/, "")}/api/alerts/${id}/read`,
-		{ method: "PATCH", cache: "no-store" },
-	);
+	// BFF proxy: /api/worker/alerts/:id/read → worker'da JWT doğrulanır
+	const response = await fetch(`/api/worker/alerts/${id}/read`, {
+		method: "PATCH",
+		cache: "no-store",
+	});
 
 	if (!response.ok) {
 		throw new Error(`Failed to mark alert as read: ${response.status}`);
@@ -263,19 +302,17 @@ export async function markAlertRead(id: string): Promise<void> {
 
 /**
  * Tüm okunmamış alert'leri okundu olarak işaretler.
+ * BUL-002: BFF proxy üzerinden JWT korumalı PATCH isteği.
  * @returns İşaretlenen alert sayısı
  */
 export async function markAllAlertsRead(): Promise<number> {
-	const apiBase = getApiBaseUrl();
+	if (typeof window === "undefined") return 0;
 
-	if (!apiBase || typeof window === "undefined") {
-		throw new Error("API URL not configured or running on server");
-	}
-
-	const response = await fetch(
-		`${apiBase.replace(/\/$/, "")}/api/alerts/read-all`,
-		{ method: "PATCH", cache: "no-store" },
-	);
+	// BFF proxy: /api/worker/alerts/read-all → worker'da JWT doğrulanır
+	const response = await fetch("/api/worker/alerts/read-all", {
+		method: "PATCH",
+		cache: "no-store",
+	});
 
 	if (!response.ok) {
 		throw new Error(`Failed to mark all alerts as read: ${response.status}`);

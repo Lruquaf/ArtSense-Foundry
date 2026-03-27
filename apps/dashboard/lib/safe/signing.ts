@@ -70,9 +70,16 @@ export async function signSafeTransaction(
 		throw new Error("Transaction already signed by this signer");
 	}
 
-	// Create Safe transaction object from pending transaction data
-	// Safe Transaction Service returns transactions in an array format
-	const transactions = (pendingTx as any).transactions ?? [
+	// Create Safe transaction object from pending transaction data.
+	//
+	// The Safe Transaction Service returns a `transactions` array for MultiSend batch
+	// transactions; the standard `SafeMultisigTransactionResponse` type does not include
+	// this field. We extend the type explicitly instead of casting to `any`.
+	type SafeTxWithBatch = typeof pendingTx & {
+		transactions?: Array<{ to: string; value: string; data: string; operation: number }>;
+	};
+	const txData = pendingTx as SafeTxWithBatch;
+	const transactions = txData.transactions ?? [
 		{
 			to: pendingTx.to ?? "",
 			value: pendingTx.value ?? "0",
@@ -101,16 +108,27 @@ export async function signSafeTransaction(
 		);
 	}
 
+	// ethers/MetaMask error objects have a dynamic, non-standard shape — document the
+	// expected structure explicitly so we can narrow safely without `error: any`.
+	type WalletError = {
+		message?: string;
+		reason?: string;
+		code?: string | number;
+		error?: { code?: string | number; data?: { message?: string } };
+		data?: { message?: string };
+	};
+
 	// Sign transaction using EIP-712 typed data signature
 	// signTransaction returns the signed Safe transaction (with signatures attached), not a { data } object
 	let signedSafeTransaction;
 	try {
 		signedSafeTransaction = await safeSdk.signTransaction(safeTransaction);
-	} catch (error: any) {
+	} catch (error: unknown) {
 		// Check if user rejected the transaction in MetaMask
-		const errorMessage = error?.message || error?.reason || String(error);
-		const errorCode = error?.code || error?.error?.code;
-		const errorData = error?.data || error?.error?.data;
+		const err = error as WalletError;
+		const errorMessage = err?.message || err?.reason || String(error);
+		const errorCode = err?.code || err?.error?.code;
+		const errorData = err?.data || err?.error?.data;
 		const isUserRejection =
 			errorCode === 4001 ||
 			errorCode === "4001" ||

@@ -244,18 +244,24 @@ export async function proposeSafeTransaction(
 	// Sign transaction using EIP-712 typed data signature
 	// This will show detailed transaction info in MetaMask (To, Value, Data, Operation, Nonce, etc.)
 	// signTransaction returns the signed Safe transaction (not a signature object); we need the hex signature for the API
+	// ethers/MetaMask hata nesneleri dinamik yapıya sahip — tipi belgeliyoruz
+	type WalletError = {
+		message?: string;
+		reason?: string;
+		code?: string | number;
+		error?: { code?: string | number; data?: { message?: string } };
+		data?: { message?: string };
+	};
+
 	let signedSafeTransaction;
 	try {
 		signedSafeTransaction = await safeSdk.signTransaction(safeTransaction);
-	} catch (error: any) {
-		// Check if user rejected the transaction in MetaMask
-		// MetaMask errors can come in various formats
-		const errorMessage = error?.message || error?.reason || String(error);
-		const errorCode = error?.code || error?.error?.code;
-		const errorData = error?.data || error?.error?.data;
-		
-		// Check for user rejection indicators
-		const isUserRejection = 
+	} catch (error: unknown) {
+		const err = error as WalletError;
+		const errorMessage = err?.message || err?.reason || String(error);
+		const errorCode = err?.code || err?.error?.code;
+		const errorData = err?.data || err?.error?.data;
+		const isUserRejection =
 			errorCode === 4001 ||
 			errorCode === "4001" ||
 			errorMessage?.toLowerCase().includes("user rejected") ||
@@ -266,20 +272,15 @@ export async function proposeSafeTransaction(
 			errorMessage?.toLowerCase().includes("user canceled") ||
 			errorData?.message?.toLowerCase().includes("rejected") ||
 			errorData?.message?.toLowerCase().includes("denied");
-		
 		if (isUserRejection) {
 			throw new Error("Transaction rejected by user in MetaMask");
 		}
-		
-		// Log full error for debugging
 		console.error("[proposeSafeTransaction] Signing error:", {
 			error,
 			message: errorMessage,
 			code: errorCode,
 			data: errorData,
 		});
-		
-		// Re-throw other errors
 		throw error;
 	}
 

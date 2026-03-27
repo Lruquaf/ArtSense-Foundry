@@ -1,14 +1,16 @@
 // Alchemy webhook signature verification ve event parsing
-import { createHash, createHmac } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { createPublicClient, http, decodeEventLog, type Abi } from "viem";
 import { getTransaction } from "viem/actions";
 import { ArtSenseV3ABI, getArtSenseFactoryABI } from "@fragmented-art/contracts";
-import { addBatchEvents, getKnownContracts, type ParsedEvent, type EventType } from "@fragmented-art/db";
+import { addBatchEvents, type ParsedEvent, type EventType } from "@fragmented-art/db";
 import { computeGroups } from "@fragmented-art/event-grouping";
 import { emitNewEvents } from "./sse-emitter.js";
 import { checkEventAlert } from "./event-alerts.js";
 import { createAlert } from "./alert.js";
 import { getFactoryAddress, getRpcUrl, getWorkerChain, getWorkerNetwork } from "./config.js";
+// PERF-003: Her webhook çağrısındaki getKnownContracts() DB sorgusunu önbelleğe alır
+import { getCachedKnownContracts } from "./contracts-cache.js";
 
 /**
  * parseAlchemyWebhook için opsiyonel seçenekler.
@@ -68,18 +70,13 @@ export function verifyAlchemySignature(
 			hmac.update(body, "utf8");
 			const digest = hmac.digest("hex");
 
-			if (signature === digest) return true;
-
-			if (process.env.NODE_ENV === "development" && secret === key) {
-				console.log("[webhook] Signature verification debug:", {
-					signatureLength: signature.length,
-					digestLength: digest.length,
-					signingKeyLength: key.length,
-					signatureMatch: false,
-					signaturePrefix: signature.substring(0, 10),
-					digestPrefix: digest.substring(0, 10),
-				});
-			}
+			// Timing-safe karşılaştırma: önce her iki değeri HMAC ile 32-byte sabit uzunluğa
+			// normalleştir, sonra timingSafeEqual ile karşılaştır.
+			// Bu yöntem hem karakter bazlı zamanlama saldırısını hem de uzunluk sızıntısını önler.
+			const normalizeKey = "webhook-sig-compare";
+			const sigNorm = createHmac("sha256", normalizeKey).update(signature).digest();
+			const digNorm = createHmac("sha256", normalizeKey).update(digest).digest();
+			if (timingSafeEqual(sigNorm, digNorm)) return true;
 		} catch (e) {
 			// continue to next candidate
 		}
@@ -106,10 +103,11 @@ export async function parseAlchemyWebhook(payload: unknown, options?: ParseAlche
 			allowedSet = new Set(options.fixedAddresses.map((a) => a.toLowerCase()));
 			factoryAddressLower = null;
 		} else {
-			const [knownAddresses, factoryAddr] = await Promise.all([
-				getKnownContracts(),
-				Promise.resolve(getFactoryAddress()),
-			]);
+		// PERF-003: getKnownContracts() yerine TTL cache — DB sorgusu azaltılır
+		const [knownAddresses, factoryAddr] = await Promise.all([
+			getCachedKnownContracts(),
+			Promise.resolve(getFactoryAddress()),
+		]);
 			allowedSet = new Set(knownAddresses.map((a) => a.toLowerCase()));
 			if (factoryAddr) allowedSet.add(factoryAddr.toLowerCase());
 			factoryAddressLower = factoryAddr?.toLowerCase() ?? null;
@@ -119,45 +117,44 @@ export async function parseAlchemyWebhook(payload: unknown, options?: ParseAlche
 			`[webhook] ✅ Allowed addresses: ${allowedSet.size}. Factory in set: ${!!factoryAddressLower}`,
 		);
 
-		// Log raw payload for debugging
-		console.log("[webhook] 🔍 Analyzing payload structure...");
-		
 		const data = payload as Record<string, unknown>;
-		
-		console.log("[webhook] 📊 Payload structure analysis:");
-		console.log("  - Top-level keys:", Object.keys(data).join(", "));
-		console.log("  - Has 'block' key:", "block" in data);
-		console.log("  - Has 'event' key:", "event" in data);
-		console.log("  - Has 'logs' key:", "logs" in data);
-		console.log("  - Has 'webhookId' key:", "webhookId" in data);
-		console.log("  - Has 'id' key:", "id" in data);
-		console.log("  - Has 'type' key:", "type" in data);
-		
-		// Log payload type if available
-		if (data.type) {
-			console.log(`[webhook] 📋 Webhook type: ${data.type}`);
-		}
-		if (data.webhookId) {
-			console.log(`[webhook] 🆔 Webhook ID: ${data.webhookId}`);
-		}
-		
-		// Debug: Log block structure if exists
-		if (data.block && typeof data.block === "object") {
-			const block = data.block as Record<string, unknown>;
-			console.log("  - Block keys:", Object.keys(block).join(", "));
-			console.log("  - Block has 'logs':", "logs" in block);
-			console.log("  - Block has 'transactions':", "transactions" in block);
-			if (block.logs && Array.isArray(block.logs)) {
-				console.log("  - Block.logs length:", block.logs.length);
+
+		// Verbose payload debug — yalnızca geliştirme ortamında (GİZ-001 / PERF-002)
+		if (process.env.NODE_ENV !== "production") {
+			console.log("[webhook] 🔍 Analyzing payload structure...");
+			console.log("[webhook] 📊 Payload structure analysis:");
+			console.log("  - Top-level keys:", Object.keys(data).join(", "));
+			console.log("  - Has 'block' key:", "block" in data);
+			console.log("  - Has 'event' key:", "event" in data);
+			console.log("  - Has 'logs' key:", "logs" in data);
+			console.log("  - Has 'webhookId' key:", "webhookId" in data);
+			console.log("  - Has 'id' key:", "id" in data);
+			console.log("  - Has 'type' key:", "type" in data);
+
+			if (data.type) {
+				console.log(`[webhook] 📋 Webhook type: ${data.type}`);
 			}
-			if (block.transactions && Array.isArray(block.transactions)) {
-				console.log("  - Block.transactions length:", block.transactions.length);
+			if (data.webhookId) {
+				console.log(`[webhook] 🆔 Webhook ID: ${data.webhookId}`);
 			}
+
+			if (data.block && typeof data.block === "object") {
+				const block = data.block as Record<string, unknown>;
+				console.log("  - Block keys:", Object.keys(block).join(", "));
+				console.log("  - Block has 'logs':", "logs" in block);
+				console.log("  - Block has 'transactions':", "transactions" in block);
+				if (block.logs && Array.isArray(block.logs)) {
+					console.log("  - Block.logs length:", block.logs.length);
+				}
+				if (block.transactions && Array.isArray(block.transactions)) {
+					console.log("  - Block.transactions length:", block.transactions.length);
+				}
+			}
+
+			// Tam payload — cüzdan adresleri ve işlem detayları içerebilir; asla production'da loglanmaz
+			console.log("[webhook] Full payload structure:");
+			console.log(JSON.stringify(payload, null, 2));
 		}
-		
-		// Always log full payload structure to understand format
-		console.log("[webhook] Full payload structure:");
-		console.log(JSON.stringify(payload, null, 2));
 
 		// Extract logs from different payload formats
 		console.log("[webhook] 🔍 Starting log extraction...");

@@ -26,6 +26,8 @@ import { acquireBackfillLock, releaseBackfillLock } from "./backfill-lock.js";
 import { emitNewEvents } from "./sse-emitter.js";
 import { getFactoryAddress, getRpcUrl, getWorkerChain } from "./config.js";
 import { getSafeTxHashFromOnChainTx } from "./safe-tx-service.js";
+// PERF-003: Yeni kontrat eklendiğinde cache'i geçersiz kıl
+import { invalidateContractsCache } from "./contracts-cache.js";
 
 export interface ProcessFactoryWebhookResult {
 	success: boolean;
@@ -103,6 +105,8 @@ export async function processFactoryWebhook(
 			symbol: result.symbol,
 		});
 		console.log(`[factory-webhook] ✅ KnownContract added: ${addr}`);
+		// PERF-003: Yeni kontrat DB'ye yazıldı → cache'i temizle (bir sonraki webhook'ta taze adres listesi gelir)
+		invalidateContractsCache();
 	} catch (e) {
 		console.error("[factory-webhook] addKnownContract error:", e);
 		return {

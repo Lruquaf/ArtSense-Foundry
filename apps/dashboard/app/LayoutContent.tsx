@@ -40,40 +40,30 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
 		pathname === "/actions" ||
 		pathname.startsWith("/actions/");
 
+	// AddressBookProvider sadece children'ı sarar; Navigation ve AlertsSidebar
+	// her iki dal için de aynı konumda kalır — gereksiz unmount/remount önlenir.
+	const wrappedChildren = needsAddressBook ? (
+		<AddressBookProvider>{children}</AddressBookProvider>
+	) : (
+		children
+	);
+
 	return (
 		<ThirdwebProvider>
 			<SelectedContractProvider>
-				{needsAddressBook ? (
-					<AddressBookProvider>
-						<div className="relative">
-							<Navigation />
-							<div className="flex">
-								<main
-									className={`flex-1 min-h-screen ${
-										isAlertsPage || isSettingsPage ? "" : "pr-80"
-									}`}
-								>
-									{children}
-								</main>
-								{!isAlertsPage && !isSettingsPage && <AlertsSidebar />}
-							</div>
-						</div>
-					</AddressBookProvider>
-				) : (
-					<div className="relative">
-						<Navigation />
-						<div className="flex">
-							<main
-								className={`flex-1 min-h-screen ${
-									isAlertsPage || isSettingsPage ? "" : "pr-80"
-								}`}
-							>
-								{children}
-							</main>
-							{!isAlertsPage && !isSettingsPage && <AlertsSidebar />}
-						</div>
+				<div className="relative">
+					<Navigation />
+					<div className="flex">
+						<main
+							className={`flex-1 min-h-screen ${
+								isAlertsPage || isSettingsPage ? "" : "pr-80"
+							}`}
+						>
+							{wrappedChildren}
+						</main>
+						{!isAlertsPage && !isSettingsPage && <AlertsSidebar />}
 					</div>
-				)}
+				</div>
 			</SelectedContractProvider>
 		</ThirdwebProvider>
 	);

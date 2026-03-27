@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { validateEnv } from "./lib/validate-env.js";
 import { startServer } from "./server.js";
 import { runBackfill, getBackfillStatus } from "./lib/backfill.js";
 import { createAlert } from "./lib/alert.js";
@@ -30,12 +31,6 @@ async function runSyncKnownContracts(): Promise<void> {
 	console.log("[worker] ✅ sync-known-contracts tamamlandı");
 }
 
-const clientId = process.env.THIRDWEB_CLIENT_ID;
-const alchemyKey = process.env.ALCHEMY_API_KEY;
-
-if (!clientId) throw new Error("Missing THIRDWEB_CLIENT_ID");
-if (!alchemyKey) throw new Error("Missing ALCHEMY_API_KEY");
-
 // 4.4: Factory adresi (worker sağlık bildirimi için)
 function getFactoryAddressForLog(): string {
 	return getFactoryAddress() ?? "(not configured)";
@@ -60,6 +55,9 @@ async function tick() {
 }
 
 async function main() {
+	// E-07 + BUL-009: Kritik env değişkenlerini doğrula — eksikse process.exit(1)
+	validateEnv();
+
 	const factoryAddr = getFactoryAddressForLog();
 	console.log(`[worker] starting. interval=${interval}ms | Factory: ${factoryAddr}`);
 

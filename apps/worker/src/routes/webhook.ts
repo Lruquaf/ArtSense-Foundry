@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { Router, type Request, type Response } from "express";
 import { processArtsenseWebhook, processArtsenseV1Webhook } from "../lib/webhook.js";
 import { processFactoryWebhook } from "../lib/factory-webhook-handler.js";
@@ -60,7 +61,7 @@ router.get("/factory", (_req: Request, res: Response) => {
 /** Custom GraphQL Webhook Handler (Adım 5) – tüm ArtSense kontrat eventleri (Purchased, Transfer, Withdraw, vb.) */
 router.post("/artsense", async (req: Request, res: Response) => {
 	const startTime = Date.now();
-	const requestId = Math.random().toString(36).substring(7);
+	const requestId = randomBytes(8).toString("hex");
 
 	try {
 		console.log("[webhook/artsense] ========================================");
@@ -179,23 +180,14 @@ router.post("/artsense", async (req: Request, res: Response) => {
 
 /** Factory webhook – sadece ArtSenseCreated */
 router.post("/factory", async (req: Request, res: Response) => {
-	const requestId = Math.random().toString(36).substring(7);
+	const requestId = randomBytes(8).toString("hex");
 
 	try {
 		console.log("[webhook/factory] ========================================");
 		console.log(`[webhook/factory] 📨 POST [${requestId}]`);
 
-		const body = typeof req.body === "string" ? req.body : "";
-		if (body.length === 0) {
-			// Alchemy Dashboard "Test URL" gibi boş-body health check istekleri için
-			return res.json({
-				success: true,
-				message: "Empty body - health check acknowledged",
-				timestamp: new Date().toISOString(),
-				requestId,
-			});
-		}
-
+		// İmza kontrolü body kontrolünden ÖNCE yapılmalı (BUL-011).
+		// Signing key ve signature header yoksa boş body bile 401 döner.
 		const signingKey = (process.env.ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY ?? "").trim();
 		if (!signingKey.length) {
 			console.error("[webhook/factory] ❌ ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY not configured");
@@ -206,6 +198,18 @@ router.post("/factory", async (req: Request, res: Response) => {
 		if (!signature) {
 			console.warn("[webhook/factory] ⚠️  Missing x-alchemy-signature header");
 			return res.status(401).json({ error: "Missing signature header" });
+		}
+
+		const body = typeof req.body === "string" ? req.body : "";
+		if (body.length === 0) {
+			// Alchemy Dashboard "Test URL" gibi boş-body health check istekleri için.
+			// Signature header varlığı yukarıda doğrulandı (HMAC verify atlanır — body yok).
+			return res.json({
+				success: true,
+				message: "Empty body - health check acknowledged",
+				timestamp: new Date().toISOString(),
+				requestId,
+			});
 		}
 
 		const result = await processFactoryWebhook(body, signature, signingKey);
@@ -263,7 +267,7 @@ router.get("/artsense-v1", (_req: Request, res: Response) => {
  */
 router.post("/artsense-v1", async (req: Request, res: Response) => {
 	const startTime = Date.now();
-	const requestId = Math.random().toString(36).substring(7);
+	const requestId = randomBytes(8).toString("hex");
 
 	try {
 		console.log("[webhook/artsense-v1] ========================================");

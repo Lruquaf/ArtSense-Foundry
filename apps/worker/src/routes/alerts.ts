@@ -1,13 +1,31 @@
 import { Router, type Request, type Response } from "express";
 import { getAlerts, markAlertAsRead, markAllAlertsAsRead } from "@fragmented-art/db";
-import { alertEmitter } from "../lib/sse-emitter.js";
+import {
+	alertEmitter,
+	acquireAlertSseSlot,
+	releaseAlertSseSlot,
+	getActiveAlertSseCount,
+} from "../lib/sse-emitter.js";
 
 const router = Router();
 
 /**
  * GET /api/alerts/stream - SSE endpoint for real-time alert updates
+ * PERF-004: Aktif bağlantı sayısı sınırlı (dev: 200, prod: 50).
  */
 router.get("/stream", (req: Request, res: Response) => {
+	// PERF-004: Slot kontrolü — dolu ise 503
+	if (!acquireAlertSseSlot()) {
+		console.warn(
+			`[alerts/stream] SSE limit reached (${getActiveAlertSseCount()} active). Rejecting new connection.`,
+		);
+		res.status(503).json({
+			error: "SSE connection limit reached. Please try again later.",
+			activeConnections: getActiveAlertSseCount(),
+		});
+		return;
+	}
+
 	res.setHeader("Content-Type", "text/event-stream");
 	res.setHeader("Cache-Control", "no-cache");
 	res.setHeader("Connection", "keep-alive");
@@ -28,6 +46,7 @@ router.get("/stream", (req: Request, res: Response) => {
 	req.on("close", () => {
 		alertEmitter.removeListener("newAlert", onNewAlert);
 		clearInterval(keepAlive);
+		releaseAlertSseSlot();
 		res.end();
 	});
 });

@@ -7,10 +7,18 @@ const router = Router();
 /**
  * GET /api/known-contracts - Navbar / dropdown için bilinen ArtSense kontrat listesi (DB).
  * Yeni deploy'larda webhook veya sync ile otomatik güncellenir.
+ *
+ * PERF-007: Cache-Control header ile tarayıcı/proxy önbelleği etkinleştirildi.
+ * - max-age=30: 30 saniye boyunca taze kabul edilir (kontrat listesi sık değişmez).
+ * - stale-while-revalidate=60: Süresi dolduğunda arka planda yenileme yapılırken eski yanıt sunulur.
+ * Factory webhook yeni kontrat eklediğinde worker iç cache'i invalidate eder;
+ * tarayıcı cache'i max 30 saniye sonra kendiliğinden tazeler.
  */
 router.get("/", async (_req: Request, res: Response) => {
 	try {
 		const list = await getKnownContractsList();
+		// PERF-007: Tarayıcı + CDN önbellekleme (kontrat verisi genel, kullanıcıya özel değil)
+		res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
 		return res.json({
 			contracts: list.map((c) => ({
 				artsense: c.address,

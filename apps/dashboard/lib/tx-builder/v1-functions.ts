@@ -7,6 +7,7 @@ export const V1_FUNCTION_DEFINITIONS: Record<V1OwnerFunction, V1FunctionDefiniti
 		name: "mintForWeb2User",
 		category: "nft-operations",
 		description: "Distribute tokens to a verified Web2 buyer (reuses refunded tokens first, then mints new ones)",
+		supportsBatchMode: true,
 		params: [
 			{
 				name: "to",
@@ -49,6 +50,7 @@ export const V1_FUNCTION_DEFINITIONS: Record<V1OwnerFunction, V1FunctionDefiniti
 		name: "refundForWeb2User",
 		category: "nft-operations",
 		description: "Take a token back from a Web2 buyer (off-chain refund, token is held in contract for reuse)",
+		supportsBatchMode: true,
 		params: [
 			{
 				name: "user",
@@ -70,6 +72,7 @@ export const V1_FUNCTION_DEFINITIONS: Record<V1OwnerFunction, V1FunctionDefiniti
 		name: "setAuctionPaymentStatus",
 		category: "nft-operations",
 		description: "Record that auction proceeds have been paid for a wallet (snapshot of current balance)",
+		supportsBatchMode: true,
 		params: [
 			{
 				name: "tokenOwner",

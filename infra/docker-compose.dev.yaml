@@ -6,8 +6,12 @@ services:
         image: postgres:16-alpine
         environment:
             POSTGRES_USER: artsense
+            # DEV: dev_password fallback geliştirme kolaylığı için korunuyor.
+            # Prod ortamı için docker-compose.yaml'da fallback kaldırılmıştır (BUL-016).
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password}
             POSTGRES_DB: artsense_dev
+        # DEV: Port kasıtlı açık — host'tan Prisma migrate/seed/studio komutları için gerekli.
+        # Prod ortamı için docker-compose.yaml'da bu port kapalıdır (BUL-004).
         ports:
             - "5432:5432"
         volumes:
@@ -42,7 +46,8 @@ services:
             # JWT auth – server-side secret (runtime only, never build arg)
             - JWT_SECRET=${JWT_SECRET}
             # Prisma – auth route'ları doğrudan DB kullanır (challenge, verify, me)
-            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
+            # E-08: Dev'de Docker iç ağ → sslmode=disable. Prod'da POSTGRES_SSL_MODE=require set edin.
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev?sslmode=${POSTGRES_SSL_MODE:-disable}
             # SIWE domain kontrolü
             - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:5173}
             # Container-to-container URL (server-side fetch in dashboard route handlers)
@@ -74,7 +79,7 @@ services:
             - "3000:3000"
         environment:
             - NODE_ENV=development
-            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev
+            - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev?sslmode=${POSTGRES_SSL_MODE:-disable}
             - ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY:-}
             - ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY:-}
             - SLACK_ALERT_WEBHOOK_URL=${SLACK_ALERT_WEBHOOK_URL:-}

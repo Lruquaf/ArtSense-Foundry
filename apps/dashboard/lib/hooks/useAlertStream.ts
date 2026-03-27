@@ -3,17 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAlerts, markAlertRead, markAllAlertsRead, type AlertItem } from "@/lib/api";
 
+// BUL-002/BUL-010: BFF proxy üzerinden — /api/worker/* → Next.js middleware JWT doğrulama → worker
+// fetchAlerts, markAlertRead, markAllAlertsRead da lib/api.ts'de güncellendi.
+
 /** Reconnect backoff: 1s → 2s → 4s → 8s → 16s → 30s (sabit üst sınır) */
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
 
 function getBackoffMs(attempt: number): number {
 	return Math.min(RECONNECT_BASE_MS * Math.pow(2, attempt), RECONNECT_MAX_MS);
-}
-
-function getApiBase(): string {
-	if (typeof window === "undefined") return "";
-	return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 }
 
 export interface UseAlertStreamParams {
@@ -47,10 +45,8 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 	const [reconnectKey, setReconnectKey] = useState(0);
 	/** onopen'ta çift fetch önlemek için son fetch zamanı */
 	const lastFetchAtRef = useRef<number>(0);
-	const apiBase = getApiBase();
 
 	const fetchAlertsData = useCallback(async () => {
-		if (!apiBase) return;
 		lastFetchAtRef.current = Date.now();
 		try {
 			setLoading(true);
@@ -71,7 +67,7 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		} finally {
 			setLoading(false);
 		}
-	}, [apiBase, severity, type, from, to, limit, contractAddress]);
+	}, [severity, type, from, to, limit, contractAddress]);
 
 	const matchesFilter = useCallback(
 		(alert: AlertItem) => {
@@ -88,11 +84,11 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 	);
 
 	// SSE bağlantısı – reconnectKey değişince yeniden çalışır
+	// BFF proxy: same-origin EventSource → middleware JWT doğrula → worker SSE stream
 	useEffect(() => {
-		if (!apiBase || typeof window === "undefined") return;
+		if (typeof window === "undefined") return;
 
-		const url = `${apiBase.replace(/\/$/, "")}/api/alerts/stream`;
-		const eventSource = new EventSource(url);
+		const eventSource = new EventSource("/api/worker/alerts/stream");
 		sseRef.current = eventSource;
 
 		eventSource.onopen = () => {
@@ -144,7 +140,7 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 			}
 		};
 	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [apiBase, matchesFilter, fetchAlertsData, reconnectKey]);
+	}, [matchesFilter, fetchAlertsData, reconnectKey]);
 
 	// İlk yükleme ve filtreler değiştiğinde, SSE'den bağımsız olarak listeyi hemen getir
 	useEffect(() => {
@@ -153,8 +149,6 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 
 	// SSE bağlantısı yokken düşük frekanslı polling ile fallback yap
 	useEffect(() => {
-		if (!apiBase || typeof window === "undefined") return;
-
 		// SSE sağlıklıysa ekstra trafik oluşturma
 		if (connected) return;
 
@@ -167,11 +161,11 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		}, POLL_INTERVAL_MS);
 
 		return () => clearInterval(id);
-	}, [apiBase, connected, fetchAlertsData]);
+	}, [connected, fetchAlertsData]);
 
 	/** Sonraki sayfayı yükler ve mevcut listeye ekler. */
 	const loadMore = useCallback(async () => {
-		if (!apiBase || loadingMore || items.length >= total) return;
+		if (loadingMore || items.length >= total) return;
 		const offset = items.length;
 		try {
 			setLoadingMore(true);
@@ -195,7 +189,7 @@ export function useAlertStream(params: UseAlertStreamParams = {}) {
 		} finally {
 			setLoadingMore(false);
 		}
-	}, [apiBase, loadingMore, items.length, total, severity, type, from, to, limit, contractAddress]);
+	}, [loadingMore, items.length, total, severity, type, from, to, limit, contractAddress]);
 
 	/** Marks alert as read. Updates UI first, then calls API. */
 	const markAsRead = useCallback(async (id: string) => {

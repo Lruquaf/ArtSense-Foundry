@@ -31,4 +31,9 @@ export interface V1FunctionDefinition {
 	 * "danger"  = irreversible / catastrophic if wrong
 	 */
 	dangerLevel?: "warning" | "danger";
+	/**
+	 * If true, the V1 transaction card shows a "Batch mode" toggle.
+	 * In batch mode, multiple rows can be submitted in one EIP-5792 batch call.
+	 */
+	supportsBatchMode?: boolean;
 }
