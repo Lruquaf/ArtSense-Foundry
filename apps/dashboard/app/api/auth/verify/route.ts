@@ -123,14 +123,17 @@ export async function POST(request: NextRequest): Promise<Response> {
   console.log(`[auth/verify] ✅ Giriş: ${address} (${admin.label})`);
 
   // ── 8. httpOnly cookie set (NextResponse.cookies ile güvenli set) ──────
-  const isProduction = process.env.NODE_ENV === "production";
+  // Secure flag yalnızca HTTPS üzerinde aktif olmalı.
+  // NODE_ENV=production olsa dahi HTTP ile sunuluyorsa tarayıcı Secure cookie göndermez.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const isSecure = appUrl.startsWith("https://");
   const res = NextResponse.json({ address, label: admin.label });
   res.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
     maxAge: JWT_EXPIRES_IN_SECONDS,
     path: "/",
     sameSite: "lax",
-    secure: isProduction,
+    secure: isSecure,
   });
 
   return res;
