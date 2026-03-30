@@ -26,6 +26,7 @@ COPY foundry/LatestDeployment.json ./foundry/LatestDeployment.json
 COPY foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 
 # Build packages (db before worker – worker depends on db)
+RUN rm -rf packages/contracts/dist packages/contracts/tsconfig.tsbuildinfo packages/db/dist packages/db/tsconfig.tsbuildinfo packages/event-grouping/dist packages/event-grouping/tsconfig.tsbuildinfo 2>/dev/null || true
 RUN npm -w @fragmented-art/contracts run build
 RUN npm -w @fragmented-art/db run build
 RUN npm -w @fragmented-art/event-grouping run build
