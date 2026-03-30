@@ -19,7 +19,7 @@ echo "✅ LatestDeployment.json bulundu"
 
 # Eski build'leri temizle (volume mount ile eski dist gelebilir)
 echo "🧹 Eski build'leri temizliyorum..."
-rm -rf packages/contracts/dist packages/db/dist 2>/dev/null || true
+rm -rf packages/contracts/dist packages/db/dist packages/event-grouping/dist 2>/dev/null || true
 
 echo "🔨 Building @fragmented-art/contracts package..."
 npm -w @fragmented-art/contracts run build
@@ -46,6 +46,9 @@ echo "✅ Contracts package build edildi"
 
 echo "📦 Building @fragmented-art/db package..."
 npm -w @fragmented-art/db run build
+
+echo "🧩 Building @fragmented-art/event-grouping package..."
+npm -w @fragmented-art/event-grouping run build
 
 echo "🗄️  Generating Prisma client..."
 npm -w @fragmented-art/worker run db:generate
