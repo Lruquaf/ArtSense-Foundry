@@ -161,11 +161,12 @@ start_prod() {
     echo -e "${GREEN}✅ Production ortamı başlatıldı!${NC}"
     echo ""
     echo -e "${BLUE}📊 Servis URL'leri:${NC}"
-    echo "   - Dashboard: http://localhost:5173"
-    echo "   - Worker API: http://localhost:3000"
-    echo "   - Ngrok UI: http://localhost:4040"
+    echo "   - Dashboard (public): http://localhost:3000"
+    echo "   - Worker API: internal only (http://worker:3000, Docker network)"
+    echo "   - PostgreSQL: internal only (postgres:5432, Docker network)"
     echo ""
     echo -e "${YELLOW}💡 Logları görmek için: ./docker.sh logs${NC}"
+    echo -e "${YELLOW}💡 Servis bazlı log: ./docker.sh logs dashboard | ./docker.sh logs worker | ./docker.sh logs postgres${NC}"
 }
 
 # Servisleri durdur
