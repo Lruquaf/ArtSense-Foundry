@@ -123,15 +123,17 @@ export async function POST(request: NextRequest): Promise<Response> {
   console.log(`[auth/verify] ✅ Giriş: ${address} (${admin.label})`);
 
   // ── 8. httpOnly cookie set (NextResponse.cookies ile güvenli set) ──────
-  // Secure flag yalnızca gerçek HTTPS isteğinde aktif olmalı.
-  // Proxy arkasında x-forwarded-proto=https gelebilir; yoksa request URL protokolü kullanılır.
-  const forwardedProto = request.headers.get("x-forwarded-proto") ?? "";
-  const requestProto = request.nextUrl.protocol.replace(":", "");
+  // Secure flag kararı env override ile deterministik tutulur.
+  // AUTH_COOKIE_SECURE=true/false verilirse doğrudan onu kullanır.
+  // Override yoksa yalnızca NEXT_PUBLIC_APP_URL https ise secure=true olur.
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const secureOverride = process.env.AUTH_COOKIE_SECURE?.trim().toLowerCase();
   const isSecure =
-    forwardedProto === "https" ||
-    requestProto === "https" ||
-    appUrl.startsWith("https://");
+    secureOverride === "true"
+      ? true
+      : secureOverride === "false"
+        ? false
+        : appUrl.startsWith("https://");
   const res = NextResponse.json({ address, label: admin.label });
   res.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
