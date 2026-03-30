@@ -138,11 +138,17 @@ start_prod() {
     
     # Pre-build check çalıştır
     if [ -f "../scripts/pre-build-check.sh" ]; then
-        echo -e "${BLUE}🔍 Pre-build check çalıştırıyorum...${NC}"
-        cd ..
-        bash scripts/pre-build-check.sh
-        cd "$SCRIPT_DIR"
-        echo ""
+        if command -v npm &> /dev/null && command -v npx &> /dev/null; then
+            echo -e "${BLUE}🔍 Pre-build check çalıştırıyorum...${NC}"
+            cd ..
+            bash scripts/pre-build-check.sh
+            cd "$SCRIPT_DIR"
+            echo ""
+        else
+            echo -e "${YELLOW}⚠️  npm/npx bulunamadı; pre-build check atlandı.${NC}"
+            echo -e "${YELLOW}   Doğrudan Docker build akışına devam ediliyor.${NC}"
+            echo ""
+        fi
     fi
     
     echo -e "${BLUE}📦 Servisleri build ediyorum (cache olmadan)...${NC}"
