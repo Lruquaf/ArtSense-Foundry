@@ -20,8 +20,8 @@ COPY packages/db ./packages/db
 COPY apps/worker ./apps/worker
 # Copy LatestDeployment.json (single source of truth for contract addresses and ABIs)
 COPY foundry/LatestDeployment.json ./foundry/LatestDeployment.json
-# Copy only the required ABI file (foundry project lives in foundry/)
-COPY foundry/out/ArtSenseV2Optimized.sol/ArtSenseV2.json ./foundry/out/ArtSenseV2Optimized.sol/ArtSenseV2.json
+# Copy ArtSenseV1 deployment (address + ABI) used by v1 endpoints
+COPY foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 
 # Build packages (db before worker – worker depends on db)
 RUN npm -w @fragmented-art/contracts run build
@@ -61,6 +61,9 @@ COPY --from=builder /repo/apps/worker/dist ./apps/worker/dist
 
 # Copy LatestDeployment.json (required at runtime for JSON imports)
 COPY --from=builder /repo/foundry/LatestDeployment.json ./foundry/LatestDeployment.json
+
+# Copy ArtSenseV1Deployment.json (required for v1 ABI imports)
+COPY --from=builder /repo/foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 
 # Copy production node_modules from builder (native modules already built)
 COPY --from=builder /repo/prod-deps/node_modules ./node_modules

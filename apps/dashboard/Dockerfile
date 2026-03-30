@@ -20,8 +20,8 @@ COPY packages/db ./packages/db
 COPY apps/dashboard ./apps/dashboard
 # Copy LatestDeployment.json (single source of truth for contract addresses and ABIs)
 COPY foundry/LatestDeployment.json ./foundry/LatestDeployment.json
-# Copy only the required ABI file (foundry project lives in foundry/)
-COPY foundry/out/ArtSenseV2Optimized.sol/ArtSenseV2.json ./foundry/out/ArtSenseV2Optimized.sol/ArtSenseV2.json
+# Copy ArtSenseV1 deployment (address + ABI) used by v1 encoding/actions
+COPY foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 
 # Build packages
 # Accept build args for environment variables (passed from docker-compose)
@@ -52,6 +52,11 @@ ENV HOSTNAME=0.0.0.0
 COPY --from=builder /repo/apps/dashboard/.next/standalone ./
 # Static dosyalarını server.js'in beklediği yere kopyala
 COPY --from=builder /repo/apps/dashboard/.next/static ./apps/dashboard/.next/static
+
+# JSON dosyaları (v1/v3/factory) runtime/import akışları için
+RUN mkdir -p ./foundry
+COPY --from=builder /repo/foundry/LatestDeployment.json ./foundry/LatestDeployment.json
+COPY --from=builder /repo/foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 
 EXPOSE 5173
 # server.js standalone içinde apps/dashboard/server.js konumunda
