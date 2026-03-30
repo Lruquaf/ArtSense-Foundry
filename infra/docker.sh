@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tek Docker yönetim script'i - Tüm servisleri yönetir
-# Kullanım: ./docker.sh [dev|prod|stop|clean|logs|restart|prune|df]
+# Kullanım: ./docker.sh [dev|prod|build|stop|clean|logs|restart|rebuild|prune|df]
 
 set -e
 
@@ -26,6 +26,7 @@ show_help() {
     echo "Komutlar:"
     echo "  dev       - Dev ortamını başlat (hot reload, volume mount)"
     echo "  prod      - Production ortamını build et ve başlat"
+    echo "  build     - Çalışan ortamdaki servis(ler)i sadece build et"
     echo "  stop      - Tüm servisleri durdur"
     echo "  clean     - Tüm servisleri durdur ve temizle (volume'lar hariç)"
     echo "  clean-all - Tüm servisleri durdur, temizle VE volume'ları sil (VERİTABANI SİLİNİR!)"
@@ -40,6 +41,7 @@ show_help() {
     echo "  ./docker.sh dev          # Dev ortamını başlat"
     echo "  ./docker.sh prod        # Production build ve start"
     echo "  ./docker.sh logs worker  # Sadece worker logları"
+    echo "  ./docker.sh build dashboard  # Sadece dashboard image'ını build et"
     echo "  ./docker.sh rebuild worker  # Worker'ı rebuild et (yeni paketler için)"
     echo "  ./docker.sh prune        # Kullanılmayan volume/image/container temizliği"
     echo "  ./docker.sh prune deep   # Build cache dahil daha agresif temizlik"
@@ -295,6 +297,37 @@ restart_services() {
 }
 
 # Rebuild servis (dev ortamı için)
+build_service() {
+    check_requirements
+
+    SERVICE="${2:-}"
+
+    if [ -z "$SERVICE" ]; then
+        echo -e "${YELLOW}📦 Çalışan ortamdaki tüm servisleri build ediyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build --no-cache
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı. Hedef ortamı belirtmek için dev/prod başlatın.${NC}"
+            exit 1
+        fi
+    else
+        echo -e "${YELLOW}📦 $SERVICE servisini build ediyorum...${NC}"
+        if $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_DEV_FILE" build --no-cache "$SERVICE"
+        elif $COMPOSE_CMD -f "$COMPOSE_FILE" ps | grep -q "Up"; then
+            $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache "$SERVICE"
+        else
+            echo -e "${YELLOW}⚠️  Çalışan servis bulunamadı. Hedef ortamı belirtmek için dev/prod başlatın.${NC}"
+            exit 1
+        fi
+    fi
+
+    echo -e "${GREEN}✅ Build tamamlandı.${NC}"
+}
+
+# Rebuild servis (dev ortamı için)
 rebuild_service() {
     check_requirements
     
@@ -336,6 +369,9 @@ case "${1:-}" in
         ;;
     prod)
         start_prod
+        ;;
+    build)
+        build_service "$@"
         ;;
     stop)
         stop_services
