@@ -8,6 +8,7 @@ RUN apk add --no-cache python3 make g++
 COPY package.json package-lock.json* ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/db/package.json packages/db/tsconfig.json ./packages/db/
+COPY packages/event-grouping/package.json packages/event-grouping/tsconfig.json ./packages/event-grouping/
 COPY apps/worker/package.json apps/worker/tsconfig.json ./apps/worker/
 
 # Install dependencies (BuildKit cache mount for faster rebuilds)
@@ -17,6 +18,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # Copy source code
 COPY packages/contracts ./packages/contracts
 COPY packages/db ./packages/db
+COPY packages/event-grouping ./packages/event-grouping
 COPY apps/worker ./apps/worker
 # Copy LatestDeployment.json (single source of truth for contract addresses and ABIs)
 COPY foundry/LatestDeployment.json ./foundry/LatestDeployment.json
@@ -26,6 +28,7 @@ COPY foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 # Build packages (db before worker – worker depends on db)
 RUN npm -w @fragmented-art/contracts run build
 RUN npm -w @fragmented-art/db run build
+RUN npm -w @fragmented-art/event-grouping run build
 # Generate Prisma client (required at runtime)
 RUN npm -w @fragmented-art/worker run db:generate
 RUN npm -w @fragmented-art/worker run build
@@ -34,10 +37,12 @@ RUN npm -w @fragmented-art/worker run build
 # Create a clean production install to copy later
 RUN mkdir -p /repo/prod-deps/packages/contracts && \
 	mkdir -p /repo/prod-deps/packages/db && \
+	mkdir -p /repo/prod-deps/packages/event-grouping && \
 	mkdir -p /repo/prod-deps/apps/worker && \
 	cp package.json package-lock.json* /repo/prod-deps/ && \
 	cp packages/contracts/package.json /repo/prod-deps/packages/contracts/ && \
 	cp packages/db/package.json /repo/prod-deps/packages/db/ && \
+	cp packages/event-grouping/package.json /repo/prod-deps/packages/event-grouping/ && \
 	cp apps/worker/package.json /repo/prod-deps/apps/worker/ && \
 	cd /repo/prod-deps && \
 	npm ci --omit=dev --prefer-offline --no-audit && \
@@ -51,12 +56,14 @@ ENV NODE_ENV=production
 COPY --from=builder /repo/package.json /repo/package-lock.json* ./
 COPY --from=builder /repo/packages/contracts/package.json ./packages/contracts/
 COPY --from=builder /repo/packages/db/package.json ./packages/db/
+COPY --from=builder /repo/packages/event-grouping/package.json ./packages/event-grouping/
 COPY --from=builder /repo/apps/worker/package.json ./apps/worker/
 
 # Copy built packages (dist folders only)
 COPY --from=builder /repo/packages/contracts/dist ./packages/contracts/dist
 COPY --from=builder /repo/packages/db/dist ./packages/db/dist
 COPY --from=builder /repo/packages/db/prisma ./packages/db/prisma
+COPY --from=builder /repo/packages/event-grouping/dist ./packages/event-grouping/dist
 COPY --from=builder /repo/apps/worker/dist ./apps/worker/dist
 
 # Copy LatestDeployment.json (required at runtime for JSON imports)
