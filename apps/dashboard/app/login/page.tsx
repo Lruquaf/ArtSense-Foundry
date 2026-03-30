@@ -105,6 +105,7 @@ export default function LoginPage() {
       const verifyRes = await fetch("/api/auth/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({ payload, signature }),
       });
 
@@ -116,7 +117,20 @@ export default function LoginPage() {
         );
       }
 
-      // 4. Yönlendir – router.push() Next.js cache'i temizlemez,
+      // 4. Cookie gerçekten yazıldı mı kontrol et.
+      // Proxy/cookie policy sorunlarında kullanıcıyı sessizce login sayfasına geri düşürmek yerine
+      // anlamlı hata mesajı göstermek için kısa bir /api/auth/me doğrulaması yapıyoruz.
+      const meRes = await fetch("/api/auth/me", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!meRes.ok) {
+        throw new Error(
+          "Oturum cookie'si kaydedilemedi. Proxy/HTTPS ve Set-Cookie başlıklarını kontrol edin.",
+        );
+      }
+
+      // 5. Yönlendir – router.push() Next.js cache'i temizlemez,
       // httpOnly cookie'yi middleware hemen göremez. Tam sayfa navigasyonu gerekli.
       const from = searchParams.get("from") ?? "/dashboard";
       window.location.href = from;
