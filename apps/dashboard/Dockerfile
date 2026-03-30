@@ -8,6 +8,7 @@ RUN apk add --no-cache python3 make g++
 COPY package.json package-lock.json* ./
 COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/db/package.json packages/db/tsconfig.json ./packages/db/
+COPY packages/event-grouping/package.json packages/event-grouping/tsconfig.json ./packages/event-grouping/
 COPY apps/dashboard/package.json apps/dashboard/tsconfig.json apps/dashboard/next.config.js apps/dashboard/postcss.config.js apps/dashboard/tailwind.config.ts ./apps/dashboard/
 
 # Install dependencies (BuildKit cache mount for faster rebuilds)
@@ -17,6 +18,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # Copy source code
 COPY packages/contracts ./packages/contracts
 COPY packages/db ./packages/db
+COPY packages/event-grouping ./packages/event-grouping
 COPY apps/dashboard ./apps/dashboard
 # Copy LatestDeployment.json (single source of truth for contract addresses and ABIs)
 COPY foundry/LatestDeployment.json ./foundry/LatestDeployment.json
@@ -39,6 +41,8 @@ ENV NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS}
 
 RUN npm -w @fragmented-art/contracts run build
 RUN npm -w @fragmented-art/db run build
+RUN rm -rf packages/event-grouping/dist packages/event-grouping/tsconfig.tsbuildinfo 2>/dev/null || true
+RUN npm -w @fragmented-art/event-grouping run build
 RUN npm -w @fragmented-art/dashboard run build
 
 FROM node:20-alpine
