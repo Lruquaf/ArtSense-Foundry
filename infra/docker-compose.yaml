@@ -40,7 +40,8 @@ services:
                 # SIWE domain – build-time embed (NEXT_PUBLIC_ prefix)
                 - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:5173}
         ports:
-            - "5173:5173"
+            # Dış port 3000 -> container içi Next.js portu 5173
+            - "3000:5173"
         environment:
             - PORT=5173
             # Webhook signing key (runtime environment variable, not build-time)
