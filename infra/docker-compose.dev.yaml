@@ -45,6 +45,8 @@ services:
             - SAFE_API_KEY=${SAFE_API_KEY:-}
             # JWT auth – server-side secret (runtime only, never build arg)
             - JWT_SECRET=${JWT_SECRET}
+            # Auth cookie security override (HTTP ortamında false, HTTPS ortamında true)
+            - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-}
             # Prisma – auth route'ları doğrudan DB kullanır (challenge, verify, me)
             # E-08: Dev'de Docker iç ağ → sslmode=disable. Prod'da POSTGRES_SSL_MODE=require set edin.
             - DATABASE_URL=postgresql://artsense:${POSTGRES_PASSWORD:-dev_password}@postgres:5432/artsense_dev?sslmode=${POSTGRES_SSL_MODE:-disable}

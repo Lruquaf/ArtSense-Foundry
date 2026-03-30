@@ -47,6 +47,8 @@ services:
             # Webhook signing key (runtime environment variable, not build-time)
             - ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY=${ALCHEMY_FACTORY_WEBHOOK_SIGNING_KEY:-}
             - ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY=${ALCHEMY_ARTSENSE_WEBHOOK_SIGNING_KEY:-}
+            # Auth cookie security override (HTTP ortamında false, HTTPS ortamında true)
+            - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-}
             # Runtime vars for server-side proxy routes
             - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3000}
             - WORKER_API_URL=${WORKER_API_URL:-http://worker:3000}
