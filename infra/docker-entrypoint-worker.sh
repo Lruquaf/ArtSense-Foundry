@@ -20,6 +20,7 @@ echo "✅ LatestDeployment.json bulundu"
 # Eski build'leri temizle (volume mount ile eski dist gelebilir)
 echo "🧹 Eski build'leri temizliyorum..."
 rm -rf packages/contracts/dist packages/db/dist packages/event-grouping/dist 2>/dev/null || true
+rm -f packages/event-grouping/tsconfig.tsbuildinfo 2>/dev/null || true
 
 echo "🔨 Building @fragmented-art/contracts package..."
 npm -w @fragmented-art/contracts run build
@@ -49,6 +50,12 @@ npm -w @fragmented-art/db run build
 
 echo "🧩 Building @fragmented-art/event-grouping package..."
 npm -w @fragmented-art/event-grouping run build
+
+if [ ! -f "packages/event-grouping/dist/index.js" ]; then
+	echo "❌ ERROR: packages/event-grouping/dist/index.js oluşmadı. event-grouping build çıktısını kontrol edin."
+	exit 1
+fi
+echo "✅ event-grouping dist doğrulandı"
 
 echo "🗄️  Generating Prisma client..."
 npm -w @fragmented-art/worker run db:generate

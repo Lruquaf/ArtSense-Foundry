@@ -33,6 +33,42 @@ const WORKER_API_URL =
 
 const AUTH_COOKIE_NAME = "auth-token";
 
+/** ECONNREFUSED spam'ini kes (SSE yeniden bağlanır ~30sn; worker yoksa log seli olur) */
+let lastWorkerRefusedLogAt = 0;
+const WORKER_REFUSED_LOG_COOLDOWN_MS = 60_000;
+
+function errnoCode(err: unknown): string | undefined {
+	if (!(err instanceof Error)) return undefined;
+	const c = err.cause;
+	if (c && typeof c === "object" && "code" in c) {
+		return String((c as { code?: unknown }).code);
+	}
+	return undefined;
+}
+
+function isConnectionRefused(err: unknown): boolean {
+	return errnoCode(err) === "ECONNREFUSED";
+}
+
+/**
+ * Worker'a TCP kurulamadığında (kapalı / restart / henüz listen yok) kısa uyarı + cooldown.
+ * Diğer hatalarda tam log.
+ */
+function logWorkerUpstreamFailure(kind: "SSE" | "REST", err: unknown): void {
+	if (isConnectionRefused(err)) {
+		const now = Date.now();
+		if (now - lastWorkerRefusedLogAt < WORKER_REFUSED_LOG_COOLDOWN_MS) {
+			return;
+		}
+		lastWorkerRefusedLogAt = now;
+		console.warn(
+			`[worker-proxy] ${kind}: worker unreachable (ECONNREFUSED) → ${WORKER_API_URL}. Is the worker container up and healthy?`,
+		);
+		return;
+	}
+	console.error(`[worker-proxy] ${kind} error:`, err);
+}
+
 function buildWorkerUrl(pathSegments: string[], search: string): string {
 	const cleanBase = WORKER_API_URL.replace(/\/$/, "");
 	const pathStr = pathSegments.join("/");
@@ -99,7 +135,7 @@ async function proxy(
 				// İstemci SSE bağlantısını kurulmadan kapattı — sessizce sonlandır.
 				return new Response(null, { status: 200 });
 			}
-			console.error("[worker-proxy] SSE proxy error:", err);
+			logWorkerUpstreamFailure("SSE", err);
 			return Response.json({ error: "SSE proxy error" }, { status: 502 });
 		}
 	}
@@ -117,7 +153,7 @@ async function proxy(
 			cache: "no-store",
 		});
 	} catch (err) {
-		console.error("[worker-proxy] Upstream fetch error:", err);
+		logWorkerUpstreamFailure("REST", err);
 		return Response.json({ error: "Worker unavailable" }, { status: 502 });
 	}
 

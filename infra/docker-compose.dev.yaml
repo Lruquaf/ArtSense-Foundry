@@ -111,6 +111,7 @@ services:
             # Exclude dist folders - they will be built fresh in container
             - /repo/packages/contracts/dist
             - /repo/packages/db/dist
+            - /repo/packages/event-grouping/dist
             # LatestDeployment.json is mounted from host (read-only)
         restart: unless-stopped
 

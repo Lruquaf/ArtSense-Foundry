@@ -129,7 +129,10 @@ export function TransactionCard({
 	const { isSafeConnected, safeAddress } = useSafeWallet();
 	const { list: contractList } = useArtSenseContractList();
 	const requiresSafe = functionDef.requiresSafe ?? false;
-	const { data: safeMetadata } = useSafeMetadata(safeAddress, { enabled: requiresSafe });
+	const { data: safeMetadata } = useSafeMetadata(safeAddress, {
+		enabled: requiresSafe,
+		chainId: chain?.id,
+	});
 
 	const batch = useBatchMode({ functionDef, requiresSafe });
 	const {
