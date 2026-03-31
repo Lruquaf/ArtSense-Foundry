@@ -77,6 +77,13 @@ interface UseSafeTransactionReturn extends UseSafeTransactionState {
  *
  * @returns Sign and execute functions with loading/error states
  */
+/** Safe TX Service owner doğrulaması tamamlanmadan işlem yapılmasın (undefined = bekleniyor). */
+function safeSignerBlockedMessage(guard: boolean | undefined): string | null {
+	if (guard === true) return null;
+	if (guard === false) return "Connected wallet is not a Safe signer";
+	return "Verifying Safe signer status…";
+}
+
 export function useSafeTransaction(): UseSafeTransactionReturn {
 	const account = useActiveAccount();
 	const wallet = useActiveWallet();
@@ -109,10 +116,11 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				return;
 			}
 
-			if (signerGuard === false) {
+			const signerBlock = safeSignerBlockedMessage(signerGuard);
+			if (signerBlock) {
 				setState((prev) => ({
 					...prev,
-					signError: "Connected wallet is not a Safe signer",
+					signError: signerBlock,
 				}));
 				return;
 			}
@@ -161,13 +169,13 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				throw new Error(error);
 			}
 
-			if (signerGuard === false) {
-				const error = "Connected wallet is not a Safe signer";
+			const signerBlock = safeSignerBlockedMessage(signerGuard);
+			if (signerBlock) {
 				setState((prev) => ({
 					...prev,
-					executeError: error,
+					executeError: signerBlock,
 				}));
-				throw new Error(error);
+				throw new Error(signerBlock);
 			}
 
 			setState((prev) => ({
@@ -279,10 +287,11 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				return;
 			}
 
-			if (signerGuard === false) {
+			const signerBlock = safeSignerBlockedMessage(signerGuard);
+			if (signerBlock) {
 				setState((prev) => ({
 					...prev,
-					rejectError: "Connected wallet is not a Safe signer",
+					rejectError: signerBlock,
 				}));
 				return;
 			}

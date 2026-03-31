@@ -177,11 +177,14 @@ export function TransactionCard({
 			// Safe-required functions: block until proposal state is known
 			if (isSafeProposalLoading) return false;
 			if (hasPendingSafeProposal) return false;
+			// modeDetection.canExecute zaten dinamik signer kontrolünü içeriyor;
+			// isSafeSignerConnected / isSafeConnected'tan önce hazırlanır → timing flash yok.
+			if (modeDetection !== null) return modeDetection.canExecute;
 			return isSafeSignerConnected || isSafeConnected;
 		}
 		// Other functions: always executable (role guard already applied above)
 		return true;
-	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, isSafeProposalLoading, isModeResolving, accessGuard.status]);
+	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, isSafeProposalLoading, isModeResolving, accessGuard.status, modeDetection, safeSignerAllowed]);
 
 	// Use custom hook for all state and logic
 	const {

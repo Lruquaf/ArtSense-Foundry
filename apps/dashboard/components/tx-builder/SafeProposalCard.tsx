@@ -117,7 +117,7 @@ interface SafeProposalCardProps {
 	deleteError?: string | null;
 	/** Reject error message */
 	rejectError?: string | null;
-	/** G-1: Bağlı cüzdan Safe owner listesinde mi? (useSafeSignerGuard sonucu; undefined = yükleniyor, env fallback) */
+	/** G-1: Bağlı cüzdan Safe owner listesinde mi? (useSafeSignerGuard; undefined = yükleniyor) */
 	isCurrentSignerSafeOwner?: boolean | undefined;
 }
 

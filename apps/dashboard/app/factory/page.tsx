@@ -50,7 +50,8 @@ export default function FactoryPage() {
 	const isCorrectChain = !chain || chain.id === SAFE_CONFIG.CHAIN_ID;
 	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);
 	const signerGuard = useSafeSignerGuard();
-	const isSignerConnected = !!account && signerGuard !== false;
+	// Yalnızca Safe TX Service owner doğrulaması true döndüğünde izin ver (undefined = yükleniyor)
+	const isSignerConnected = !!account && signerGuard === true;
 	const canCreate =
 		isSignerConnected &&
 		!!safeAddress &&
@@ -200,6 +201,11 @@ export default function FactoryPage() {
 				{account && chain && !isCorrectChain && (
 					<div className="rounded-xl border border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200">
 						Please switch your wallet to <strong>{expectedNetwork.label}</strong> to use the Factory.
+					</div>
+				)}
+				{account && signerGuard === undefined && isCorrectChain && (
+					<div className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900/50 dark:text-neutral-300">
+						Verifying Safe signer status…
 					</div>
 				)}
 				{account && signerGuard === false && (
