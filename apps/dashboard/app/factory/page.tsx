@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useActiveAccount, useActiveWallet, useActiveWalletChain, ConnectButton } from "thirdweb/react";
 import { createWallet } from "thirdweb/wallets";
 import { useSafeProposals, useSafeWallet } from "@/lib/hooks";
+import { useSafeSignerGuard } from "@/lib/hooks/useFunctionAccessGuard";
 import { FactoryInitForm, type FactoryInitFormValues } from "@/components/factory/FactoryInitForm";
 import { FactoryEventsList } from "@/components/factory/FactoryEventsList";
 import { FactoryProposalModal } from "@/components/factory/FactoryProposalModal";
@@ -48,7 +49,8 @@ export default function FactoryPage() {
 
 	const isCorrectChain = !chain || chain.id === SAFE_CONFIG.CHAIN_ID;
 	const expectedNetwork = getNetworkByChainId(SAFE_CONFIG.CHAIN_ID);
-	const isSignerConnected = !!account && isSafeSigner(account.address);
+	const signerGuard = useSafeSignerGuard();
+	const isSignerConnected = !!account && signerGuard !== false;
 	const canCreate =
 		isSignerConnected &&
 		!!safeAddress &&
@@ -200,7 +202,7 @@ export default function FactoryPage() {
 						Please switch your wallet to <strong>{expectedNetwork.label}</strong> to use the Factory.
 					</div>
 				)}
-				{account && !isSafeSigner(account.address) && (
+				{account && signerGuard === false && (
 					<div className="rounded-xl border border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-200">
 						Connected wallet is not a Safe signer. Connect one of the configured signer wallets.
 					</div>

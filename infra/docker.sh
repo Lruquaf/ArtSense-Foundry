@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tek Docker yönetim script'i - Tüm servisleri yönetir
-# Kullanım: ./docker.sh [dev|prod|build|stop|clean|logs|restart|rebuild|prune|df]
+# Kullanım: ./docker.sh [dev|prod|start|build|stop|clean|logs|restart|rebuild|prune|df]
 
 set -e
 
@@ -26,6 +26,7 @@ show_help() {
     echo "Komutlar:"
     echo "  dev       - Dev ortamını başlat (hot reload, volume mount)"
     echo "  prod      - Production ortamını build et ve başlat"
+    echo "  start     - Durmuş servisleri build etmeden başlat"
     echo "  build     - Çalışan ortamdaki servis(ler)i sadece build et"
     echo "  stop      - Tüm servisleri durdur"
     echo "  clean     - Tüm servisleri durdur ve temizle (volume'lar hariç)"
@@ -42,6 +43,7 @@ show_help() {
     echo "  ./docker.sh prod        # Production build ve start"
     echo "  ./docker.sh logs worker  # Sadece worker logları"
     echo "  ./docker.sh build dashboard  # Sadece dashboard image'ını build et"
+    echo "  ./docker.sh start worker     # Durmuş worker'ı başlat"
     echo "  ./docker.sh rebuild worker  # Worker'ı rebuild et (yeni paketler için)"
     echo "  ./docker.sh prune        # Kullanılmayan volume/image/container temizliği"
     echo "  ./docker.sh prune deep   # Build cache dahil daha agresif temizlik"
@@ -296,6 +298,24 @@ restart_services() {
     echo -e "${GREEN}✅ Yeniden başlatma tamamlandı.${NC}"
 }
 
+# Durmuş servisleri başlat (build etmez)
+start_services() {
+    check_requirements
+
+    SERVICE="${2:-}"
+
+    if [ -z "$SERVICE" ]; then
+        echo -e "${YELLOW}▶️  Durmuş servisleri başlatıyorum...${NC}"
+        # Prod compose varsayılan akış; gerekirse dev için -f docker-compose.dev.yaml kullanılabilir.
+        $COMPOSE_CMD -f "$COMPOSE_FILE" up -d
+    else
+        echo -e "${YELLOW}▶️  $SERVICE servisini başlatıyorum...${NC}"
+        $COMPOSE_CMD -f "$COMPOSE_FILE" up -d "$SERVICE"
+    fi
+
+    echo -e "${GREEN}✅ Başlatma tamamlandı.${NC}"
+}
+
 # Rebuild servis (dev ortamı için)
 build_service() {
     check_requirements
@@ -369,6 +389,9 @@ case "${1:-}" in
         ;;
     prod)
         start_prod
+        ;;
+    start)
+        start_services "$@"
         ;;
     build)
         build_service "$@"

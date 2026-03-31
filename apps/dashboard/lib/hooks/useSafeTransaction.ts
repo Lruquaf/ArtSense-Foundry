@@ -40,6 +40,7 @@ import { deleteProposalTransaction } from "../safe/service";
 import { proposeRejectionTransaction } from "../safe/proposal";
 import { isSafeSigner } from "../safe/config";
 import { formatContractError } from "../tx-builder/decode-revert";
+import { useSafeSignerGuard } from "./useFunctionAccessGuard";
 
 interface UseSafeTransactionState {
 	isSigning: boolean;
@@ -81,6 +82,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 	const account = useActiveAccount();
 	const wallet = useActiveWallet();
 	const chain = useActiveWalletChain();
+	const signerGuard = useSafeSignerGuard();
 	const [state, setState] = useState<UseSafeTransactionState>({
 		isSigning: false,
 		isExecuting: false,
@@ -108,7 +110,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				return;
 			}
 
-			if (!isSafeSigner(account.address)) {
+			if (signerGuard === false) {
 				setState((prev) => ({
 					...prev,
 					signError: "Connected wallet is not a Safe signer",
@@ -146,7 +148,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				throw error;
 			}
 		},
-		[account?.address, wallet]
+		[account?.address, wallet, signerGuard]
 	);
 
 	const executeTransaction = useCallback(
@@ -160,7 +162,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				throw new Error(error);
 			}
 
-			if (!isSafeSigner(account.address)) {
+			if (signerGuard === false) {
 				const error = "Connected wallet is not a Safe signer";
 				setState((prev) => ({
 					...prev,
@@ -217,7 +219,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				throw error;
 			}
 		},
-		[account?.address, wallet, chain?.id]
+		[account?.address, wallet, chain?.id, signerGuard]
 	);
 
 	const deleteProposal = useCallback(
@@ -265,7 +267,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				throw error;
 			}
 		},
-		[account?.address, wallet, chain?.id]
+		[account?.address, wallet, chain?.id, signerGuard]
 	);
 
 	const rejectProposal = useCallback(
@@ -278,7 +280,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				return;
 			}
 
-			if (!isSafeSigner(account.address)) {
+			if (signerGuard === false) {
 				setState((prev) => ({
 					...prev,
 					rejectError: "Connected wallet is not a Safe signer",
@@ -321,7 +323,7 @@ export function useSafeTransaction(): UseSafeTransactionReturn {
 				throw error;
 			}
 		},
-		[account?.address, wallet, chain?.id]
+		[account?.address, wallet, chain?.id, signerGuard]
 	);
 
 	const resetErrors = useCallback(() => {
