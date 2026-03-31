@@ -20,6 +20,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { useActiveWalletChain } from "thirdweb/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSafeServiceReadOnly } from "../safe/service";
 import { getSafeCurrentNonce } from "../safe/client";
@@ -121,7 +122,8 @@ function buildContractMap(contractList: { artsense: string; name: string; symbol
 
 async function fetchSafeProposals(
 	safeAddress: string,
-	contractList: { artsense: string; name: string; symbol: string }[]
+	contractList: { artsense: string; name: string; symbol: string }[],
+	chainId?: number
 ): Promise<SafeProposal[]> {
 	const now = Date.now();
 	if (now < rateLimitBackoffUntil) {
@@ -135,7 +137,7 @@ async function fetchSafeProposals(
 	const multiSendCallOnlyAddress = SAFE_CONFIG.CONTRACT_ADDRESSES.multiSendCallOnlyAddress.toLowerCase();
 
 	// K-2: Threshold API'den; env fallback getSafeMetadataWithCache içinde
-	const { threshold } = await getSafeMetadataWithCache(safeAddress);
+	const { threshold } = await getSafeMetadataWithCache(safeAddress, chainId);
 
 	const safeService = getSafeServiceReadOnly();
 	const [response, currentNonce] = await Promise.all([
@@ -247,6 +249,7 @@ async function fetchSafeProposals(
 export function useSafeProposals() {
 	const { list: contractList } = useArtSenseContractList();
 	const queryClient = useQueryClient();
+	const chain = useActiveWalletChain();
 	const [ready, setReady] = useState(false);
 
 	const safeAddress = isSafeConfigured() ? getSafeAddress() : null;
@@ -262,7 +265,12 @@ export function useSafeProposals() {
 		.map((c) => c.artsense.toLowerCase())
 		.sort()
 		.join(",");
-	const queryKey = [SAFE_PROPOSALS_QUERY_KEY, safeAddress?.toLowerCase(), contractListKey] as const;
+	const queryKey = [
+		SAFE_PROPOSALS_QUERY_KEY,
+		safeAddress?.toLowerCase(),
+		contractListKey,
+		chain?.id ?? "no-chain",
+	] as const;
 
 	const {
 		data: proposals = EMPTY_PROPOSALS,
@@ -276,7 +284,7 @@ export function useSafeProposals() {
 		queryFn: async () => {
 			if (!safeAddress) return [];
 			try {
-				return await fetchSafeProposals(safeAddress, contractList);
+				return await fetchSafeProposals(safeAddress, contractList, chain?.id);
 			} catch (err) {
 				if (is429Error(err)) {
 					rateLimitBackoffUntil = Date.now() + RATE_LIMIT_BACKOFF_MS;

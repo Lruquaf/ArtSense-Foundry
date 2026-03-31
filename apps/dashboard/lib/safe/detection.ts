@@ -39,7 +39,8 @@ export async function isSafeWallet(address: string): Promise<boolean> {
  * or if the connected address is a signer of the configured Safe
  */
 export async function getSafeAddressForAddress(
-	connectedAddress: string
+	connectedAddress: string,
+	chainId?: number
 ): Promise<string | null> {
 	if (!connectedAddress) {
 		return null;
@@ -57,7 +58,11 @@ export async function getSafeAddressForAddress(
 
 	// If connected address is a Safe owner, return the Safe address
 	if (SAFE_CONFIG.SAFE_ADDRESS) {
-		const isOwner = await isSafeOwner(connectedAddress, SAFE_CONFIG.SAFE_ADDRESS);
+		const isOwner = await isSafeOwner(
+			connectedAddress,
+			SAFE_CONFIG.SAFE_ADDRESS,
+			chainId
+		);
 		if (isOwner) return SAFE_CONFIG.SAFE_ADDRESS;
 	}
 

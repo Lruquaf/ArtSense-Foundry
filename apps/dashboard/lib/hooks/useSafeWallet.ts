@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { useActiveAccount } from "thirdweb/react";
+import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { getSafeAddressForAddress, isSafeWallet } from "../safe/detection";
 import { getSafeAddress, isSafeConfigured } from "../safe/config";
 
@@ -29,6 +29,7 @@ interface SafeWalletState {
  */
 export function useSafeWallet(): SafeWalletState {
 	const account = useActiveAccount();
+	const chain = useActiveWalletChain();
 	const [state, setState] = useState<SafeWalletState>({
 		safeAddress: null,
 		isSafeConnected: false,
@@ -62,7 +63,8 @@ export function useSafeWallet(): SafeWalletState {
 
 				// Get Safe address for connected address (if signer)
 				const safeAddressForAccount = await getSafeAddressForAddress(
-					account.address
+					account.address,
+					chain?.id
 				);
 
 				// Determine Safe address
@@ -91,7 +93,7 @@ export function useSafeWallet(): SafeWalletState {
 		};
 
 		checkSafeWallet();
-	}, [account?.address]);
+	}, [account?.address, chain?.id]);
 
 	return state;
 }

@@ -126,6 +126,8 @@ async function readHasRoleWithCache(params: {
 }
 
 export type { SafeMetadata } from "../safe/owners-cache";
+/** Geriye dönük isim; parametreler owners-cache.getSafeMetadata ile aynı */
+export { getSafeMetadata as getSafeMetadataWithCache } from "../safe/owners-cache";
 
 export function useFunctionAccessGuard(
 	functionDef: FunctionDefinition,
@@ -257,6 +259,7 @@ export function useFunctionAccessGuard(
  */
 export function useSafeSignerGuard() {
 	const account = useActiveAccount();
+	const chain = useActiveWalletChain();
 	const { safeAddress } = useSafeWallet();
 	const [isAllowed, setIsAllowed] = useState<boolean | undefined>(undefined);
 
@@ -273,7 +276,7 @@ export function useSafeSignerGuard() {
 
 		const fetchOwners = async () => {
 			try {
-				const owners = await getSafeOwners(safe);
+				const owners = await getSafeOwners(safe, chain?.id);
 				if (cancelled) return;
 				if (owners === null) {
 					// Metadata çekilemedi → belirsiz bırak, false negatif üretme
@@ -288,7 +291,7 @@ export function useSafeSignerGuard() {
 
 		void fetchOwners();
 		return () => { cancelled = true; };
-	}, [account?.address, safeAddress]);
+	}, [account?.address, safeAddress, chain?.id]);
 
 	return isAllowed;
 }

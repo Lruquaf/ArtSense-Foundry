@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { useActiveAccount } from "thirdweb/react";
+import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { useSafeWallet } from "./useSafeWallet";
 import { useSafeSignerGuard } from "./useFunctionAccessGuard";
 import { detectTransactionMode, getTransactionModeSync } from "../tx-builder/mode-detection";
@@ -28,7 +28,8 @@ export interface UseTransactionModeResult {
  */
 export function useTransactionMode(functionDef: FunctionDefinition): UseTransactionModeResult {
 	const account = useActiveAccount();
-	const { isSafeConnected } = useSafeWallet();
+	const chain = useActiveWalletChain();
+	const { isSafeConnected, safeAddress: walletResolvedSafeAddress } = useSafeWallet();
 	// Dynamic: Safe TX Service'ten gelen owner kontrolü (undefined = henüz yükleniyor)
 	const safeSignerGuard = useSafeSignerGuard();
 	const isSafeSignerConnected = safeSignerGuard === true;
@@ -49,7 +50,10 @@ export function useTransactionMode(functionDef: FunctionDefinition): UseTransact
 		let cancelled = false;
 		setModeDetection(null);
 
-		detectTransactionMode(functionDef.name, account.address).then((result) => {
+		detectTransactionMode(functionDef.name, account.address, {
+			resolvedSafeAddress: walletResolvedSafeAddress,
+			chainId: chain?.id,
+		}).then((result) => {
 			if (!cancelled) {
 				setModeDetection(result);
 			}
@@ -58,7 +62,7 @@ export function useTransactionMode(functionDef: FunctionDefinition): UseTransact
 		return () => {
 			cancelled = true;
 		};
-	}, [functionDef.name, functionDef.requiresSafe, account?.address]);
+	}, [functionDef.name, functionDef.requiresSafe, account?.address, walletResolvedSafeAddress, chain?.id]);
 
 	// Fallback for display while resolving (avoids flash)
 	const syncMode = getTransactionModeSync(

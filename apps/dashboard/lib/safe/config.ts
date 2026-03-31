@@ -70,8 +70,9 @@ export function getChainShortName(chainId?: number): string {
 	return CHAIN_SHORT_NAMES[id] ?? "sep";
 }
 
-export function getTxServiceUrl(): string {
-	const short = getChainShortName();
+/** chainIdOverride: bağlı cüzdan zinciri; verilmezse env `NEXT_PUBLIC_SAFE_CHAIN_ID` kullanılır */
+export function getTxServiceUrl(chainIdOverride?: number): string {
+	const short = getChainShortName(chainIdOverride);
 	return `/api/safe-tx-service/tx-service/${short}/api` as const;
 }
 

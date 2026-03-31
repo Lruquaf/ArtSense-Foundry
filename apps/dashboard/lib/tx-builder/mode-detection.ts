@@ -20,16 +20,26 @@ export interface ModeDetectionResult {
 	error?: string;
 }
 
+/** Async mod tespiti için bağlam: useSafeWallet ile çözülen Safe + aktif zincir */
+export interface DetectTransactionModeContext {
+	/** Env yoksa veya ek olarak cüzdandan çözülen Safe adresi */
+	resolvedSafeAddress?: string | null;
+	/** Bağlı cüzdanın chainId'si — TX Service path (sep/eth) için zorunlu düzeyde önemli */
+	chainId?: number;
+}
+
 /**
  * Detect transaction mode for a function based on connected wallet
  * 
  * @param functionName - The owner function name
  * @param connectedAddress - Currently connected wallet address
+ * @param context - Opsiyonel: çözülmüş Safe adresi ve zincir (env ile aynı kaynakta birleştirilir)
  * @returns Mode detection result with mode, requirements, and execution capability
  */
 export async function detectTransactionMode(
 	functionName: OwnerFunction,
-	connectedAddress: string | null | undefined
+	connectedAddress: string | null | undefined,
+	context?: DetectTransactionModeContext
 ): Promise<ModeDetectionResult> {
 	const functionDef = FUNCTION_DEFINITIONS[functionName];
 	const requiresSafe = functionDef.requiresSafe ?? false;
@@ -44,11 +54,16 @@ export async function detectTransactionMode(
 		};
 	}
 
-	const configuredSafeAddress = getSafeAddress();
+	const configuredSafeAddress =
+		getSafeAddress() ?? context?.resolvedSafeAddress ?? undefined;
 
-	// Dynamic: Safe TX Service owner listesinden kontrol
+	// Dynamic: Safe TX Service owner listesinden kontrol (zincir = bağlı cüzdan)
 	const isSigner = configuredSafeAddress
-		? await isSafeOwner(connectedAddress, configuredSafeAddress)
+		? await isSafeOwner(
+				connectedAddress,
+				configuredSafeAddress,
+				context?.chainId
+			)
 		: false;
 
 	// Check if connected address is a Safe wallet itself

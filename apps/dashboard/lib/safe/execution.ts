@@ -85,7 +85,7 @@ export async function executeSafeTransaction(
 	}
 
 	// K-2: Validate threshold from API
-	const { threshold } = await getSafeMetadataWithCache(safeAddress);
+	const { threshold } = await getSafeMetadataWithCache(safeAddress, actualChainId);
 	const confirmations = tx.confirmations ?? [];
 	if (confirmations.length < threshold) {
 		throw new Error(

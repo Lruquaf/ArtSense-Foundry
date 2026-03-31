@@ -158,7 +158,10 @@ export function useTransactionCard(
 		const detection =
 			modeDetection ??
 			(await import("../tx-builder/mode-detection").then((m) =>
-				m.detectTransactionMode(functionDef.name, account.address)
+				m.detectTransactionMode(functionDef.name, account.address, {
+					resolvedSafeAddress: safeAddress,
+					chainId: chain?.id,
+				})
 			));
 
 		if (!detection || !detection.canExecute) {

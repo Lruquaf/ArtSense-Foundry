@@ -22,16 +22,27 @@ const DEFAULT_THRESHOLD = 2;
 const metadataCache = new Map<string, { data: SafeMetadata; timestamp: number }>();
 const pendingRequests = new Map<string, Promise<SafeMetadata>>();
 
+function metadataCacheKey(safeLower: string, chainId?: number): string {
+	const chainPart = chainId !== undefined && chainId !== null ? String(chainId) : "env";
+	return `${chainPart}:${safeLower}`;
+}
+
 /**
  * Safe TX Service üzerinden metadata çeker (owners + threshold).
  * Sonucu 60 saniye önbellekler; eşzamanlı istekler tek request'e sıkıştırılır.
+ *
+ * @param chainId — bağlı cüzdan zinciri; Safe TX Service path'i buna göre seçilir (sep/eth/…).
  */
-export async function getSafeMetadata(safeAddress: string): Promise<SafeMetadata> {
+export async function getSafeMetadata(
+	safeAddress: string,
+	chainId?: number
+): Promise<SafeMetadata> {
 	const safe = safeAddress.trim();
 	if (!/^0x[0-9a-fA-F]{40}$/.test(safe)) {
 		return { owners: null, threshold: DEFAULT_THRESHOLD };
 	}
-	const key = safe.toLowerCase();
+	const safeLower = safe.toLowerCase();
+	const key = metadataCacheKey(safeLower, chainId);
 	const now = Date.now();
 	const cached = metadataCache.get(key);
 	if (cached && now - cached.timestamp < CACHE_TTL_MS) {
@@ -43,7 +54,7 @@ export async function getSafeMetadata(safeAddress: string): Promise<SafeMetadata
 
 	const request = (async (): Promise<SafeMetadata> => {
 		try {
-			const url = `${getTxServiceUrl()}/v1/safes/${encodeURIComponent(safe)}/`;
+			const url = `${getTxServiceUrl(chainId)}/v1/safes/${encodeURIComponent(safe)}/`;
 			const response = await fetch(url);
 			if (!response.ok) {
 				const data: SafeMetadata = {
@@ -88,8 +99,11 @@ export async function getSafeMetadata(safeAddress: string): Promise<SafeMetadata
 }
 
 /** Owner listesini döndürür. Hata veya bilinmeyende null. */
-export async function getSafeOwners(safeAddress: string): Promise<string[] | null> {
-	const meta = await getSafeMetadata(safeAddress);
+export async function getSafeOwners(
+	safeAddress: string,
+	chainId?: number
+): Promise<string[] | null> {
+	const meta = await getSafeMetadata(safeAddress, chainId);
 	return meta.owners;
 }
 
@@ -100,16 +114,24 @@ export async function getSafeOwners(safeAddress: string): Promise<string[] | nul
 export async function isSafeOwner(
 	address: string,
 	safeAddress: string,
+	chainId?: number
 ): Promise<boolean> {
-	const owners = await getSafeOwners(safeAddress);
+	const owners = await getSafeOwners(safeAddress, chainId);
 	if (!owners) return false;
 	return owners.includes(address.toLowerCase());
 }
 
 /** Önbelleği temizler (test veya zorla yenileme için). */
-export function invalidateSafeMetadataCache(safeAddress?: string): void {
+export function invalidateSafeMetadataCache(safeAddress?: string, chainId?: number): void {
 	if (safeAddress) {
-		metadataCache.delete(safeAddress.toLowerCase());
+		const lower = safeAddress.toLowerCase();
+		if (chainId !== undefined) {
+			metadataCache.delete(metadataCacheKey(lower, chainId));
+		} else {
+			for (const k of metadataCache.keys()) {
+				if (k.endsWith(`:${lower}`)) metadataCache.delete(k);
+			}
+		}
 	} else {
 		metadataCache.clear();
 	}
