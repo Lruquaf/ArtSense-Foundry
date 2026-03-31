@@ -8,7 +8,8 @@ import { useTransactionStatus } from "./useTransactionStatus";
 import type { ModeDetectionResult } from "../tx-builder/mode-detection";
 import { proposeSafeTransaction, buildDepositBatchData } from "../safe/proposal";
 import { useSafeWallet } from "./useSafeWallet";
-import { isSafeSigner, getSafeAddress } from "../safe/config";
+import { getSafeAddress } from "../safe/config";
+import { useSafeSignerGuard } from "./useFunctionAccessGuard";
 import { generateDescription } from "../tx-builder/description";
 import { createAuditLog, updateAuditLog } from "../api";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
@@ -47,10 +48,9 @@ export function useTransactionCard(
 	const { safeAddress, isSafeConnected } = useSafeWallet();
 	const { sendTransaction, isLoading, error } = useTxBuilder();
 	
-	// Check if connected address is a Safe signer
-	const isSafeSignerConnected = useMemo(() => {
-		return account?.address ? isSafeSigner(account.address) : false;
-	}, [account?.address]);
+	// Dynamic: Safe TX Service üzerinden Safe owner kontrolü
+	const safeSignerGuard = useSafeSignerGuard();
+	const isSafeSignerConnected = safeSignerGuard === true;
 
 	const [params, setParams] = useState<Record<string, any>>({});
 	const [errors, setErrors] = useState<Record<string, string>>({});

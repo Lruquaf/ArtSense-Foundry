@@ -38,7 +38,6 @@ import { signSafeTransaction } from "../safe/signing";
 import { executeSafeTransaction } from "../safe/execution";
 import { deleteProposalTransaction } from "../safe/service";
 import { proposeRejectionTransaction } from "../safe/proposal";
-import { isSafeSigner } from "../safe/config";
 import { formatContractError } from "../tx-builder/decode-revert";
 import { useSafeSignerGuard } from "./useFunctionAccessGuard";
 

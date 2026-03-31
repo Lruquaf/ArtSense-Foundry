@@ -14,7 +14,7 @@ import { createAuditLog, createDeployIntent } from "@/lib/api";
 import { getFactoryAddress, getFactoryAbi } from "@/lib/contracts";
 import { encodeFunctionData } from "viem";
 import { generateDescription } from "@/lib/tx-builder/description";
-import { isSafeSigner, getSafeAppUrl, SAFE_CONFIG } from "@/lib/safe/config";
+import { getSafeAppUrl, SAFE_CONFIG } from "@/lib/safe/config";
 import { getClient } from "@/lib/web3";
 import { getNetworkByChainId } from "@/lib/config/network";
 

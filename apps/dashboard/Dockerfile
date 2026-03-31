@@ -27,17 +27,18 @@ COPY foundry/ArtSenseV1Deployment.json ./foundry/ArtSenseV1Deployment.json
 
 # Build packages
 # Accept build args for environment variables (passed from docker-compose)
-# Faz 8: NEXT_PUBLIC_SAFE_SIGNER_1/2/3 kaldırıldı — signer adresleri artık DB'de yönetilir
 ARG NEXT_PUBLIC_THIRDWEB_CLIENT_ID
 ARG NEXT_PUBLIC_ALCHEMY_API_KEY
 ARG NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=
 ARG NEXT_PUBLIC_SAFE_ADDRESS
+ARG NEXT_PUBLIC_APP_URL=
 
 # Set as environment variables for Next.js build
 ENV NEXT_PUBLIC_THIRDWEB_CLIENT_ID=${NEXT_PUBLIC_THIRDWEB_CLIENT_ID}
 ENV NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
 ENV NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS}
 ENV NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS}
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
 
 RUN npm -w @fragmented-art/contracts run build
 RUN npm -w @fragmented-art/db run build

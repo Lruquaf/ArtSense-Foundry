@@ -36,7 +36,6 @@ services:
                 - NEXT_PUBLIC_ALCHEMY_API_KEY=${NEXT_PUBLIC_ALCHEMY_API_KEY}
                 - NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS=${NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS:-}
                 - NEXT_PUBLIC_SAFE_ADDRESS=${NEXT_PUBLIC_SAFE_ADDRESS:-}
-                # Faz 8: NEXT_PUBLIC_SAFE_SIGNER_1/2/3 kaldırıldı — signer adresleri DB'de yönetilir
                 # SIWE domain – build-time embed (NEXT_PUBLIC_ prefix)
                 - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:5173}
         ports:

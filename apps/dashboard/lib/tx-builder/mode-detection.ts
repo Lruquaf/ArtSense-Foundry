@@ -9,7 +9,8 @@
 
 import type { OwnerFunction, TransactionMode } from "./types";
 import { FUNCTION_DEFINITIONS } from "./functions";
-import { getSafeAddress, isSafeConfigured, isSafeSigner } from "../safe/config";
+import { getSafeAddress, isSafeConfigured } from "../safe/config";
+import { isSafeOwner } from "../safe/owners-cache";
 import { isSafeWallet } from "../safe/detection";
 
 export interface ModeDetectionResult {
@@ -43,9 +44,12 @@ export async function detectTransactionMode(
 		};
 	}
 
-	// Check if connected address is a Safe signer
-	const isSigner = isSafeSigner(connectedAddress);
 	const configuredSafeAddress = getSafeAddress();
+
+	// Dynamic: Safe TX Service owner listesinden kontrol
+	const isSigner = configuredSafeAddress
+		? await isSafeOwner(connectedAddress, configuredSafeAddress)
+		: false;
 
 	// Check if connected address is a Safe wallet itself
 	let isConnectedSafe = false;

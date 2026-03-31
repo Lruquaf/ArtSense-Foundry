@@ -5,7 +5,8 @@ import type { FunctionDefinition, OwnerFunction, TransactionMode } from "@/lib/t
 import { ArtSenseV3ABI } from "@fragmented-art/contracts";
 import { getClient } from "../web3";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
-import { SAFE_CONFIG, getSafeAddress, isSafeSigner } from "../safe/config";
+import { SAFE_CONFIG, getSafeAddress } from "../safe/config";
+import { getSafeOwners } from "../safe/owners-cache";
 import { useSafeWallet } from "./useSafeWallet";
 import { keccak256, toBytes } from "viem";
 import { isRateLimitError, withRetry } from "@/lib/rpc/retry";
@@ -124,87 +125,7 @@ async function readHasRoleWithCache(params: {
 	return requestPromise;
 }
 
-const SAFE_METADATA_CACHE_TTL_MS = 60_000;
-
-export interface SafeMetadata {
-	owners: string[] | null;
-	threshold: number;
-}
-
-const safeMetadataCache = new Map<string, { data: SafeMetadata; timestamp: number }>();
-const safeMetadataPending = new Map<string, Promise<SafeMetadata>>();
-
-/**
- * K-2: Safe metadata (owners + threshold) from API.
- * Threshold API'den okunur; başarısızsa SAFE_CONFIG.THRESHOLD (env) fallback.
- */
-export async function getSafeMetadataWithCache(safeAddress: string): Promise<SafeMetadata> {
-	const safe = safeAddress.trim();
-	if (!/^0x[0-9a-fA-F]{40}$/.test(safe)) {
-		return { owners: null, threshold: SAFE_CONFIG.THRESHOLD };
-	}
-	const safeKey = safe.toLowerCase();
-	const now = Date.now();
-	const cached = safeMetadataCache.get(safeKey);
-	if (cached && now - cached.timestamp < SAFE_METADATA_CACHE_TTL_MS) {
-		return cached.data;
-	}
-
-	const pending = safeMetadataPending.get(safeKey);
-	if (pending) {
-		return pending;
-	}
-
-	const requestPromise = (async (): Promise<SafeMetadata> => {
-		const url = `${SAFE_CONFIG.TX_SERVICE_URL}/v1/safes/${encodeURIComponent(safe)}/`;
-		const response = await fetch(url);
-		if (!response.ok) {
-			if (response.status === 404) {
-				const data: SafeMetadata = { owners: [], threshold: SAFE_CONFIG.THRESHOLD };
-				safeMetadataCache.set(safeKey, { data, timestamp: Date.now() });
-				return data;
-			}
-			if (response.status === 422) {
-				const data: SafeMetadata = { owners: null, threshold: SAFE_CONFIG.THRESHOLD };
-				safeMetadataCache.set(safeKey, { data, timestamp: Date.now() });
-				return data;
-			}
-			throw new Error(`Safe metadata request failed (${response.status})`);
-		}
-		const data: unknown = await response.json();
-		const ownersRaw =
-			typeof data === "object" && data !== null && "owners" in data
-				? (data as { owners?: unknown }).owners
-				: undefined;
-		const owners = Array.isArray(ownersRaw)
-			? ownersRaw
-					.filter((owner): owner is string => typeof owner === "string")
-					.map((owner) => owner.toLowerCase())
-			: [];
-		const thresholdRaw =
-			typeof data === "object" && data !== null && "threshold" in data
-				? (data as { threshold?: unknown }).threshold
-				: undefined;
-		const threshold =
-			typeof thresholdRaw === "number" && Number.isInteger(thresholdRaw) && thresholdRaw >= 1
-				? thresholdRaw
-				: SAFE_CONFIG.THRESHOLD;
-		const result: SafeMetadata = { owners, threshold };
-		safeMetadataCache.set(safeKey, { data: result, timestamp: Date.now() });
-		return result;
-	})().finally(() => {
-		safeMetadataPending.delete(safeKey);
-	});
-
-	safeMetadataPending.set(safeKey, requestPromise);
-	return requestPromise;
-}
-
-/** @deprecated Use getSafeMetadataWithCache; backward compat for owners-only */
-async function getSafeOwnersWithCache(safeAddress: string): Promise<string[] | null> {
-	const meta = await getSafeMetadataWithCache(safeAddress);
-	return meta.owners;
-}
+export type { SafeMetadata } from "../safe/owners-cache";
 
 export function useFunctionAccessGuard(
 	functionDef: FunctionDefinition,
@@ -326,11 +247,13 @@ export function useFunctionAccessGuard(
 }
 
 /**
- * Safe signers are dynamic (can change from Safe UI), so we
- * read the owner list via Safe Transaction Service and verify
- * whether the connected wallet is actually a signer.
+ * Safe signer guard — env'den bağımsız, tamamen dinamik kontrol.
+ * Bağlı cüzdan adresi Safe TX Service owner listesinde mi?
  *
- * The SIGNERS list in env continues to be used as fallback.
+ * Döndürür:
+ *   undefined  – henüz yükleniyor
+ *   true       – onaylı Safe owner
+ *   false      – owner listesinde değil
  */
 export function useSafeSignerGuard() {
 	const account = useActiveAccount();
@@ -346,41 +269,25 @@ export function useSafeSignerGuard() {
 			return;
 		}
 
-		// First static config signers list
-		if (isSafeSigner(addr)) {
-			setIsAllowed(true);
-			return;
-		}
-
 		let cancelled = false;
 
 		const fetchOwners = async () => {
 			try {
-				const owners = await getSafeOwnersWithCache(safe);
+				const owners = await getSafeOwners(safe);
+				if (cancelled) return;
 				if (owners === null) {
-					if (!cancelled) {
-						// Unknown/invalid Safe metadata; avoid false negative signer warning.
-						setIsAllowed(undefined);
-					}
+					// Metadata çekilemedi → belirsiz bırak, false negatif üretme
+					setIsAllowed(undefined);
 					return;
 				}
-				const ok = owners.includes(addr.toLowerCase());
-				if (!cancelled) {
-					setIsAllowed(ok);
-				}
-			} catch (e) {
-				// Swallow failures: Safe metadata may be temporarily unavailable.
-				if (!cancelled) {
-					setIsAllowed(isSafeSigner(addr) || false);
-				}
+				setIsAllowed(owners.includes(addr.toLowerCase()));
+			} catch {
+				if (!cancelled) setIsAllowed(false);
 			}
 		};
 
 		void fetchOwners();
-
-		return () => {
-			cancelled = true;
-		};
+		return () => { cancelled = true; };
 	}, [account?.address, safeAddress]);
 
 	return isAllowed;

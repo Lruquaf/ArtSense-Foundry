@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { useActiveAccount } from "thirdweb/react";
 import { useSafeWallet } from "./useSafeWallet";
-import { isSafeSigner } from "../safe/config";
+import { useSafeSignerGuard } from "./useFunctionAccessGuard";
 import { detectTransactionMode, getTransactionModeSync } from "../tx-builder/mode-detection";
 import type { FunctionDefinition, TransactionMode } from "../tx-builder/types";
 import type { ModeDetectionResult } from "../tx-builder/mode-detection";
@@ -29,7 +29,9 @@ export interface UseTransactionModeResult {
 export function useTransactionMode(functionDef: FunctionDefinition): UseTransactionModeResult {
 	const account = useActiveAccount();
 	const { isSafeConnected } = useSafeWallet();
-	const isSafeSignerConnected = account?.address ? isSafeSigner(account.address) : false;
+	// Dynamic: Safe TX Service'ten gelen owner kontrolü (undefined = henüz yükleniyor)
+	const safeSignerGuard = useSafeSignerGuard();
+	const isSafeSignerConnected = safeSignerGuard === true;
 
 	const [modeDetection, setModeDetection] = useState<ModeDetectionResult | null>(null);
 

@@ -4,7 +4,8 @@
  * Utilities for detecting and validating Safe wallets
  */
 
-import { SAFE_CONFIG, isSafeSigner } from "./config";
+import { SAFE_CONFIG } from "./config";
+import { isSafeOwner } from "./owners-cache";
 
 /**
  * Check if an address is a Safe wallet
@@ -54,9 +55,10 @@ export async function getSafeAddressForAddress(
 		}
 	}
 
-	// If connected address is a signer, return the Safe address
-	if (isSafeSigner(connectedAddress) && SAFE_CONFIG.SAFE_ADDRESS) {
-		return SAFE_CONFIG.SAFE_ADDRESS;
+	// If connected address is a Safe owner, return the Safe address
+	if (SAFE_CONFIG.SAFE_ADDRESS) {
+		const isOwner = await isSafeOwner(connectedAddress, SAFE_CONFIG.SAFE_ADDRESS);
+		if (isOwner) return SAFE_CONFIG.SAFE_ADDRESS;
 	}
 
 	return null;

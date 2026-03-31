@@ -24,7 +24,7 @@ import { useBatchMode } from "@/lib/hooks/useBatchMode";
 import { useErc20Metadata } from "@/lib/hooks/useErc20Metadata";
 import { useSafeWallet } from "@/lib/hooks/useSafeWallet";
 import { useTransactionMode } from "@/lib/hooks/useTransactionMode";
-import { isSafeSigner, SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
+import { SAFE_CONFIG, getSafeAddress } from "@/lib/safe/config";
 import { useActiveAccount, useActiveWalletChain } from "thirdweb/react";
 import { encodeTransaction, prepareTransactionParams } from "@/lib/tx-builder/encoding";
 import { getExplorerTxUrl } from "@/lib/config/explorer";
@@ -148,19 +148,15 @@ export function TransactionCard({
 		setBatchError,
 	} = batch;
 
-	// Check if connected address is a Safe signer
-	const isSafeSignerConnected = useMemo(() => {
-		return account?.address ? isSafeSigner(account.address) : false;
-	}, [account?.address]);
-
 	// E-7: Single source for mode - async detection, UI and execute use same result
 	const { mode: transactionMode, modeDetection, isResolving: isModeResolving } = useTransactionMode(functionDef);
 
 	// AccessControl-based guard (OPERATOR_ROLE / DEFAULT_ADMIN_ROLE)
 	const accessGuard = useFunctionAccessGuard(functionDef, transactionMode);
 
-	// Safe signer guard: Safe owner listinde misin?
+	// Dynamic Safe signer guard: Safe TX Service owner listesinden kontrol
 	const safeSignerAllowed = useSafeSignerGuard();
+	const isSafeSignerConnected = safeSignerAllowed === true;
 
 	// Check if transaction can be executed (mode + role guard)
 	const canExecute = useMemo(() => {
@@ -185,7 +181,7 @@ export function TransactionCard({
 		}
 		// Other functions: always executable (role guard already applied above)
 		return true;
-	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, isSafeProposalLoading, isModeResolving, accessGuard.status, safeSignerAllowed]);
+	}, [requiresSafe, isSafeSignerConnected, isSafeConnected, hasPendingSafeProposal, isSafeProposalLoading, isModeResolving, accessGuard.status]);
 
 	// Use custom hook for all state and logic
 	const {
