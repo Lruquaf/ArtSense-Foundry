@@ -9,10 +9,10 @@ import { getSafeAddress } from "./config";
 import { getSafeSDK, getSafeCurrentNonce } from "./client";
 import { getSafeService } from "./service";
 import { getBrowserEthereumProvider, getChainIdFromWallet } from "./browser-signer";
-import { SAFE_CONFIG } from "./config";
 import { getSafeMetadataWithCache } from "../hooks/useFunctionAccessGuard";
 import type { Wallet } from "thirdweb/wallets";
 import { formatContractError } from "../tx-builder/decode-revert";
+import { assertSafeOwnerOrThrow } from "./owner-guard";
 
 const DEBUG_SAFE_TX = process.env.NEXT_PUBLIC_DEBUG_SAFE_TX === "true";
 
@@ -42,21 +42,16 @@ export async function executeSafeTransaction(
 		throw new Error("Safe address not configured. Set NEXT_PUBLIC_SAFE_ADDRESS");
 	}
 
-	// Validate signer
-	const isValidSigner = SAFE_CONFIG.SIGNERS.some(
-		(signer) => signer.toLowerCase() === signerAddress.toLowerCase()
-	);
-	if (!isValidSigner) {
-		throw new Error(
-			`Address ${signerAddress} is not a valid Safe signer. Must be one of: ${SAFE_CONFIG.SIGNERS.join(", ")}`
-		);
-	}
-
 	// Normalize to EIP-55 checksum so Safe contract owner comparison matches (avoids GS013)
 	const signerAddressChecksummed = ethers.getAddress(signerAddress);
 
 	// Get chain ID from wallet or use provided chainId
 	const actualChainId = await getChainIdFromWallet(wallet, chainId);
+	await assertSafeOwnerOrThrow({
+		signerAddress: signerAddressChecksummed,
+		safeAddress,
+		chainId: actualChainId,
+	});
 
 	const provider = getBrowserEthereumProvider(wallet);
 	const safeSdk = await getSafeSDK(provider, signerAddressChecksummed, actualChainId);

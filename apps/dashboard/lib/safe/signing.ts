@@ -9,7 +9,7 @@ import { getSafeAddress } from "./config";
 import { getSafeSDK } from "./client";
 import { getSafeService } from "./service";
 import { getBrowserEthereumProvider, getChainIdFromWallet } from "./browser-signer";
-import { SAFE_CONFIG } from "./config";
+import { assertSafeOwnerOrThrow } from "./owner-guard";
 import type { Wallet } from "thirdweb/wallets";
 
 /**
@@ -37,18 +37,13 @@ export async function signSafeTransaction(
 		throw new Error("Safe address not configured. Set NEXT_PUBLIC_SAFE_ADDRESS");
 	}
 
-	// Validate signer
-	const isValidSigner = SAFE_CONFIG.SIGNERS.some(
-		(signer) => signer.toLowerCase() === signerAddress.toLowerCase()
-	);
-	if (!isValidSigner) {
-		throw new Error(
-			`Address ${signerAddress} is not a valid Safe signer. Must be one of: ${SAFE_CONFIG.SIGNERS.join(", ")}`
-		);
-	}
-
 	// Get chain ID from wallet or use provided chainId
 	const actualChainId = await getChainIdFromWallet(wallet, chainId);
+	await assertSafeOwnerOrThrow({
+		signerAddress,
+		safeAddress,
+		chainId: actualChainId,
+	});
 
 	const provider = getBrowserEthereumProvider(wallet);
 	const safeSdk = await getSafeSDK(provider, signerAddress, actualChainId);

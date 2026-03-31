@@ -13,7 +13,7 @@ COPY apps/dashboard/package.json apps/dashboard/tsconfig.json apps/dashboard/nex
 
 # Install dependencies (BuildKit cache mount for faster rebuilds)
 RUN --mount=type=cache,target=/root/.npm \
-	npm ci --prefer-offline --no-audit
+	npm ci --ignore-scripts --prefer-offline --no-audit
 
 # Copy source code
 COPY packages/contracts ./packages/contracts

@@ -13,7 +13,7 @@ COPY apps/worker/package.json apps/worker/tsconfig.json ./apps/worker/
 
 # Install dependencies (BuildKit cache mount for faster rebuilds)
 RUN --mount=type=cache,target=/root/.npm \
-	npm ci --prefer-offline --no-audit
+	npm ci --ignore-scripts --prefer-offline --no-audit
 
 # Copy source code
 COPY packages/contracts ./packages/contracts
@@ -46,7 +46,7 @@ RUN mkdir -p /repo/prod-deps/packages/contracts && \
 	cp packages/event-grouping/package.json /repo/prod-deps/packages/event-grouping/ && \
 	cp apps/worker/package.json /repo/prod-deps/apps/worker/ && \
 	cd /repo/prod-deps && \
-	npm ci --omit=dev --prefer-offline --no-audit && \
+	npm ci --ignore-scripts --omit=dev --prefer-offline --no-audit && \
 	npm cache clean --force
 
 FROM node:20-alpine

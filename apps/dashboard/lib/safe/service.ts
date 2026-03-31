@@ -13,6 +13,7 @@ import SafeApiKit from "@safe-global/api-kit";
 import { getSafeAddress, SAFE_CONFIG } from "./config";
 import { getBrowserEthereumProvider } from "./browser-signer";
 import type { Wallet } from "thirdweb/wallets";
+import { assertSafeOwnerOrThrow } from "./owner-guard";
 
 let _safeService: SafeApiKit | null = null;
 
@@ -136,6 +137,11 @@ export async function deleteProposalTransaction(
 	}
 
 	const actualChainId = chainId ?? SAFE_CONFIG.CHAIN_ID;
+	await assertSafeOwnerOrThrow({
+		signerAddress,
+		safeAddress,
+		chainId: actualChainId,
+	});
 	const signature = await signDeleteRequest(
 		safeAddress,
 		safeTxHash,

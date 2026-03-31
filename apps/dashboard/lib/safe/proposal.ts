@@ -9,9 +9,10 @@ import { encodeTransaction, prepareTransactionParams } from "../tx-builder/encod
 import { getSafeAddress, SAFE_CONFIG } from "./config";
 import { getSafeSDK } from "./client";
 import { getSafeService } from "./service";
-import { getBrowserEthereumProvider } from "./browser-signer";
+import { getBrowserEthereumProvider, getChainIdFromWallet } from "./browser-signer";
 import type { OwnerFunction } from "../tx-builder/types";
 import type { Wallet } from "thirdweb/wallets";
+import { assertSafeOwnerOrThrow } from "./owner-guard";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -193,6 +194,12 @@ export async function proposeSafeTransaction(
 	}
 
 	const provider = getBrowserEthereumProvider(wallet);
+	const actualChainId = await getChainIdFromWallet(wallet, chainId);
+	await assertSafeOwnerOrThrow({
+		signerAddress,
+		safeAddress,
+		chainId: actualChainId,
+	});
 
 	let safeTransactionData: { to: string; value: string; data: string; operation: number };
 
@@ -227,7 +234,7 @@ export async function proposeSafeTransaction(
 		};
 	}
 
-	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
+	const safeSdk = await getSafeSDK(provider, signerAddress, actualChainId);
 
 	const safeTransaction = await safeSdk.createTransaction({
 		transactions: [safeTransactionData],
@@ -341,12 +348,18 @@ export async function proposeSafeBatchTransaction(
 	}
 
 	const provider = getBrowserEthereumProvider(wallet);
+	const actualChainId = await getChainIdFromWallet(wallet, chainId);
+	await assertSafeOwnerOrThrow({
+		signerAddress,
+		safeAddress,
+		chainId: actualChainId,
+	});
 
 	// Prepare and encode transaction (same data for all contracts)
 	const params = prepareTransactionParams(functionName, paramValues);
 	const data = encodeTransaction(functionName, params);
 
-	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
+	const safeSdk = await getSafeSDK(provider, signerAddress, actualChainId);
 
 	// Create batch transaction - one call per contract
 	const transactions = contractAddresses.map((addr) => ({
@@ -428,7 +441,13 @@ export async function proposeRejectionTransaction(
 	}
 
 	const provider = getBrowserEthereumProvider(wallet);
-	const safeSdk = await getSafeSDK(provider, signerAddress, chainId);
+	const actualChainId = await getChainIdFromWallet(wallet, chainId);
+	await assertSafeOwnerOrThrow({
+		signerAddress,
+		safeAddress,
+		chainId: actualChainId,
+	});
+	const safeSdk = await getSafeSDK(provider, signerAddress, actualChainId);
 
 	const safeChecksummed = getAddress(safeAddress.replace(/^[a-z]+:/i, ""));
 	// Rejection = empty tx (to Safe, value 0, data 0x) with the same nonce.
