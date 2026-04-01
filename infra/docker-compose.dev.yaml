@@ -115,17 +115,19 @@ services:
             # LatestDeployment.json is mounted from host (read-only)
         restart: unless-stopped
 
+    # Public URL → dashboard (Next). /api/webhook/* route handler WORKER_API_URL ile worker'a passthrough.
+    # Eski davranış (doğrudan worker): command: http worker:3000
     ngrok:
         container_name: artsense-infra-ngrok-dev
         image: ngrok/ngrok:latest
-        command: http worker:3000 --log=stdout
+        command: http dashboard:5173 --log=stdout
         environment:
             - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
         ports:
-            - "4040:4040"  # ngrok web interface
+            - "4040:4040"  # ngrok web arayüzü: http://localhost:4040
         restart: unless-stopped
         depends_on:
-            worker:
+            dashboard:
                 condition: service_started
 
 volumes:

@@ -56,31 +56,26 @@ export function CategorySection({
 	const config = CATEGORY_CONFIG[category];
 
 	return (
-		<div className="mb-3 rounded-xl border border-neutral-200 overflow-hidden dark:border-neutral-800">
-			{/* Category Header - Sticky */}
-			<div
-				className="sticky top-0 bg-neutral-50 border-b border-neutral-200 px-4 py-3 cursor-pointer transition-colors hover:bg-neutral-100 dark:bg-neutral-900 dark:border-neutral-800 dark:hover:bg-neutral-800"
+		<section className="mb-6 last:mb-0">
+			<button
+				type="button"
 				onClick={handleToggleCollapsed}
+				className="mb-3 flex w-full items-center gap-2 text-left group"
 			>
-				<div className="flex items-center justify-between">
-					<div className="flex items-center gap-2">
-						<span className="text-base">{config.icon}</span>
-						<h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-							{config.title}
-						</h2>
-						<span className="text-xs text-neutral-500 dark:text-neutral-400">
-							({functions.length})
-						</span>
-					</div>
-					<span className="text-xs text-neutral-500 dark:text-neutral-400">
-						{collapsed ? "▼" : "▲"}
-					</span>
-				</div>
-			</div>
+				<span className="text-lg">{config.icon}</span>
+				<span className="text-sm font-semibold text-neutral-700 transition-colors group-hover:text-neutral-900 dark:text-neutral-300 dark:group-hover:text-neutral-100">
+					{config.title}
+				</span>
+				<span className="text-xs text-neutral-400 dark:text-neutral-600">
+					({functions.length})
+				</span>
+				<span className="ml-auto text-xs text-neutral-400 transition-colors group-hover:text-neutral-600 dark:text-neutral-600 dark:group-hover:text-neutral-400">
+					{collapsed ? "▶" : "▼"}
+				</span>
+			</button>
 
-			{/* Function Cards */}
 			{!collapsed && (
-				<div className="p-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+				<div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 					{functions.map((func) => (
 						<TransactionCard
 							key={func.name}
@@ -92,6 +87,6 @@ export function CategorySection({
 					))}
 				</div>
 			)}
-		</div>
+		</section>
 	);
 }

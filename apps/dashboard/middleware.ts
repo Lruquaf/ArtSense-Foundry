@@ -24,6 +24,8 @@ const PUBLIC_API_PREFIXES = [
   "/api/auth/verify",
   "/api/auth/me",
   "/api/auth/logout",
+  // Alchemy → dashboard HTTPS; route handler WORKER_API_URL ile worker’a passthrough (JWT yok)
+  "/api/webhook",
 ];
 
 // Statik dosyalar ve Next.js internals – her zaman izin ver

@@ -8,7 +8,6 @@ import { useState, useEffect, useRef } from "react";
 import { useActiveWalletChain } from "thirdweb/react";
 
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
-import { ContractLabel } from "@/components/ContractLabel";
 import { StatCard } from "@/components/StatCard";
 import { V1DashboardPanel } from "@/components/V1DashboardPanel";
 import {
@@ -43,6 +42,42 @@ function resolveUri(uri?: string | null) {
 	if (uri.startsWith("ipfs://")) return `https://ipfs.io/ipfs/${uri.slice(7)}`;
 	if (uri.startsWith("https://") || uri.startsWith("http://")) return uri;
 	return null; // desteklenmeyen (data:, ar:// vb.) formatlarda render denemiyoruz
+}
+
+/** Matches V1 dashboard overview progress indicators */
+function ProgressBar({
+	percent,
+	color = "blue",
+}: {
+	percent: number;
+	color?: "blue" | "emerald" | "amber";
+}) {
+	const track = {
+		blue: "bg-blue-100 dark:bg-blue-950/40",
+		emerald: "bg-emerald-100 dark:bg-emerald-950/40",
+		amber: "bg-amber-100 dark:bg-amber-950/40",
+	}[color];
+	const fill = {
+		blue: "bg-blue-500",
+		emerald: "bg-emerald-500",
+		amber: "bg-amber-500",
+	}[color];
+	return (
+		<div className={`mt-1.5 h-1.5 w-full rounded-full ${track}`}>
+			<div
+				className={`h-1.5 rounded-full ${fill} transition-all`}
+				style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+			/>
+		</div>
+	);
+}
+
+function pctFilled(minted: bigint, supply: bigint): number {
+	if (supply <= 0n) return 0;
+	return Math.min(
+		100,
+		Math.max(0, (Number(minted) / Number(supply)) * 100),
+	);
 }
 
 function ChainGuard({ children }: { children: React.ReactNode }) {
@@ -139,10 +174,13 @@ export default function Page() {
 		return (
 			<main className="mx-auto max-w-6xl px-4 py-10">
 				<header className="mb-6">
-					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Status Dashboard
+					<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
+						<span>ArtSenseV3 • Status Dashboard</span>
+						<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+							V3
+						</span>
 					</div>
-					<h1 className="mt-2 text-3xl font-semibold">
+					<h1 className="mt-1 text-3xl font-semibold">
 						Overview / Status
 					</h1>
 				</header>
@@ -171,10 +209,13 @@ export default function Page() {
 		return (
 			<main className="mx-auto max-w-6xl px-4 py-10">
 				<header className="mb-6">
-					<div className="text-sm text-neutral-500 dark:text-neutral-400">
-						ArtSenseV3 • Admin Dashboard • {activeNetwork.label}
+					<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
+						<span>ArtSenseV3 • Status Dashboard • {activeNetwork.label}</span>
+						<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+							V3
+						</span>
 					</div>
-					<h1 className="mt-2 text-3xl font-semibold">
+					<h1 className="mt-1 text-3xl font-semibold">
 						Overview / Status
 					</h1>
 				</header>
@@ -222,6 +263,16 @@ export default function Page() {
 	const dec = s.tokenDecimals ?? 18;
 	const sym = s.tokenSymbol;
 	const etherscanBase = activeNetwork.etherscanBaseUrl;
+	const publicFillPct = pctFilled(s.publicMinted, s.PUBLIC_SUPPLY);
+	const reserveFillPct = pctFilled(s.reservedMinted, s.RESERVE_SUPPLY);
+	const publicRemaining =
+		s.PUBLIC_SUPPLY > s.publicMinted
+			? s.PUBLIC_SUPPLY - s.publicMinted
+			: 0n;
+	const reserveRemaining =
+		s.RESERVE_SUPPLY > s.reservedMinted
+			? s.RESERVE_SUPPLY - s.reservedMinted
+			: 0n;
 	const totalMinted = Number(s.totalSupply ?? 0n);
 	const MAX_TOKEN_DISPLAY = 500;
 	const displayTokenIds = Array.from(
@@ -236,12 +287,28 @@ export default function Page() {
 			<header className="flex flex-col gap-2">
 				<div className="flex items-center justify-between">
 					<div>
-						<div className="text-sm text-neutral-500 dark:text-neutral-400">
-							ArtSenseV3 • Status Dashboard • {activeNetwork.label}
+						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
+							<span>
+								ArtSenseV3 • Status Dashboard • {activeNetwork.label}
+							</span>
+							<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+								V3
+							</span>
 						</div>
-						<h1 className="text-3xl font-semibold">
+						<h1 className="mt-1 text-3xl font-semibold">
 							Overview / Status
 						</h1>
+						<p className="mt-1 text-xs text-neutral-400 dark:text-neutral-600">
+							{selectedContract.name} ({selectedContract.symbol}) •{" "}
+							<a
+								href={`${etherscanBase}/address/${selectedContract.address}`}
+								target="_blank"
+								rel="noreferrer"
+								className="font-mono hover:underline"
+							>
+								{shortenAddress(selectedContract.address)}
+							</a>
+						</p>
 					</div>
 					<div className="flex items-center gap-2">
 						{isRefetching && (
@@ -258,7 +325,7 @@ export default function Page() {
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
 								className={`h-4 w-4 ${
-									isRefetching ? "animate-spin" : ""
+									isRefetching || isLoading ? "animate-spin" : ""
 								}`}
 								fill="none"
 								viewBox="0 0 24 24"
@@ -340,17 +407,6 @@ export default function Page() {
 						</div>
 					</div>
 				</div>
-
-				<div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-					<div className="rounded-full border border-neutral-200 bg-white px-3 py-1 dark:border-neutral-800 dark:bg-neutral-950">
-						<ContractLabel
-							address={selectedContract.address}
-							name={selectedContract.name}
-							symbol={selectedContract.symbol}
-						/>
-					</div>
-
-				</div>
 			</header>
 
 			<ChainGuard>
@@ -358,7 +414,21 @@ export default function Page() {
 					<StatCard
 						title="Sale Enabled"
 						loading={isLoading}
-						value={formatBool(s.saleEnabled)}
+						value={
+							s.saleEnabled === undefined ? (
+								"-"
+							) : (
+								<span
+									className={
+										s.saleEnabled
+											? "text-emerald-600 dark:text-emerald-400 font-semibold"
+											: "text-rose-600 dark:text-rose-400 font-semibold"
+									}
+								>
+									{formatBool(s.saleEnabled)}
+								</span>
+							)
+						}
 						error={error}
 						right={
 							<span className="text-xs text-neutral-500">
@@ -374,11 +444,17 @@ export default function Page() {
 						title="Refund Window"
 						loading={isLoading}
 						value={
-							refundOpen === undefined
-								? "-"
-								: refundOpen
-									? "OPEN"
-									: "CLOSED"
+							refundOpen === undefined ? (
+								"-"
+							) : refundOpen ? (
+								<span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+									OPEN
+								</span>
+							) : (
+								<span className="text-amber-600 dark:text-amber-400 font-semibold">
+									CLOSED
+								</span>
+							)
 						}
 						error={error}
 						subValue={
@@ -486,21 +562,33 @@ export default function Page() {
 					/>
 
 					<StatCard
-						title="Public / Reserve Minted"
+						title="Public Minted"
 						loading={isLoading}
-						value={
-							<>
-								{s.publicMinted.toString()} /{" "}
-								{s.reservedMinted.toString()}
-							</>
-						}
+						value={`${s.publicMinted} / ${s.PUBLIC_SUPPLY}`}
 						error={error}
 						subValue={
 							<>
-								PUBLIC_SUPPLY:{" "}
-								<b>{s.PUBLIC_SUPPLY.toString()}</b> •
-								RESERVE_SUPPLY:{" "}
-								<b>{s.RESERVE_SUPPLY.toString()}</b>
+								<ProgressBar percent={publicFillPct} color="blue" />
+								<span className="mt-1 text-xs text-neutral-500">
+									{Math.round(publicFillPct)}% filled •{" "}
+									<b>{publicRemaining.toString()}</b> remaining
+								</span>
+							</>
+						}
+					/>
+
+					<StatCard
+						title="Reserve Minted"
+						loading={isLoading}
+						value={`${s.reservedMinted} / ${s.RESERVE_SUPPLY}`}
+						error={error}
+						subValue={
+							<>
+								<ProgressBar percent={reserveFillPct} color="emerald" />
+								<span className="mt-1 text-xs text-neutral-500">
+									{Math.round(reserveFillPct)}% filled •{" "}
+									<b>{reserveRemaining.toString()}</b> remaining
+								</span>
 							</>
 						}
 					/>
@@ -631,8 +719,8 @@ export default function Page() {
 						}
 					/>
 
-					<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
-						<h3 className="text-sm font-medium text-neutral-800 dark:text-neutral-100">
+					<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-950 md:col-span-2">
+						<h3 className="text-sm font-medium text-neutral-800 dark:text-neutral-100 mb-3">
 							Token Snapshot
 						</h3>
 						<div className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">

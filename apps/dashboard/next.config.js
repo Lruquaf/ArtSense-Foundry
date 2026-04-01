@@ -123,6 +123,10 @@ const nextConfig = {
 	serverExternalPackages: ["@fragmented-art/db", "@prisma/client", "prisma"],
 	experimental: {
 		optimizePackageImports: ["thirdweb", "viem", "ethers", "@tanstack/react-query"],
+		// Webhook proxy: worker express text limit 2mb ile uyumlu büyük POST gövdeleri
+		serverActions: {
+			bodySizeLimit: "3mb",
+		},
 	},
 	// Güvenlik HTTP başlıkları – BUL-005 (dev/prod ayrımlı)
 	async headers() {
