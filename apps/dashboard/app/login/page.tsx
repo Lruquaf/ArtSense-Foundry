@@ -15,7 +15,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ConnectButton, useActiveAccount } from "thirdweb/react";
+import { createWallet } from "thirdweb/wallets";
 import { client } from "@/lib/client";
+
+/** Login: yalnızca MetaMask (injected) — diğer cüzdan/social seçenekleri gösterilmez */
+const loginWallets = [createWallet("io.metamask")];
 
 interface SiwePayload {
   message: string;
@@ -177,7 +181,8 @@ export default function LoginPage() {
             <div className="flex justify-center">
               <ConnectButton
                 client={client}
-                connectModal={{ size: "compact" }}
+                wallets={loginWallets}
+                connectModal={{ size: "compact", showThirdwebBranding: false }}
               />
             </div>
           </div>

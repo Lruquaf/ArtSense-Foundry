@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "tsx watch --exclude='**/LatestDeployment.json' --exclude='**/node_modules/**' src/index.ts",
+		"dev": "tsx watch --exclude='**/LatestDeployment.json' --exclude='**/node_modules/**' --exclude='../../packages/event-grouping/dist/**' --exclude='**/event-grouping/dist/**' src/index.ts",
 		"build": "tsc -p tsconfig.json",
 		"start": "node dist/index.js",
 		"test": "node --import tsx --test src/lib/event-grouping.test.ts",

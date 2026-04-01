@@ -11,7 +11,7 @@ import addressBookRoutes from "./routes/address-book.js";
 import artSenseV1Routes from "./routes/artsense-v1.js";
 import authRoutes from "./routes/auth.js";
 import { jwtAuthMiddleware } from "./middleware/auth.js";
-import { readLimiter, sseLimiter, healthLimiter } from "./lib/rate-limiter.js";
+import { readLimiter, healthLimiter } from "./lib/rate-limiter.js";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -101,19 +101,13 @@ app.use("/api/artsense-v1", jwtAuthMiddleware, artSenseV1Routes);
 //  2. BFF proxy route → cookie'den token al, Bearer olarak ilet
 //  3. jwtAuthMiddleware (burada) → Bearer token doğrulama + DB revocation kontrolü
 //
-// E-02: Rate limiting hâlâ etkin (DoS koruması).
-// SSE stream endpoint'leri (uzun ömürlü bağlantı) için ayrı sseLimiter uygulanır:
-// dev'de atlanır (HMR reconnect döngüsü), prod'da 5dk'da max 15 yeni bağlantı/IP.
+// E-02: Rate limiting read endpoint'lerde etkin. SSE stream'lerde per-IP rate limit yok;
+// jwtAuthMiddleware + sse-emitter slot limiti yeterli (bkz. rate-limiter.ts üst notu).
 
-// Events SSE stream – sseLimiter (daha spesifik path, önce kayıt)
-// jwtAuthMiddleware genel /api/events kaydında çalışır; stream path da kapsamda.
-app.use("/api/events/stream", sseLimiter);
-// Events API (tüm alt yollar: GET, POST /backfill, GET /stats) – JWT korumalı
+// Events API (GET /stream SSE dahil, POST /backfill, GET /stats) – JWT korumalı
 app.use("/api/events", readLimiter, jwtAuthMiddleware, eventsRoutes);
 
-// Alerts SSE stream – sseLimiter
-app.use("/api/alerts/stream", sseLimiter);
-// Alerts API (GET, PATCH /:id/read, PATCH /read-all) – JWT korumalı
+// Alerts API (GET, PATCH /:id/read, PATCH /read-all; GET /stream SSE) – JWT korumalı
 app.use("/api/alerts", readLimiter, jwtAuthMiddleware, alertsRoutes);
 
 // Known contracts (GET /, POST /:address/verify-reset) – JWT korumalı

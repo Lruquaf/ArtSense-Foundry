@@ -8,10 +8,9 @@
  *  - Dev: HMR ile sayfa yenileme, test script'leri, manuel keşif → yüksek istek sayısı normal.
  *  - Prod: Yalnızca dashboard'dan gelen istekler beklenir → sıkı limitler.
  *
- * SSE endpoint'leri için özel not:
- *  - SSE bağlantıları uzun ömürlüdür (sayfa kapanana kadar açık kalır).
- *  - Rate limiter yeni bağlantı kurma girişimlerini sınırlar; mevcut bağlantıları kesmez.
- *  - Dev'de sseLimiter atlanır; HMR/hot-reload sürekli reconnect tetikler.
+ * SSE: Yeni bağlantı başına IP rate limit uygulanmıyor. JWT korumalı stream'ler ve
+ * sse-emitter içindeki MAX_SSE_CONNECTIONS (eşzamanlı slot) yeterli; admin panelinde
+ * az sayıda yetkili kullanıcı için per-IP SSE rate limit 429 üretiyordu.
  */
 
 import { rateLimit, type Options } from "express-rate-limit";
@@ -36,22 +35,6 @@ export const readLimiter = rateLimit({
 	windowMs: 60 * 1000,
 	max: IS_PROD ? 120 : 600,
 	message: { error: "Too many requests. Please slow down." },
-});
-
-/**
- * SSE bağlantı limiti — sadece stream endpoint'leri için.
- * Uygulama: /api/events/stream, /api/alerts/stream
- *
- * Dev:  Atlanır (skip: true) — HMR ve hot-reload tekrar bağlanma döngüleri için.
- * Prod: 5 dakikada 15 yeni bağlantı per IP.
- *       Normal kullanım: sayfa yüklenince 2 bağlantı (events + alerts), nadiren yeniden bağlanır.
- */
-export const sseLimiter = rateLimit({
-	...SHARED_OPTIONS,
-	windowMs: 5 * 60 * 1000,
-	max: 15,
-	message: { error: "Too many SSE connection attempts. Please wait before reconnecting." },
-	skip: () => !IS_PROD,
 });
 
 /**
