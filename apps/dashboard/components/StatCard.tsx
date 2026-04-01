@@ -15,20 +15,19 @@ export function StatCard({
 	error?: Error | null;
 	onRetry?: () => void;
 }) {
-	// Error durumunda error display göster
 	if (error) {
 		return (
-			<div className="rounded-2xl border border-red-300 bg-red-50 p-5 shadow-sm dark:border-red-900/30 dark:bg-red-950/20">
-				<div className="flex items-start justify-between gap-3">
-					<div className="text-sm font-medium text-red-800 dark:text-red-200">
-						{title}
-					</div>
-					<div className="flex items-center gap-2">
+			<div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/40 dark:bg-red-950/20">
+				<div className="flex items-start justify-between gap-2">
+			<p className="text-xs font-medium text-red-400 dark:text-red-500">
+					{title}
+				</p>
+					<div className="flex items-center gap-1.5">
 						{onRetry && (
 							<button
 								onClick={onRetry}
 								disabled={loading}
-								className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+								className="rounded bg-red-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 								title="Retry"
 							>
 								Retry
@@ -37,23 +36,20 @@ export function StatCard({
 						{right}
 					</div>
 				</div>
-
-				<div className="mt-2">
-					<div className="text-sm text-red-700 dark:text-red-300">
-						Error: {error.message || "Failed to load data"}
-					</div>
-				</div>
+				<p className="mt-1.5 text-sm text-red-700 dark:text-red-300">
+					{error.message || "Failed to load data"}
+				</p>
 			</div>
 		);
 	}
 
 	return (
-		<div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
-			<div className="flex items-start justify-between gap-3">
-				<div className="text-sm text-neutral-500 dark:text-neutral-400">
-					{title}
-				</div>
-				<div className="flex items-center gap-2">
+		<div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-800 dark:bg-neutral-950 dark:ring-0">
+			<div className="flex items-start justify-between gap-2">
+			<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+				{title}
+			</p>
+				<div className="flex items-center gap-1.5">
 					{onRetry && (
 						<button
 							onClick={onRetry}
@@ -64,7 +60,7 @@ export function StatCard({
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
-								className="h-4 w-4"
+								className="h-3.5 w-3.5"
 								fill="none"
 								viewBox="0 0 24 24"
 								stroke="currentColor"
@@ -84,16 +80,16 @@ export function StatCard({
 
 			<div className="mt-2">
 				{loading ? (
-					<div className="h-7 w-24 rounded-md bg-neutral-200 animate-pulse dark:bg-neutral-800" />
+					<div className="h-6 w-20 rounded bg-neutral-100 animate-pulse dark:bg-neutral-800" />
 				) : (
-					<div className="text-2xl font-semibold text-neutral-900 dark:text-neutral-50">
+					<div className="text-xl font-semibold leading-tight text-neutral-900 dark:text-neutral-50">
 						{value}
 					</div>
 				)}
 			</div>
 
 			{subValue ? (
-				<div className="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
+				<div className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
 					{subValue}
 				</div>
 			) : null}

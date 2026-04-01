@@ -76,45 +76,47 @@ export function V1DashboardPanel() {
 	return (
 		<>
 			{/* Header */}
-			<header className="flex flex-col gap-2">
-				<div className="flex items-center justify-between">
-					<div>
-						<div className="text-sm text-neutral-500 dark:text-neutral-400 flex items-center gap-2">
-							<span>ArtSenseV1 • Status Dashboard • {activeNetwork.label}</span>
-							<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-								V1
-							</span>
-						</div>
-						<h1 className="mt-1 text-3xl font-semibold">Overview / Status</h1>
-						{status && (
-							<p className="mt-1 text-xs text-neutral-400 dark:text-neutral-600">
-								{status.name} ({status.symbol}) •{" "}
-								<a
-									href={`${etherscanBase}/address/${status.contractAddress}`}
-									target="_blank"
-									rel="noreferrer"
-									className="font-mono hover:underline"
-								>
-									{shortenAddress(status.contractAddress)}
-								</a>
-							</p>
-						)}
+			<header className="flex items-start justify-between gap-4">
+				<div>
+					<div className="flex items-center gap-2 text-xs font-medium text-neutral-400 dark:text-neutral-500">
+						<span>ArtSenseV1 • Status Dashboard • {activeNetwork.label}</span>
+						<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+							V1
+						</span>
 					</div>
-					<button
-						onClick={handleRefresh}
-						disabled={isRefreshing || isLoading}
-						className="flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
-					>
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							className={`h-4 w-4 ${isRefreshing || isLoading ? "animate-spin" : ""}`}
-							fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-						>
-							<path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-						</svg>
-						Refresh
-					</button>
+					<h1 className="mt-1 text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
+						Overview / Status
+					</h1>
+					{status && (
+						<p className="mt-1 text-xs text-neutral-400 dark:text-neutral-500">
+							{status.name}{" "}
+							<span className="text-neutral-300 dark:text-neutral-600">({status.symbol})</span>
+							{" • "}
+							<a
+								href={`${etherscanBase}/address/${status.contractAddress}`}
+								target="_blank"
+								rel="noreferrer"
+								className="font-mono text-blue-500 hover:underline dark:text-blue-400"
+							>
+								{shortenAddress(status.contractAddress)}
+							</a>
+						</p>
+					)}
 				</div>
+				<button
+					onClick={handleRefresh}
+					disabled={isRefreshing || isLoading}
+					className="mt-1 flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						className={`h-3.5 w-3.5 ${isRefreshing || isLoading ? "animate-spin" : ""}`}
+						fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+					>
+						<path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+					</svg>
+					Refresh
+				</button>
 			</header>
 
 			{/* Error state */}
@@ -131,9 +133,9 @@ export function V1DashboardPanel() {
 				</div>
 			)}
 
-			{/* Stats grid */}
-			{!error && (
-				<section className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+		{/* Stats grid */}
+		{!error && (
+			<section className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 
 					{/* Settlement status */}
 					<StatCard
@@ -165,13 +167,13 @@ export function V1DashboardPanel() {
 						value={status ? `${status.publicMinted} / ${status.publicSupply}` : "—"}
 						subValue={
 							status ? (
-								<>
-									<ProgressBar percent={status.publicFillPercent} color="blue" />
-									<span className="mt-1 text-xs text-neutral-500">
-										{status.publicFillPercent}% filled •{" "}
-										<b>{status.publicRemaining}</b> remaining
-									</span>
-								</>
+						<>
+								<ProgressBar percent={status.publicFillPercent} color="blue" />
+								<div className="mt-1">
+									{status.publicFillPercent}% filled •{" "}
+									<b className="text-neutral-700 dark:text-neutral-200">{status.publicRemaining}</b> remaining
+								</div>
+							</>
 							) : undefined
 						}
 					/>
@@ -183,13 +185,13 @@ export function V1DashboardPanel() {
 						value={status ? `${status.reservedMinted} / ${status.reserveSupply}` : "—"}
 						subValue={
 							status ? (
-								<>
-									<ProgressBar percent={status.reserveFillPercent} color="emerald" />
-									<span className="mt-1 text-xs text-neutral-500">
-										{status.reserveFillPercent}% filled •{" "}
-										<b>{status.reserveRemaining}</b> remaining
-									</span>
-								</>
+						<>
+								<ProgressBar percent={status.reserveFillPercent} color="emerald" />
+								<div className="mt-1">
+									{status.reserveFillPercent}% filled •{" "}
+									<b className="text-neutral-700 dark:text-neutral-200">{status.reserveRemaining}</b> remaining
+								</div>
+							</>
 							) : undefined
 						}
 					/>
@@ -283,31 +285,31 @@ export function V1DashboardPanel() {
 						}
 					/>
 
-					{/* URIs */}
-					<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-950 md:col-span-2">
-						<h3 className="text-sm font-medium text-neutral-800 dark:text-neutral-100 mb-3">
-							Metadata URIs
-						</h3>
-						{isLoading ? (
-							<div className="text-xs text-neutral-400 animate-pulse">Loading…</div>
-						) : status ? (
-							<div className="space-y-2">
-								<UriCell label="Contract URI" value={status.baseContractURI} />
-								<UriCell label="Token URI (unsettled)" value={status.baseTokenURIUnsettled} />
-								<UriCell label="Token URI (settled)" value={status.baseTokenURISettled} />
-							</div>
-						) : null}
-					</div>
+				{/* URIs */}
+				<div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-800 dark:bg-neutral-950 dark:ring-0 md:col-span-2">
+			<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
+					Metadata URIs
+				</p>
+					{isLoading ? (
+						<div className="text-xs text-neutral-400 animate-pulse">Loading…</div>
+					) : status ? (
+						<div className="space-y-2">
+							<UriCell label="Contract URI" value={status.baseContractURI} />
+							<UriCell label="Token URI (unsettled)" value={status.baseTokenURIUnsettled} />
+							<UriCell label="Token URI (settled)" value={status.baseTokenURISettled} />
+						</div>
+					) : null}
+				</div>
 
 				</section>
 			)}
 
-			{/* Last fetched */}
-			{status && (
-				<p className="mt-4 text-right text-xs text-neutral-400 dark:text-neutral-600">
-					Last fetched: {new Date(status.fetchedAt).toLocaleString()}
-				</p>
-			)}
+		{/* Last fetched */}
+		{status && (
+			<p className="mt-3 text-right text-[11px] text-neutral-400 dark:text-neutral-600">
+				Last fetched: {new Date(status.fetchedAt).toLocaleString()}
+			</p>
+		)}
 		</>
 	);
 }

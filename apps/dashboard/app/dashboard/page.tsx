@@ -284,49 +284,70 @@ export default function Page() {
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
-			<header className="flex flex-col gap-2">
-				<div className="flex items-center justify-between">
-					<div>
-						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
-							<span>
-								ArtSenseV3 • Status Dashboard • {activeNetwork.label}
-							</span>
-							<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-								V3
-							</span>
-						</div>
-						<h1 className="mt-1 text-3xl font-semibold">
-							Overview / Status
-						</h1>
-						<p className="mt-1 text-xs text-neutral-400 dark:text-neutral-600">
-							{selectedContract.name} ({selectedContract.symbol}) •{" "}
-							<a
-								href={`${etherscanBase}/address/${selectedContract.address}`}
-								target="_blank"
-								rel="noreferrer"
-								className="font-mono hover:underline"
-							>
-								{shortenAddress(selectedContract.address)}
-							</a>
-						</p>
+			<header className="flex items-start justify-between gap-4">
+				<div>
+					<div className="flex items-center gap-2 text-xs font-medium text-neutral-400 dark:text-neutral-500">
+						<span>ArtSenseV3 • Status Dashboard • {activeNetwork.label}</span>
+						<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+							V3
+						</span>
 					</div>
-					<div className="flex items-center gap-2">
-						{isRefetching && (
-							<span className="text-xs text-neutral-500 dark:text-neutral-400">
-								Refreshing...
-							</span>
-						)}
+					<h1 className="mt-1 text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50">
+						Overview / Status
+					</h1>
+					<p className="mt-1 text-xs text-neutral-400 dark:text-neutral-500">
+						{selectedContract.name}{" "}
+						<span className="text-neutral-300 dark:text-neutral-600">({selectedContract.symbol})</span>
+						{" • "}
+						<a
+							href={`${etherscanBase}/address/${selectedContract.address}`}
+							target="_blank"
+							rel="noreferrer"
+							className="font-mono text-blue-500 hover:underline dark:text-blue-400"
+						>
+							{shortenAddress(selectedContract.address)}
+						</a>
+					</p>
+				</div>
+				<div className="mt-1 flex shrink-0 items-center gap-2">
+					{isRefetching && (
+						<span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+							Refreshing…
+						</span>
+					)}
+					<button
+						onClick={() => refetch()}
+						disabled={isRefetching || isLoading}
+						className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+						title="Refresh contract states"
+					>
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							className={`h-3.5 w-3.5 ${
+								isRefetching || isLoading ? "animate-spin" : ""
+							}`}
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							strokeWidth={2}
+						>
+							<path
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+							/>
+						</svg>
+						Refresh
+					</button>
+					<div className="relative" ref={exportMenuRef}>
 						<button
-							onClick={() => refetch()}
-							disabled={isRefetching || isLoading}
-							className="flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
-							title="Refresh contract states"
+							onClick={() => setExportMenuOpen(!exportMenuOpen)}
+							className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+							title="Export contract states"
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
-								className={`h-4 w-4 ${
-									isRefetching || isLoading ? "animate-spin" : ""
-								}`}
+								className="h-3.5 w-3.5"
 								fill="none"
 								viewBox="0 0 24 24"
 								stroke="currentColor"
@@ -335,82 +356,53 @@ export default function Page() {
 								<path
 									strokeLinecap="round"
 									strokeLinejoin="round"
-									d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+									d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
 								/>
 							</svg>
-							Refresh
-						</button>
-						<div className="relative" ref={exportMenuRef}>
-							<button
-								onClick={() =>
-									setExportMenuOpen(!exportMenuOpen)
-								}
-								className="flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
-								title="Export contract states"
+							Export
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								className={`h-3 w-3 transition-transform ${
+									exportMenuOpen ? "rotate-180" : ""
+								}`}
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+								strokeWidth={2}
 							>
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									className="h-4 w-4"
-									fill="none"
-									viewBox="0 0 24 24"
-									stroke="currentColor"
-									strokeWidth={2}
-								>
-									<path
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-									/>
-								</svg>
-								Export
-								<svg
-									xmlns="http://www.w3.org/2000/svg"
-									className={`h-3 w-3 transition-transform ${
-										exportMenuOpen ? "rotate-180" : ""
-									}`}
-									fill="none"
-									viewBox="0 0 24 24"
-									stroke="currentColor"
-									strokeWidth={2}
-								>
-									<path
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										d="M19 9l-7 7-7-7"
-									/>
-								</svg>
-							</button>
-							{exportMenuOpen && (
-								<div className="absolute right-0 top-full mt-1 z-10">
-									<div className="rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900 overflow-hidden min-w-[160px]">
-										<button
-											onClick={() => {
-												exportContractStatesToCSV(s);
-												setExportMenuOpen(false);
-											}}
-											className="block w-full px-4 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
-										>
-											Export as CSV
-										</button>
-										<button
-											onClick={() => {
-												exportContractStatesToJSON(s);
-												setExportMenuOpen(false);
-											}}
-											className="block w-full px-4 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
-										>
-											Export as JSON
-										</button>
-									</div>
+								<path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+							</svg>
+						</button>
+						{exportMenuOpen && (
+							<div className="absolute right-0 top-full mt-1 z-10">
+								<div className="rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900 overflow-hidden min-w-[160px]">
+									<button
+										onClick={() => {
+											exportContractStatesToCSV(s);
+											setExportMenuOpen(false);
+										}}
+										className="block w-full px-4 py-2 text-left text-xs text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
+									>
+										Export as CSV
+									</button>
+									<button
+										onClick={() => {
+											exportContractStatesToJSON(s);
+											setExportMenuOpen(false);
+										}}
+										className="block w-full px-4 py-2 text-left text-xs text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
+									>
+										Export as JSON
+									</button>
 								</div>
-							)}
-						</div>
+							</div>
+						)}
 					</div>
 				</div>
 			</header>
 
 			<ChainGuard>
-				<section className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+				<section className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
 					<StatCard
 						title="Sale Enabled"
 						loading={isLoading}
@@ -431,12 +423,15 @@ export default function Page() {
 						}
 						error={error}
 						right={
-							<span className="text-xs text-neutral-500">
-								paused:{" "}
-								<b className="text-neutral-700 dark:text-neutral-200">
-									{formatBool(s.paused)}
-								</b>
-							</span>
+							s.paused === undefined ? undefined : (
+								<span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+									s.paused
+										? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+										: "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
+								}`}>
+									{s.paused ? "Paused" : "Active"}
+								</span>
+							)
 						}
 					/>
 
@@ -461,16 +456,10 @@ export default function Page() {
 							dueSec === undefined ? (
 								"-"
 							) : (
-								<>
-									dueDate:{" "}
-									<b>
-										{new Date(
-											dueSec * 1000,
-										).toLocaleString()}
-									</b>{" "}
-									• remaining:{" "}
-									<b>{secondsToHuman(remaining)}</b>
-								</>
+								<div className="space-y-0.5">
+									<div>Due: <b className="text-neutral-700 dark:text-neutral-200">{new Date(dueSec * 1000).toLocaleString()}</b></div>
+									<div>Remaining: <b className="text-neutral-700 dark:text-neutral-200">{secondsToHuman(remaining)}</b></div>
+								</div>
 							)
 						}
 					/>
@@ -482,10 +471,9 @@ export default function Page() {
 						error={error}
 						subValue={
 							s.refundedTokens.length > 0 ? (
-								<div className="mt-2 text-xs">
-									<div className="font-medium mb-1">
-										Refunded Token IDs (
-										{s.refundedTokens.length}):
+								<div>
+									<div className="font-medium mb-1 text-neutral-600 dark:text-neutral-300">
+										Refunded token IDs ({s.refundedTokens.length}):
 									</div>
 									<div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
 											{s.refundedTokens.map(
@@ -521,10 +509,9 @@ export default function Page() {
 						error={error}
 						subValue={
 							excludedWallets && excludedWallets.length > 0 ? (
-								<div className="mt-2 text-xs">
-									<div className="font-medium mb-1">
-										Wallet Limit Excluded Addresses (
-										{excludedWallets.length}):
+								<div>
+									<div className="font-medium mb-1 text-neutral-600 dark:text-neutral-300">
+										Wallet limit excluded ({excludedWallets.length}):
 									</div>
 									<div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
 											{excludedWallets.map((address, idx) => (
@@ -569,10 +556,10 @@ export default function Page() {
 						subValue={
 							<>
 								<ProgressBar percent={publicFillPct} color="blue" />
-								<span className="mt-1 text-xs text-neutral-500">
+								<div className="mt-1">
 									{Math.round(publicFillPct)}% filled •{" "}
-									<b>{publicRemaining.toString()}</b> remaining
-								</span>
+									<b className="text-neutral-700 dark:text-neutral-200">{publicRemaining.toString()}</b> remaining
+								</div>
 							</>
 						}
 					/>
@@ -585,99 +572,97 @@ export default function Page() {
 						subValue={
 							<>
 								<ProgressBar percent={reserveFillPct} color="emerald" />
-								<span className="mt-1 text-xs text-neutral-500">
+								<div className="mt-1">
 									{Math.round(reserveFillPct)}% filled •{" "}
-									<b>{reserveRemaining.toString()}</b> remaining
-								</span>
+									<b className="text-neutral-700 dark:text-neutral-200">{reserveRemaining.toString()}</b> remaining
+								</div>
 							</>
 						}
 					/>
 
-					<StatCard
-						title="Sale Prices"
-						loading={isLoading}
-						value={
-							<div className="leading-6">
-								<div>
-									Pre:{" "}
-									<b>
-										{formatToken(
-											s.preSalePrice,
-											dec,
-											sym,
-											6,
-										)}
-									</b>
-								</div>
-								<div>
-									Open:{" "}
-									<b>
-										{formatToken(
-											s.openSalePrice,
-											dec,
-											sym,
-											6,
-										)}
-									</b>
-								</div>
+				<StatCard
+					title="Sale Prices"
+					loading={isLoading}
+					value={
+						<div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+							<div className="flex items-center justify-between gap-2 pb-2">
+								<span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">Pre-sale</span>
+								<span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+									{formatToken(s.preSalePrice, dec, sym, 6)}
+								</span>
 							</div>
-						}
-						error={error}
-						subValue={
-							<span className="text-xs">
-								decimals: <b>{dec}</b> • token:{" "}
-								{s.paymentToken &&
-								s.paymentToken !==
-									"0x0000000000000000000000000000000000000000" ? (
-									<a
-										className="underline underline-offset-2"
-										href={`${etherscanBase}/address/${s.paymentToken}`}
-										target="_blank"
-										rel="noreferrer"
-									>
-										{shortenAddress(s.paymentToken)}
-									</a>
-								) : (
-									"-"
-								)}
-							</span>
-						}
-					/>
+							<div className="flex items-center justify-between gap-2 pt-2">
+								<span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">Open sale</span>
+								<span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+									{formatToken(s.openSalePrice, dec, sym, 6)}
+								</span>
+							</div>
+						</div>
+					}
+					error={error}
+					subValue={
+						s.paymentToken && s.paymentToken !== "0x0000000000000000000000000000000000000000" ? (
+							<>
+								Token:{" "}
+								<a
+									className="font-mono underline underline-offset-2 text-blue-600 dark:text-blue-400"
+									href={`${etherscanBase}/address/${s.paymentToken}`}
+									target="_blank"
+									rel="noreferrer"
+								>
+									{shortenAddress(s.paymentToken)}
+								</a>
+								{" "}· decimals: <b className="text-neutral-700 dark:text-neutral-200">{dec}</b>
+							</>
+						) : (
+							<>decimals: <b className="text-neutral-700 dark:text-neutral-200">{dec}</b></>
+						)
+					}
+				/>
 
-					<StatCard
-						title="Sale Quantities"
-						loading={isLoading}
-						value={
-							<div className="leading-6">
-								<div>
-									preQty:{" "}
-									<b>{s.preSaleQuantity.toString()}</b> •
-									openQty:{" "}
-									<b>{s.openSaleQuantity.toString()}</b>
-								</div>
+				<StatCard
+					title="Sale Quantities"
+					loading={isLoading}
+					value={
+						<div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+							<div className="flex items-center justify-between gap-2 pb-2">
+								<span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">Pre-sale</span>
+								<span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+									{s.preSaleQuantity.toString()}
+								</span>
 							</div>
-						}
-						error={error}
-					/>
+							<div className="flex items-center justify-between gap-2 pt-2">
+								<span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">Open sale</span>
+								<span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+									{s.openSaleQuantity.toString()}
+								</span>
+							</div>
+						</div>
+					}
+					error={error}
+				/>
 
-					<StatCard
-						title="Purchase Limits"
-						loading={isLoading}
-						value={
-							<div className="leading-6">
-								<div>
-									maxPerWallet:{" "}
-									<b>{s.maxPerWallet.toString()}</b>
-								</div>
+				<StatCard
+					title="Purchase Limits"
+					loading={isLoading}
+					value={
+						<div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+							<div className="flex items-center justify-between gap-2 pb-2">
+								<span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">Max per wallet</span>
+								<span className="text-sm font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+									{s.maxPerWallet.toString()}
+								</span>
 							</div>
-						}
-						subValue={
-							<span className="text-xs">
-								refundFee: <b>{formatBps(s.refundFeeBps)}</b>
-							</span>
-						}
-						error={error}
-					/>
+							<div className="flex items-center justify-between gap-2 pt-2">
+								<span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">Refund fee</span>
+								<span className="text-sm font-semibold text-neutral-900 dark:text-neutral-50">
+									{formatBps(s.refundFeeBps)}
+								</span>
+							</div>
+						</div>
+					}
+					error={error}
+				/>
 
 					<StatCard
 						title="Auction Proceeds Per Token"
@@ -691,12 +676,10 @@ export default function Page() {
 						error={error}
 					/>
 
-					<StatCard
-						title="Treasury (ERC20)"
-						loading={isLoading}
-						value={
-							<b>{formatToken(s.treasuryBalance, dec, sym, 6)}</b>
-						}
+				<StatCard
+					title="Treasury (ERC20)"
+					loading={isLoading}
+					value={formatToken(s.treasuryBalance, dec, sym, 6)}
 						error={error}
 						subValue={
 							<span className="text-xs">
@@ -719,13 +702,13 @@ export default function Page() {
 						}
 					/>
 
-					<div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-950 md:col-span-2">
-						<h3 className="text-sm font-medium text-neutral-800 dark:text-neutral-100 mb-3">
-							Token Snapshot
-						</h3>
-						<div className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-							Minted: <b>{totalMinted}</b>
-						</div>
+			<div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-800 dark:bg-neutral-950 dark:ring-0 col-span-full">
+				<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
+					Token Snapshot
+				</p>
+					<div className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+						Minted: <b className="text-neutral-800 dark:text-neutral-200">{totalMinted}</b>
+					</div>
 						<div className="mt-3 rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/50">
 							{totalMinted === 0 ? (
 								<div className="text-xs text-neutral-500 dark:text-neutral-400">
@@ -756,30 +739,30 @@ export default function Page() {
 				</section>
 			</ChainGuard>
 
-			{selectedTokenId !== null && (
+		{selectedTokenId !== null && (
+			<div
+				className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+				onClick={() => setSelectedTokenId(null)}
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="token-details-title"
+			>
 				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-					onClick={() => setSelectedTokenId(null)}
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby="token-details-title"
+					className="w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+					onClick={(e) => e.stopPropagation()}
 				>
-					<div
-						className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
-						onClick={(e) => e.stopPropagation()}
-					>
-						<div className="flex items-center justify-between">
-							<div>
-								<div className="text-sm text-neutral-500 dark:text-neutral-400">
-									Token #{selectedTokenId}
-								</div>
-								<h3
-									id="token-details-title"
-									className="text-lg font-semibold"
-								>
-									Token Details
-								</h3>
-							</div>
+					<div className="flex items-center justify-between">
+						<div>
+					<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+							Token #{selectedTokenId}
+						</p>
+							<h3
+								id="token-details-title"
+								className="mt-0.5 text-base font-semibold text-neutral-900 dark:text-neutral-50"
+							>
+								Token Details
+							</h3>
+						</div>
 							<button
 								type="button"
 								onClick={() => setSelectedTokenId(null)}

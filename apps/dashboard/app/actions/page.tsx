@@ -90,63 +90,7 @@ export default function ActionsPage() {
 				</div>
 			</header>
 
-			{!isV1 && (
-				<div
-					className="mb-6 rounded-xl border border-neutral-200 bg-neutral-50/90 p-4 text-sm shadow-sm dark:border-neutral-800 dark:bg-neutral-900/50"
-					role="note"
-					aria-label="Action card border legend"
-				>
-					<h2 className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-						Action card borders
-					</h2>
-					<ul className="mt-2 list-disc space-y-1.5 pl-5 text-neutral-600 dark:text-neutral-400">
-						<li>
-							<span className="font-medium text-neutral-800 dark:text-neutral-200">
-								Default (neutral) border:
-							</span>{" "}
-							Standard operator actions executed from your connected wallet.
-						</li>
-						<li>
-							<span className="font-medium text-green-700 dark:text-green-400">
-								Green border:
-							</span>{" "}
-							Available to Safe signers and executed through the Safe multisig flow.
-						</li>
-						<li>
-							<span className="font-medium text-yellow-700 dark:text-yellow-400">
-								Yellow border:
-							</span>{" "}
-							Supports batch operations for the currently selected ArtSense contract.
-						</li>
-						<li>
-							<span className="font-medium text-rose-800 dark:text-rose-300">
-								Burgundy border:
-							</span>{" "}
-							Batch access-control actions across all ArtSense contracts (for example{" "}
-							<code className="rounded bg-neutral-200 px-1 font-mono text-xs dark:bg-neutral-800">
-								renounceRole
-							</code>
-							).
-						</li>
-						<li>
-							<span className="font-medium text-neutral-800 dark:text-neutral-200">
-								Green and burgundy split border:
-							</span>{" "}
-							Role grants and revokes (
-							<code className="rounded bg-neutral-200 px-1 font-mono text-xs dark:bg-neutral-800">
-								grantRole
-							</code>
-							,{" "}
-							<code className="rounded bg-neutral-200 px-1 font-mono text-xs dark:bg-neutral-800">
-								revokeRole
-							</code>
-							)—access-control updates that support batching across contracts.
-						</li>
-					</ul>
-				</div>
-			)}
-
-			{!selectedContract && (
+		{!selectedContract && (
 				<div className="mb-6 rounded-xl border border-amber-500 bg-amber-50 p-4 dark:border-amber-600 dark:bg-amber-950/40">
 					<p className="text-sm text-amber-800 dark:text-amber-200">
 						⚠️ Please select a contract from the navbar.
