@@ -101,9 +101,9 @@ export function FactoryProposalModal({
 				if (e.target === e.currentTarget && !showLoading) onClose();
 			}}
 		>
-			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-neutral-950 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xl m-4">
+			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-neutral-100 dark:bg-neutral-900 rounded-xl border border-neutral-500 dark:border-neutral-500 shadow-2xl m-4">
 				{/* Header */}
-				<div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between z-10">
+				<div className="sticky top-0 bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-500 dark:border-neutral-500 px-6 py-4 flex items-center justify-between z-10">
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
 							Review &amp; Propose Transaction
@@ -145,19 +145,19 @@ export function FactoryProposalModal({
 					<div>
 						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-3">Function Details</h3>
 						<div className="space-y-2">
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Function:</span>
 								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
 									createArtSense(InitParams)
 								</span>
 							</div>
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Description:</span>
 								<span className="text-sm text-neutral-900 dark:text-neutral-100 text-right max-w-[70%]">
 									Deploy new ArtSenseV3 NFT contract
 								</span>
 							</div>
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Category:</span>
 								<span className="text-sm text-neutral-900 dark:text-neutral-100">Factory</span>
 							</div>
@@ -175,7 +175,7 @@ export function FactoryProposalModal({
 								return (
 									<div
 										key={key}
-										className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800"
+										className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500"
 									>
 										<span className="text-sm text-neutral-500 dark:text-neutral-400 flex-shrink-0 mr-4">
 											{PARAM_LABELS[key]}:
@@ -195,7 +195,7 @@ export function FactoryProposalModal({
 							Transaction Details
 						</h3>
 						<div className="space-y-2">
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Safe Address:</span>
 								{safeAddress ? (
 									<a
@@ -210,7 +210,7 @@ export function FactoryProposalModal({
 									<span className="text-sm font-mono text-neutral-400">Not configured</span>
 								)}
 							</div>
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">To (Factory):</span>
 								<a
 									href={getExplorerAddressUrl(SAFE_CONFIG.CHAIN_ID, factoryAddress)}
@@ -221,7 +221,7 @@ export function FactoryProposalModal({
 									{shortenAddress(factoryAddress)}
 								</a>
 							</div>
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Value:</span>
 								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">0 ETH</span>
 							</div>
@@ -249,7 +249,7 @@ export function FactoryProposalModal({
 							<div className="space-y-3">
 								<div>
 									<div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Decoded:</div>
-									<div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded border border-neutral-200 dark:border-neutral-800 space-y-1.5">
+									<div className="p-3 bg-neutral-100 dark:bg-neutral-900 rounded border border-neutral-500 dark:border-neutral-500 space-y-1.5">
 										<div className="text-xs">
 											<span className="font-semibold text-neutral-700 dark:text-neutral-300">Function:</span>
 											<span className="ml-2 font-mono text-neutral-900 dark:text-neutral-100">createArtSense(InitParams)</span>
@@ -267,7 +267,7 @@ export function FactoryProposalModal({
 								{encodedCalldata && (
 									<div>
 										<div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">Raw Hex:</div>
-										<div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded border border-neutral-200 dark:border-neutral-800">
+										<div className="p-3 bg-neutral-100 dark:bg-neutral-900 rounded border border-neutral-500 dark:border-neutral-500">
 											<code className="text-xs font-mono text-neutral-700 dark:text-neutral-300 break-all">
 												{encodedCalldata}
 											</code>
@@ -287,7 +287,7 @@ export function FactoryProposalModal({
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
 							placeholder="Add transaction reason or description (optional)..."
-							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+							className="w-full px-3 py-2 border border-neutral-500 dark:border-neutral-500 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
 						/>
 					</div>
@@ -350,11 +350,11 @@ export function FactoryProposalModal({
 				</div>
 
 				{/* Footer */}
-				<div className="sticky bottom-0 bg-white dark:bg-neutral-950 border-t border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-end gap-3">
+				<div className="sticky bottom-0 bg-neutral-100 dark:bg-neutral-900 border-t border-neutral-500 dark:border-neutral-500 px-6 py-4 flex items-center justify-end gap-3">
 					<button
 						onClick={onClose}
 						disabled={showLoading}
-						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-900 border border-neutral-500 dark:border-neutral-500 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 					>
 						{showLoading ? "Processing..." : "Cancel"}
 					</button>

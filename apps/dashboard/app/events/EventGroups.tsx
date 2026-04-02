@@ -120,7 +120,7 @@ function EventCard({
 			)}
 
 			{Object.keys(event.args).length > 0 && (
-				<div className="mt-3 rounded-lg bg-neutral-50 p-3 text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
+				<div className="mt-3 rounded-lg bg-neutral-100 p-3 text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
 					<strong>Args:</strong> {formatArgs(event.args)}
 				</div>
 			)}
@@ -130,11 +130,11 @@ function EventCard({
 
 function EventGroup({ group }: { group: GroupedEvent }) {
 	return (
-		<div className="rounded-xl border border-neutral-200 bg-white p-6 transition-shadow hover:shadow-lg dark:border-neutral-800 dark:bg-neutral-950">
+		<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-6 transition-shadow hover:shadow-lg dark:border-neutral-500 dark:bg-neutral-900">
 			<div className="flex flex-col gap-4">
 				<EventCard event={group.primary} isPrimary={true} />
 				{group.related.length > 0 && (
-					<details className="group border-t border-neutral-200 pt-4 dark:border-neutral-800">
+					<details className="group border-t border-neutral-500 pt-4 dark:border-neutral-500">
 						<summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-300 [&::-webkit-details-marker]:hidden">
 							<svg
 								className="size-4 shrink-0 transition-transform group-open:rotate-90"

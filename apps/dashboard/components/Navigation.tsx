@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useSystemStatus } from "@/lib/hooks";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { useSelectedContract } from "@/lib/context/SelectedContractContext";
+import { useTheme } from "@/lib/providers/ThemeProvider";
 import type { ArtSenseContractItem } from "@/lib/hooks/useArtSenseContractList";
 
 function ContractDropdown() {
@@ -73,7 +74,7 @@ function ContractDropdown() {
 				)}
 			</button>
 		{open && (
-			<div className="absolute right-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-950 dark:shadow-neutral-900/50">
+			<div className="absolute right-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded-lg border border-neutral-500 bg-neutral-100 shadow-lg dark:border-neutral-500 dark:bg-neutral-900 dark:shadow-neutral-900/50">
 				{(() => {
 					const v3Items = list.filter((i) => i.contractType !== "v1");
 					const v1Items = list.filter((i) => i.contractType === "v1");
@@ -84,7 +85,7 @@ function ContractDropdown() {
 									key={item.artsense}
 									type="button"
 									onClick={() => handleSelect(item)}
-									className="flex w-full flex-col items-start gap-0.5 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+									className="flex w-full flex-col items-start gap-0.5 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-200 dark:border-neutral-500 dark:hover:bg-neutral-700"
 								>
 									<span className="font-medium text-neutral-900 dark:text-neutral-100">
 										{item.name} ({item.symbol})
@@ -96,7 +97,7 @@ function ContractDropdown() {
 							))}
 							{v1Items.length > 0 && (
 								<>
-									<div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-600 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900">
+									<div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-600 border-t border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900">
 										Standalone
 									</div>
 									{v1Items.map((item) => (
@@ -104,7 +105,7 @@ function ContractDropdown() {
 											key={item.artsense}
 											type="button"
 											onClick={() => handleSelect(item)}
-											className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800"
+											className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-neutral-200 dark:border-neutral-500 dark:hover:bg-neutral-700"
 										>
 											<div className="flex flex-col gap-0.5 min-w-0">
 												<span className="font-medium text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
@@ -177,7 +178,7 @@ function BackfillStatus() {
 	}
 
 	return (
-		<span className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+		<span className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
 			Backfill: —
 		</span>
 	);
@@ -287,7 +288,7 @@ function AdminSession() {
 
 	if (isLoading) {
 		return (
-			<div className="h-5 w-32 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
+			<div className="h-5 w-32 animate-pulse rounded bg-neutral-100 dark:bg-neutral-700" />
 		);
 	}
 
@@ -300,7 +301,7 @@ function AdminSession() {
 
 	return (
 		<div className="flex items-center gap-2 ml-auto">
-			<div className="flex items-center gap-1.5 rounded-lg bg-neutral-100 px-3 py-1.5 dark:bg-neutral-800">
+			<div className="flex items-center gap-1.5 rounded-lg bg-neutral-100 px-3 py-1.5 dark:bg-neutral-900">
 				<span className="h-2 w-2 rounded-full bg-emerald-500 flex-shrink-0" />
 				<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
 					{truncateAddress(admin.address)}
@@ -318,11 +319,36 @@ function AdminSession() {
 				type="button"
 				onClick={handleLogout}
 				disabled={loggingOut}
-				className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400 dark:hover:border-red-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
+				className="rounded-lg border border-neutral-500 px-3 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-neutral-500 dark:text-neutral-400 dark:hover:border-red-700 dark:hover:bg-red-950/30 dark:hover:text-red-400"
 			>
 				{loggingOut ? "Çıkılıyor…" : "Çıkış"}
 			</button>
 		</div>
+	);
+}
+
+function ThemeToggle() {
+	const { theme, toggleTheme } = useTheme();
+	const isDark = theme === "dark";
+
+	return (
+		<button
+			onClick={toggleTheme}
+			aria-label={isDark ? "Aydınlık temaya geç" : "Karanlık temaya geç"}
+			title={isDark ? "Aydınlık tema" : "Karanlık tema"}
+			className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-500 text-neutral-500 transition-colors hover:border-neutral-300 hover:bg-neutral-200 hover:text-neutral-700 dark:border-neutral-500 dark:text-neutral-400 dark:hover:border-neutral-600 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
+		>
+			{isDark ? (
+				<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+					<circle cx="12" cy="12" r="4" />
+					<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+				</svg>
+			) : (
+				<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+					<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+				</svg>
+			)}
+		</button>
 	);
 }
 
@@ -340,7 +366,7 @@ export function Navigation() {
 	];
 
 	return (
-		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950">
+		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
 			<SystemStatusBanner />
 			<div className="flex flex-wrap items-center gap-4 py-2">
 				<BackfillStatus />
@@ -366,14 +392,17 @@ export function Navigation() {
 					})}
 				</div>
 				{pathname !== "/alerts" && pathname !== "/factory" && pathname !== "/logs" && !pathname.startsWith("/settings") && (
-					<div className="flex items-center gap-1.5 border-l border-neutral-200 pl-4 dark:border-neutral-700">
+					<div className="flex items-center gap-1.5 border-l border-neutral-500 pl-4 dark:border-neutral-500">
 						<span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
 							Kontrat:
 						</span>
 						<ContractDropdown />
 					</div>
 				)}
-				<AdminSession />
+				<div className="ml-auto flex items-center gap-2">
+					<ThemeToggle />
+					<AdminSession />
+				</div>
 			</div>
 		</nav>
 	);

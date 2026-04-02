@@ -33,7 +33,6 @@ const AddressBookProvider = dynamic(
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
 	const pathname = usePathname();
 	const isAlertsPage = pathname === "/alerts";
-	const isSettingsPage = pathname.startsWith("/settings");
 	const needsAddressBook =
 		pathname === "/logs" ||
 		pathname.startsWith("/logs/") ||
@@ -54,14 +53,12 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
 				<div className="relative">
 					<Navigation />
 					<div className="flex">
-						<main
-							className={`flex-1 min-h-screen ${
-								isAlertsPage || isSettingsPage ? "" : "pr-80"
-							}`}
-						>
-							{wrappedChildren}
-						</main>
-						{!isAlertsPage && !isSettingsPage && <AlertsSidebar />}
+					<main
+						className={`flex-1 min-h-screen ${isAlertsPage ? "" : "pr-80"}`}
+					>
+						{wrappedChildren}
+					</main>
+					{!isAlertsPage && <AlertsSidebar />}
 					</div>
 				</div>
 			</SelectedContractProvider>

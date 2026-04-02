@@ -318,7 +318,7 @@ export default function Page() {
 					<button
 						onClick={() => refetch()}
 						disabled={isRefetching || isLoading}
-						className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+						className="flex items-center gap-1.5 rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700 transition-colors"
 						title="Refresh contract states"
 					>
 						<svg
@@ -342,7 +342,7 @@ export default function Page() {
 					<div className="relative" ref={exportMenuRef}>
 						<button
 							onClick={() => setExportMenuOpen(!exportMenuOpen)}
-							className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+							className="flex items-center gap-1.5 rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700 transition-colors"
 							title="Export contract states"
 						>
 							<svg
@@ -375,13 +375,13 @@ export default function Page() {
 						</button>
 						{exportMenuOpen && (
 							<div className="absolute right-0 top-full mt-1 z-10">
-								<div className="rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900 overflow-hidden min-w-[160px]">
+								<div className="rounded-lg border border-neutral-500 bg-neutral-100 shadow-lg dark:border-neutral-500 dark:bg-neutral-900 overflow-hidden min-w-[160px]">
 									<button
 										onClick={() => {
 											exportContractStatesToCSV(s);
 											setExportMenuOpen(false);
 										}}
-										className="block w-full px-4 py-2 text-left text-xs text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
+										className="block w-full px-4 py-2 text-left text-xs text-neutral-700 hover:bg-neutral-200 dark:text-neutral-200 dark:hover:bg-neutral-700 transition-colors"
 									>
 										Export as CSV
 									</button>
@@ -390,7 +390,7 @@ export default function Page() {
 											exportContractStatesToJSON(s);
 											setExportMenuOpen(false);
 										}}
-										className="block w-full px-4 py-2 text-left text-xs text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-800 transition-colors"
+										className="block w-full px-4 py-2 text-left text-xs text-neutral-700 hover:bg-neutral-200 dark:text-neutral-200 dark:hover:bg-neutral-700 transition-colors"
 									>
 										Export as JSON
 									</button>
@@ -427,7 +427,7 @@ export default function Page() {
 								<span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
 									s.paused
 										? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-										: "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
+										: "bg-neutral-100 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400"
 								}`}>
 									{s.paused ? "Paused" : "Active"}
 								</span>
@@ -485,7 +485,7 @@ export default function Page() {
 														}?a=${tokenId.toString()}`}
 													target="_blank"
 													rel="noreferrer"
-													className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
+													className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
 													title={`View token #${tokenId.toString()} on Etherscan`}
 												>
 													#{tokenId.toString()}
@@ -702,14 +702,14 @@ export default function Page() {
 						}
 					/>
 
-			<div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-800 dark:bg-neutral-950 dark:ring-0 col-span-full">
+			<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-500 dark:bg-neutral-900 dark:ring-0 col-span-full">
 				<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
 					Token Snapshot
 				</p>
 					<div className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
 						Minted: <b className="text-neutral-800 dark:text-neutral-200">{totalMinted}</b>
 					</div>
-						<div className="mt-3 rounded-xl border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900/50">
+						<div className="mt-3 rounded-xl border border-neutral-100 bg-neutral-100 p-3 dark:border-neutral-500 dark:bg-neutral-900/50">
 							{totalMinted === 0 ? (
 								<div className="text-xs text-neutral-500 dark:text-neutral-400">
 									No tokens minted yet.
@@ -721,7 +721,7 @@ export default function Page() {
 											key={id}
 											type="button"
 											onClick={() => setSelectedTokenId(id)}
-											className="inline-flex min-w-[44px] items-center justify-center rounded bg-white px-2 py-1 text-[11px] font-mono shadow-sm hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
+											className="inline-flex min-w-[44px] items-center justify-center rounded bg-neutral-100 px-2 py-1 text-[11px] font-mono shadow-sm hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
 											title={`Open token #${id} details`}
 										>
 											#{id}
@@ -748,7 +748,7 @@ export default function Page() {
 				aria-labelledby="token-details-title"
 			>
 				<div
-					className="w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+					className="w-full max-w-lg rounded-xl border border-neutral-500 bg-neutral-100 p-5 shadow-2xl dark:border-neutral-500 dark:bg-neutral-900"
 					onClick={(e) => e.stopPropagation()}
 				>
 					<div className="flex items-center justify-between">
@@ -766,7 +766,7 @@ export default function Page() {
 							<button
 								type="button"
 								onClick={() => setSelectedTokenId(null)}
-								className="rounded-full p-1 text-neutral-500 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+								className="rounded-full p-1 text-neutral-500 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700"
 							>
 								✕
 							</button>
@@ -846,7 +846,7 @@ export default function Page() {
 											<img
 												src={tokenPreviewSrc}
 												alt={`Token ${selectedTokenId} preview`}
-												className="w-full rounded-lg border border-neutral-200 dark:border-neutral-800"
+												className="w-full rounded-lg border border-neutral-500 dark:border-neutral-500"
 												onError={(e) => {
 													(e.currentTarget as HTMLImageElement).style.display =
 														"none";
@@ -866,7 +866,7 @@ export default function Page() {
 							<button
 								type="button"
 								onClick={() => refetchTokenDetails()}
-								className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
+								className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-700"
 								disabled={tokenDetailsLoading || selectedTokenId === null}
 							>
 								Refetch

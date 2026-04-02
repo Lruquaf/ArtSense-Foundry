@@ -265,9 +265,9 @@ export function SafeProposalList() {
 	}
 
 	return (
-		<div className="mb-6 flex flex-col rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950 overflow-hidden box-border h-[300px]">
+		<div className="mb-6 flex flex-col rounded-xl border border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900 overflow-hidden box-border h-[300px]">
 			{/* Header */}
-			<div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800 flex-shrink-0">
+			<div className="border-b border-neutral-500 px-4 py-3 dark:border-neutral-500 flex-shrink-0">
 				<div className="flex items-center justify-between">
 					<div>
 						<h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
@@ -280,7 +280,7 @@ export function SafeProposalList() {
 					<button
 						onClick={() => refresh()}
 						disabled={isLoading}
-						className="rounded-lg border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+						className="rounded-lg border border-neutral-500 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:text-neutral-300 dark:hover:bg-neutral-700 transition-colors"
 					>
 						{isLoading ? (
 							<span className="flex items-center gap-1.5">

@@ -60,7 +60,7 @@ function ParamInput({
 										? opt
 											? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-950/40 dark:text-emerald-300"
 											: "border-rose-500 bg-rose-50 text-rose-700 dark:border-rose-400 dark:bg-rose-950/40 dark:text-rose-300"
-										: "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800"
+										: "border-neutral-500 bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-700"
 								} disabled:opacity-50 disabled:cursor-not-allowed`}
 						>
 							{opt ? "true" : "false"}
@@ -89,7 +89,7 @@ function ParamInput({
 					${
 						error
 							? "border-rose-300 bg-rose-50 focus:ring-rose-400 dark:border-rose-700 dark:bg-rose-950/30"
-							: "border-neutral-200 bg-white focus:border-blue-400 focus:ring-blue-200 dark:border-neutral-700 dark:bg-neutral-900"
+							: "border-neutral-500 bg-neutral-100 focus:border-blue-400 focus:ring-blue-200 dark:border-neutral-500 dark:bg-neutral-900"
 					}
 					placeholder:text-neutral-400 placeholder:font-sans
 					focus:outline-none focus:ring-1
@@ -183,7 +183,7 @@ function V1BatchRows({
 				{batchRows.map((row, index) => (
 					<div
 						key={index}
-						className="flex gap-2 items-start rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-white dark:bg-neutral-900"
+						className="flex gap-2 items-start rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900"
 					>
 						<div className="flex-1 grid grid-cols-1 gap-1.5 min-w-0">
 							{functionDef.params.map((param) => (
@@ -244,7 +244,7 @@ function V1BatchRows({
 							type="button"
 							onClick={() => csvFileInputRef.current?.click()}
 							disabled={isBatchLoading}
-							className="py-1.5 px-3 text-xs font-medium text-neutral-600 dark:text-neutral-400 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
+							className="py-1.5 px-3 text-xs font-medium text-neutral-600 dark:text-neutral-400 border border-neutral-500 dark:border-neutral-600 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-40 disabled:cursor-not-allowed"
 						>
 							Import CSV
 						</button>
@@ -316,7 +316,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 			? "border-rose-300 dark:border-rose-700"
 			: functionDef.dangerLevel === "warning"
 				? "border-amber-300 dark:border-amber-700"
-				: "border-neutral-200 dark:border-neutral-800";
+				: "border-neutral-500 dark:border-neutral-500";
 
 	const showBatchError =
 		(batchError || batchTxBuilderError) &&
@@ -324,7 +324,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 
 	return (
 		<div
-			className={`flex flex-col gap-3 rounded-xl border bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:bg-neutral-950 ${borderColor}`}
+			className={`flex flex-col gap-3 rounded-xl border bg-neutral-100 p-4 shadow-sm transition-shadow hover:shadow-md dark:bg-neutral-900 ${borderColor}`}
 		>
 			{/* Header */}
 			<div className="min-w-0">
@@ -356,7 +356,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 
 			{/* Batch mode toggle */}
 			{supportsBatch && (
-				<div className="flex items-center justify-between rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-neutral-50 dark:bg-neutral-900/50">
+				<div className="flex items-center justify-between rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900/50">
 					<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
 						Batch mode (EIP-5792)
 					</span>
@@ -371,7 +371,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 						}`}
 					>
 						<span
-							className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition ${
+							className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-neutral-100 shadow ring-0 transition ${
 								batchMode ? "translate-x-4" : "translate-x-0.5"
 							}`}
 						/>
@@ -384,7 +384,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 				<>
 					{/* Parameter inputs */}
 					{functionDef.params.length > 0 && (
-						<div className="space-y-3 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+						<div className="space-y-3 border-t border-neutral-100 pt-3 dark:border-neutral-500">
 							{functionDef.params.map((param) => (
 								<div key={param.name}>
 									<label className="mb-1 block text-xs font-medium text-neutral-700 dark:text-neutral-300">
@@ -409,7 +409,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 					)}
 
 					{/* Execute button */}
-					<div className="border-t border-neutral-100 pt-3 dark:border-neutral-800">
+					<div className="border-t border-neutral-100 pt-3 dark:border-neutral-500">
 						<button
 							type="button"
 							onClick={() => handleExecute()}
@@ -454,7 +454,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 			{batchMode && (
 				<>
 					{functionDef.params.length > 0 && (
-						<div className="border-t border-neutral-100 pt-3 dark:border-neutral-800">
+						<div className="border-t border-neutral-100 pt-3 dark:border-neutral-500">
 							<V1BatchRows
 								functionDef={functionDef}
 								batchRows={batchRows}
@@ -471,7 +471,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 					)}
 
 					{/* Batch execute button */}
-					<div className="border-t border-neutral-100 pt-3 dark:border-neutral-800">
+					<div className="border-t border-neutral-100 pt-3 dark:border-neutral-500">
 						<button
 							type="button"
 							onClick={handleExecuteBatch}

@@ -5,14 +5,12 @@
 :root {
 	color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-	:root {
-		color-scheme: dark;
-	}
+.dark {
+	color-scheme: dark;
 }
 
 body {
-	@apply bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-50;
+	@apply bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-neutral-50;
 }
 
 :root {

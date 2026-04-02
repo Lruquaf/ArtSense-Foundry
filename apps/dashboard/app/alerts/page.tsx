@@ -62,7 +62,7 @@ function AlertRow({
 	const isRead = alert.readAt !== null;
 	const severityConfig = SEVERITY_CONFIG[alert.severity] ?? {
 		label: alert.severity,
-		className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200",
+		className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-900 dark:text-neutral-200",
 	};
 
 	// Yeni ve okunmamış alert için yanıp sönme efekti
@@ -105,7 +105,7 @@ function AlertRow({
 	return (
 		<>
 			<tr
-				className={`group border-b border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 cursor-pointer transition-all ${
+				className={`group border-b border-neutral-500 dark:border-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-700/50 cursor-pointer transition-all ${
 					isFlashing ? "animate-pulse" : ""
 				}`}
 				style={{
@@ -194,9 +194,9 @@ function AlertRow({
 				</td>
 			</tr>
 			{expanded && meta && Object.keys(meta).length > 0 && (
-				<tr className="bg-neutral-50 dark:bg-neutral-900/50">
+				<tr className="bg-neutral-100 dark:bg-neutral-900/50">
 					<td colSpan={8} className="px-4 py-3">
-							<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-800 p-3 whitespace-pre-wrap break-all">
+							<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-900 p-3 whitespace-pre-wrap break-all">
 							{JSON.stringify(meta, null, 2)}
 						</pre>
 					</td>
@@ -290,7 +290,7 @@ export default function AlertsPage() {
 					<select
 						value={filterSeverity}
 						onChange={(e) => setFilterSeverity(e.target.value)}
-						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200"
 					>
 						<option value="all">Tümü</option>
 						<option value="critical">Kritik</option>
@@ -304,7 +304,7 @@ export default function AlertsPage() {
 					<select
 						value={filterType}
 						onChange={(e) => setFilterType(e.target.value)}
-						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200"
 					>
 						<option value="all">Tümü</option>
 						<option value="operational">Operational</option>
@@ -319,7 +319,7 @@ export default function AlertsPage() {
 					<select
 						value={filterRange}
 						onChange={(e) => setFilterRange(e.target.value)}
-						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200"
 					>
 						<option value="24h">Son 24 saat</option>
 						<option value="7d">Last 7 days</option>
@@ -331,7 +331,7 @@ export default function AlertsPage() {
 					<select
 						value={filterContractAddress}
 						onChange={(e) => setFilterContractAddress(e.target.value)}
-						className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 min-w-[180px]"
+						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 min-w-[180px]"
 					>
 						<option value="">Tümü</option>
 						{contractList.map((c) => (
@@ -343,7 +343,7 @@ export default function AlertsPage() {
 				</div>
 				<button
 					onClick={() => refetch()}
-					className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
+					className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm font-medium hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
 				>
 					Yenile
 				</button>
@@ -368,7 +368,7 @@ export default function AlertsPage() {
 			</div>
 
 			{loading && items.length === 0 && (
-				<div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-8 text-center text-neutral-500">
+				<div className="rounded-xl border border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900 p-8 text-center text-neutral-500">
 					Loading...
 				</div>
 			)}
@@ -389,11 +389,11 @@ export default function AlertsPage() {
 			)}
 
 			{!error && (
-				<div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+				<div className="overflow-hidden rounded-xl border border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900">
 					<div className="overflow-x-auto">
 						<table className="w-full">
 							<thead>
-								<tr className="border-b border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800/50">
+								<tr className="border-b border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-800/50">
 									<th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
 										Tarih/Saat
 									</th>
@@ -439,7 +439,7 @@ export default function AlertsPage() {
 						</table>
 					</div>
 				{(total > 0 || items.length > 0) && (
-					<div className="border-t border-neutral-200 dark:border-neutral-700 px-4 py-3 flex items-center justify-between gap-4">
+					<div className="border-t border-neutral-500 dark:border-neutral-500 px-4 py-3 flex items-center justify-between gap-4">
 						<span className="text-sm text-neutral-500">
 							{items.length} / {total} alert
 						</span>
@@ -447,7 +447,7 @@ export default function AlertsPage() {
 							<button
 								onClick={() => loadMore()}
 								disabled={loadingMore}
-								className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800 transition-colors"
+								className="rounded-lg border border-neutral-500 bg-neutral-100 px-4 py-2 text-sm font-medium hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
 							>
 								{loadingMore ? "Loading…" : "Load More"}
 							</button>

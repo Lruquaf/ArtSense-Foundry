@@ -17,6 +17,7 @@ import { useSearchParams } from "next/navigation";
 import { ConnectButton, useActiveAccount } from "thirdweb/react";
 import { createWallet } from "thirdweb/wallets";
 import { client } from "@/lib/client";
+import { useTheme } from "@/lib/providers/ThemeProvider";
 
 /** Login: yalnızca MetaMask (injected) — diğer cüzdan/social seçenekleri gösterilmez */
 const loginWallets = [createWallet("io.metamask")];
@@ -29,6 +30,7 @@ interface SiwePayload {
 export default function LoginPage() {
   const searchParams = useSearchParams();
   const account = useActiveAccount();
+  const { theme } = useTheme();
 
   const [prefetchedChallenge, setPrefetchedChallenge] = useState<SiwePayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -146,42 +148,43 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-950 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-neutral-100 dark:bg-gray-950 px-4">
       <div className="w-full max-w-sm space-y-8">
         {/* Logo / Başlık */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/5 border border-white/10 mb-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-neutral-100 border border-neutral-500 dark:bg-white/5 dark:border-white/10 mb-4">
             <span className="text-3xl">🎨</span>
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">
+          <h1 className="text-2xl font-bold text-neutral-900 dark:text-white tracking-tight">
             ArtSense Dashboard
           </h1>
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-neutral-500 dark:text-gray-400">
             Yönetici cüzdanınızla giriş yapın
           </p>
         </div>
 
         {/* Sunucu Yapılandırma Hatası */}
         {hasConfigError && (
-          <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
-            <p className="text-xs text-red-400 font-semibold">Sunucu Yapılandırma Hatası</p>
-            <p className="text-xs text-red-400 mt-1">
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg dark:bg-red-500/10 dark:border-red-500/20">
+            <p className="text-xs text-red-700 font-semibold dark:text-red-400">Sunucu Yapılandırma Hatası</p>
+            <p className="text-xs text-red-600 mt-1 dark:text-red-400">
               JWT_SECRET env var eksik veya çok kısa. Sunucu loglarını kontrol edin.
             </p>
           </div>
         )}
 
         {/* Kart */}
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-5">
+        <div className="bg-neutral-100 border border-neutral-500 shadow-sm rounded-2xl p-6 space-y-5 dark:bg-white/5 dark:border-white/10 dark:shadow-none">
           {/* Cüzdan Bağlantısı */}
           <div className="space-y-1">
-            <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">
+            <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider dark:text-gray-400">
               1. Cüzdan bağla
             </p>
             <div className="flex justify-center">
               <ConnectButton
                 client={client}
                 wallets={loginWallets}
+                theme={theme}
                 connectModal={{ size: "compact", showThirdwebBranding: false }}
               />
             </div>
@@ -190,17 +193,17 @@ export default function LoginPage() {
           {/* Giriş Butonu */}
           {account && (
             <div className="space-y-1">
-              <p className="text-xs font-medium text-gray-400 uppercase tracking-wider">
+              <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider dark:text-gray-400">
                 2. İmzala ve giriş yap
               </p>
               <button
                 onClick={handleSignIn}
                 disabled={loading}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white text-gray-900 font-semibold rounded-xl hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-neutral-900 text-white font-semibold rounded-xl hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
               >
                 {loading ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-gray-400 border-t-gray-900 rounded-full animate-spin" />
+                    <span className="w-4 h-4 border-2 border-neutral-500 border-t-white rounded-full animate-spin dark:border-gray-400 dark:border-t-gray-900" />
                     <span>İmzalanıyor…</span>
                   </>
                 ) : (
@@ -212,14 +215,14 @@ export default function LoginPage() {
 
           {/* Hata Mesajı */}
           {error && (
-            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
-              <p className="text-xs text-red-400">{error}</p>
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg dark:bg-red-500/10 dark:border-red-500/20">
+              <p className="text-xs text-red-700 dark:text-red-400">{error}</p>
             </div>
           )}
         </div>
 
         {/* Alt Bilgi */}
-        <p className="text-center text-xs text-gray-600">
+        <p className="text-center text-xs text-neutral-400 dark:text-gray-600">
           Yalnızca yetkili admin cüzdanları giriş yapabilir.
           <br />
           İmzalama işlemi hiçbir işlem ücreti gerektirmez.

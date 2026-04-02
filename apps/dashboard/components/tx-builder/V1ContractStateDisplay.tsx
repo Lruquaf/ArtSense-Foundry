@@ -60,7 +60,7 @@ export function V1ContractStateDisplay({ statusKeys }: V1ContractStateDisplayPro
 
 	if (isLoading) {
 		return (
-			<div className="mt-2 rounded-lg border border-neutral-200 bg-neutral-50 p-2 text-xs dark:bg-neutral-900 dark:border-neutral-800">
+			<div className="mt-2 rounded-lg border border-neutral-500 bg-neutral-100 p-2 text-xs dark:bg-neutral-900 dark:border-neutral-500">
 				<div className="flex items-center gap-1.5 text-neutral-500 dark:text-neutral-400">
 					<span className="animate-spin inline-block">⏳</span>
 					<span>Loading contract state…</span>

@@ -131,7 +131,7 @@ export default function EventsPage() {
 		filterType !== "all" || filterAllContracts || !!hasAdvancedFilters;
 
 	const inputCls =
-		"rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40";
+		"rounded-md border border-neutral-500 bg-neutral-100 px-2.5 py-1.5 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40";
 
 	return (
 		<main className="mx-auto max-w-6xl px-4 py-10">
@@ -172,7 +172,7 @@ export default function EventsPage() {
 				<div className="flex flex-wrap items-center gap-2">
 
 					{/* Kontrat toggle */}
-					<div className="flex overflow-hidden rounded-md border border-neutral-200 text-sm dark:border-neutral-700">
+					<div className="flex overflow-hidden rounded-md border border-neutral-500 text-sm dark:border-neutral-500">
 						<button
 							type="button"
 							onClick={() => setFilterAllContracts(false)}
@@ -180,7 +180,7 @@ export default function EventsPage() {
 							className={`px-3 py-1.5 transition-colors ${
 								!filterAllContracts
 									? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
-									: "bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+									: "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900"
 							}`}
 						>
 							{selectedContract
@@ -190,10 +190,10 @@ export default function EventsPage() {
 						<button
 							type="button"
 							onClick={() => setFilterAllContracts(true)}
-							className={`border-l border-neutral-200 px-3 py-1.5 transition-colors dark:border-neutral-700 ${
+							className={`border-l border-neutral-500 px-3 py-1.5 transition-colors dark:border-neutral-500 ${
 								filterAllContracts
 									? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
-									: "bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+									: "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900"
 							}`}
 						>
 							All
@@ -201,7 +201,7 @@ export default function EventsPage() {
 					</div>
 
 					{/* Divider */}
-					<span className="h-5 w-px bg-neutral-200 dark:bg-neutral-700" />
+					<span className="h-5 w-px bg-neutral-100 dark:bg-neutral-700" />
 
 					{/* Event tipi — select dropdown (tüm 23 tip) */}
 					<select
@@ -228,7 +228,7 @@ export default function EventsPage() {
 						className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors ${
 							hasAdvancedFilters
 								? "border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-600 dark:bg-blue-950/40 dark:text-blue-300"
-								: "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+								: "border-neutral-500 bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900"
 						}`}
 					>
 						<svg
@@ -251,7 +251,7 @@ export default function EventsPage() {
 						<button
 							type="button"
 							onClick={handleClearFilters}
-							className="flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-sm text-neutral-500 transition-colors hover:border-neutral-300 hover:text-neutral-700 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:text-neutral-200"
+							className="flex items-center gap-1 rounded-md border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-sm text-neutral-500 transition-colors hover:border-neutral-300 hover:text-neutral-700 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200"
 						>
 							<svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
 								<path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -267,17 +267,17 @@ export default function EventsPage() {
 						</span>
 					)}
 					{filterTxHash && (
-						<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+						<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
 							Tx: {shortenAddress(filterTxHash, 4, 4)}
 						</span>
 					)}
 					{filterTokenId && (
-						<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+						<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
 							Token #{filterTokenId}
 						</span>
 					)}
 					{filterUser && (
-						<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+						<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-mono text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
 							{shortenAddress(filterUser, 4, 4)}
 						</span>
 					)}
@@ -285,7 +285,7 @@ export default function EventsPage() {
 
 				{/* Gelişmiş filtreler paneli */}
 				{showAdvanced && (
-					<div className="grid grid-cols-1 gap-3 rounded-xl border border-neutral-200 bg-neutral-50/50 p-4 dark:border-neutral-800 dark:bg-neutral-900/30 sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-1 gap-3 rounded-xl border border-neutral-500 bg-neutral-50/50 p-4 dark:border-neutral-500 dark:bg-neutral-900/30 sm:grid-cols-2 lg:grid-cols-3">
 						{/* Blok aralığı */}
 						<div className="flex flex-col gap-1">
 							<label className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -385,7 +385,7 @@ export default function EventsPage() {
 				</div>
 			)}
 			{!statsLoading && stats && (
-				<div className="mb-5 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-950">
+				<div className="mb-5 rounded-xl border border-neutral-500 bg-neutral-100 p-4 dark:border-neutral-500 dark:bg-neutral-900">
 					<div className="mb-2 flex items-center justify-between gap-2">
 						<h2 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
 							Statistics
@@ -404,7 +404,7 @@ export default function EventsPage() {
 						)}
 					</div>
 					<div className="flex flex-wrap gap-2 text-sm">
-						<span className="rounded-full bg-neutral-100 px-3 py-1 font-medium dark:bg-neutral-800">
+						<span className="rounded-full bg-neutral-100 px-3 py-1 font-medium dark:bg-neutral-900">
 							Toplam: <b>{displayTotal.toLocaleString()}</b>
 						</span>
 						{Object.entries(stats.byType)
@@ -464,7 +464,7 @@ export default function EventsPage() {
 
 			{/* Boş durum */}
 			{!loading && events.length === 0 && !error && (
-				<div className="rounded-xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-950">
+				<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-8 text-center dark:border-neutral-500 dark:bg-neutral-900">
 					<p className="text-neutral-500 dark:text-neutral-400">
 						{hasActiveFilters
 							? "No events match these filters."
@@ -488,7 +488,7 @@ export default function EventsPage() {
 							type="button"
 							onClick={loadMore}
 							disabled={loadingMore}
-							className="rounded-full border border-neutral-200 bg-white px-6 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+							className="rounded-full border border-neutral-500 bg-neutral-100 px-6 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
 						>
 							{loadingMore
 								? "Loading…"

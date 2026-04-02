@@ -40,7 +40,7 @@ export default function ActionsSections({
 
 			{!isV1 && (
 				<div
-					className="mb-5 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900/60"
+					className="mb-5 rounded-lg border border-neutral-500 bg-neutral-100 px-4 py-3 dark:border-neutral-500 dark:bg-neutral-900/60"
 					role="note"
 					aria-label="Action card border legend"
 				>

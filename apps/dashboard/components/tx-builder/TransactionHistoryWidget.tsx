@@ -92,9 +92,9 @@ export function TransactionHistoryWidget() {
 	const hasItems = auditLogs.length > 0;
 
 	return (
-		<div className="flex flex-col rounded-lg border border-neutral-200 bg-white dark:bg-neutral-950 dark:border-neutral-800 overflow-hidden shadow-sm box-border h-[300px] w-full">
+		<div className="flex flex-col rounded-lg border border-neutral-500 bg-neutral-100 dark:bg-neutral-900 dark:border-neutral-500 overflow-hidden shadow-sm box-border h-[300px] w-full">
 			{/* Header */}
-			<div className="px-3 py-2 bg-neutral-50 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 flex-shrink-0">
+			<div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-500 dark:border-neutral-500 flex-shrink-0">
 				<div className="flex items-center justify-between gap-2">
 					<div className="flex items-center gap-1.5">
 						<span className="text-xs">📜</span>
@@ -116,7 +116,7 @@ export function TransactionHistoryWidget() {
 						type="button"
 						onClick={() => refresh()}
 						disabled={isLoading}
-						className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-900"
+						className="inline-flex items-center gap-1 rounded-md border border-neutral-500 bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-900"
 					>
 						{isLoading ? (
 							<>
@@ -191,7 +191,7 @@ export function TransactionHistoryWidget() {
 							return (
 								<div
 									key={log.id}
-									className="block px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition-colors last:border-b-0"
+									className="block px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-900 transition-colors last:border-b-0"
 								>
 									<div className="flex items-center justify-between gap-2">
 										<div className="flex-1 min-w-0">

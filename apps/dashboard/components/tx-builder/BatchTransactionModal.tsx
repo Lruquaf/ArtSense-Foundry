@@ -90,9 +90,9 @@ export function BatchTransactionModal({
 				}
 			}}
 		>
-			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-neutral-950 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xl m-4">
+			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-neutral-100 dark:bg-neutral-900 rounded-xl border border-neutral-500 dark:border-neutral-500 shadow-2xl m-4">
 				{/* Header */}
-				<div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between z-10">
+				<div className="sticky top-0 bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-500 dark:border-neutral-500 px-6 py-4 flex items-center justify-between z-10">
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
 							{isSafeFlow ? "Review & Propose Batch Transaction" : "Review & Execute Batch Transaction"}
@@ -153,20 +153,20 @@ export function BatchTransactionModal({
 							Function
 						</h3>
 						<div className="space-y-2">
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Name:</span>
 								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
 									{functionDef.name}
 								</span>
 							</div>
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Batch:</span>
 								<span className="text-sm text-neutral-900 dark:text-neutral-100">
 									{isMultiContract ? `${contractList.length} contract(s)` : `${paramRows.length} transaction(s)`}
 								</span>
 							</div>
 							{functionDef.description && (
-								<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 									<span className="text-sm text-neutral-500 dark:text-neutral-400">Description:</span>
 									<span className="text-sm text-neutral-900 dark:text-neutral-100 max-w-[70%] text-right">
 										{functionDef.description}
@@ -181,10 +181,10 @@ export function BatchTransactionModal({
 						<h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-2">
 							{isMultiContract ? "Contract list" : "Transaction list"}
 						</h3>
-						<div className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden max-h-48 overflow-y-auto">
+						<div className="rounded-lg border border-neutral-500 dark:border-neutral-500 overflow-hidden max-h-48 overflow-y-auto">
 							{isMultiContract ? (
 								<table className="w-full text-xs">
-									<thead className="bg-neutral-100 dark:bg-neutral-800 sticky top-0">
+									<thead className="bg-neutral-100 dark:bg-neutral-900 sticky top-0">
 										<tr>
 											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300 w-8">
 												#
@@ -199,7 +199,7 @@ export function BatchTransactionModal({
 									</thead>
 									<tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
 										{contractList.map((c, index) => (
-											<tr key={c.artsense} className="bg-white dark:bg-neutral-900">
+											<tr key={c.artsense} className="bg-neutral-100 dark:bg-neutral-900">
 												<td className="py-1.5 px-3 text-neutral-500 dark:text-neutral-400">
 													{index + 1}
 												</td>
@@ -215,7 +215,7 @@ export function BatchTransactionModal({
 								</table>
 							) : (
 								<table className="w-full text-xs">
-									<thead className="bg-neutral-100 dark:bg-neutral-800 sticky top-0">
+									<thead className="bg-neutral-100 dark:bg-neutral-900 sticky top-0">
 										<tr>
 											<th className="text-left py-2 px-3 font-medium text-neutral-700 dark:text-neutral-300 w-8">
 												#
@@ -232,7 +232,7 @@ export function BatchTransactionModal({
 									</thead>
 									<tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
 										{paramRows.map((row, index) => (
-											<tr key={index} className="bg-white dark:bg-neutral-900">
+											<tr key={index} className="bg-neutral-100 dark:bg-neutral-900">
 												<td className="py-1.5 px-3 text-neutral-500 dark:text-neutral-400">
 													{index + 1}
 												</td>
@@ -272,7 +272,7 @@ export function BatchTransactionModal({
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
 							placeholder="Add transaction rationale or explanation (optional)..."
-							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+							className="w-full px-3 py-2 border border-neutral-500 dark:border-neutral-500 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
 						/>
 					</div>
@@ -286,11 +286,11 @@ export function BatchTransactionModal({
 				</div>
 
 				{/* Footer */}
-				<div className="sticky bottom-0 bg-white dark:bg-neutral-950 border-t border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-end gap-3">
+				<div className="sticky bottom-0 bg-neutral-100 dark:bg-neutral-900 border-t border-neutral-500 dark:border-neutral-500 px-6 py-4 flex items-center justify-end gap-3">
 					<button
 						onClick={onClose}
 						disabled={isLoading}
-						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-900 border border-neutral-500 dark:border-neutral-500 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 					>
 						{isLoading ? "Processing..." : "Cancel"}
 					</button>

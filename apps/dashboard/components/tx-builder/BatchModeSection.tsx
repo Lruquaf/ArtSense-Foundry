@@ -65,7 +65,7 @@ export function BatchModeSection({
 	return (
 		<>
 			{/* Batch mode toggle */}
-			<div className="mb-3 flex items-center justify-between rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-neutral-50 dark:bg-neutral-900/50">
+			<div className="mb-3 flex items-center justify-between rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900/50">
 				<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
 					Batch mode (EIP-5792 / 7702)
 				</span>
@@ -79,7 +79,7 @@ export function BatchModeSection({
 					}`}
 				>
 					<span
-						className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition ${
+						className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-neutral-100 shadow ring-0 transition ${
 							batchMode ? "translate-x-4" : "translate-x-0.5"
 						}`}
 					/>
@@ -89,12 +89,12 @@ export function BatchModeSection({
 			{/* Multi-contract (role batch) */}
 			{batchMode && isMultiContract && (
 				<div className="mb-3 space-y-2">
-					<div className="rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-neutral-50 dark:bg-neutral-900/50">
+					<div className="rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900/50">
 						<p className="text-xs text-neutral-600 dark:text-neutral-400">
 							Apply to all known contracts ({contractList.length} contracts)
 						</p>
 					</div>
-					<div className="space-y-2 rounded-lg border border-neutral-200 dark:border-neutral-700 p-2 bg-white dark:bg-neutral-900">
+					<div className="space-y-2 rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900">
 						{functionDef.name === "renounceRole" ? (
 							<>
 								<div>
@@ -112,7 +112,7 @@ export function BatchModeSection({
 									<label className="block text-xs font-medium mb-0.5 text-neutral-700 dark:text-neutral-300">
 										callerConfirmation (connected wallet)
 									</label>
-									<div className="px-3 py-2 rounded border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 text-xs font-mono text-neutral-600 dark:text-neutral-400">
+									<div className="px-3 py-2 rounded border border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900 text-xs font-mono text-neutral-600 dark:text-neutral-400">
 										{account?.address
 											? `${account.address.slice(0, 10)}...${account.address.slice(-8)}`
 											: "Connect wallet"}
@@ -229,7 +229,7 @@ export function BatchModeSection({
 								<button
 									type="button"
 									onClick={() => csvFileInputRef.current?.click()}
-									className="py-1.5 px-3 text-xs font-medium text-neutral-600 dark:text-neutral-400 border border-neutral-300 dark:border-neutral-600 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800"
+									className="py-1.5 px-3 text-xs font-medium text-neutral-600 dark:text-neutral-400 border border-neutral-500 dark:border-neutral-600 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-700"
 								>
 									Import CSV
 								</button>

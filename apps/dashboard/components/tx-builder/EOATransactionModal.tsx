@@ -74,9 +74,9 @@ export function EOATransactionModal({
 				}
 			}}
 		>
-			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-neutral-950 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xl m-4">
+			<div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-neutral-100 dark:bg-neutral-900 rounded-xl border border-neutral-500 dark:border-neutral-500 shadow-2xl m-4">
 				{/* Header */}
-				<div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-between z-10">
+				<div className="sticky top-0 bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-500 dark:border-neutral-500 px-6 py-4 flex items-center justify-between z-10">
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
 							Review & Execute Transaction
@@ -127,21 +127,21 @@ export function EOATransactionModal({
 							Function
 						</h3>
 						<div className="space-y-2">
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Name:</span>
 								<span className="text-sm font-mono text-neutral-900 dark:text-neutral-100">
 									{functionDef.name}
 								</span>
 							</div>
 							{functionDef.description && (
-								<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+								<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 									<span className="text-sm text-neutral-500 dark:text-neutral-400">Description:</span>
 									<span className="text-sm text-neutral-900 dark:text-neutral-100 max-w-[70%] text-right">
 										{functionDef.description}
 									</span>
 								</div>
 							)}
-							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
+							<div className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500">
 								<span className="text-sm text-neutral-500 dark:text-neutral-400">Category:</span>
 								<span className="text-sm text-neutral-900 dark:text-neutral-100 capitalize">
 									{functionDef.category?.replace("-", " ") || "N/A"}
@@ -162,7 +162,7 @@ export function EOATransactionModal({
 									return (
 										<div
 											key={key}
-											className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-800"
+											className="flex items-start justify-between py-2 border-b border-neutral-100 dark:border-neutral-500"
 										>
 											<div className="flex-1 min-w-0 mr-4">
 												<div className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
@@ -193,7 +193,7 @@ export function EOATransactionModal({
 							value={note}
 							onChange={(e) => setNote(e.target.value)}
 							placeholder="Add transaction rationale or explanation (optional)..."
-							className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+							className="w-full px-3 py-2 border border-neutral-500 dark:border-neutral-500 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
 							rows={3}
 						/>
 					</div>
@@ -207,11 +207,11 @@ export function EOATransactionModal({
 				</div>
 
 				{/* Footer */}
-				<div className="sticky bottom-0 bg-white dark:bg-neutral-950 border-t border-neutral-200 dark:border-neutral-800 px-6 py-4 flex items-center justify-end gap-3">
+				<div className="sticky bottom-0 bg-neutral-100 dark:bg-neutral-900 border-t border-neutral-500 dark:border-neutral-500 px-6 py-4 flex items-center justify-end gap-3">
 					<button
 						onClick={onClose}
 						disabled={isLoading}
-						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+						className="px-4 py-2 text-sm font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-900 border border-neutral-500 dark:border-neutral-500 rounded-lg hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 					>
 						{isLoading ? "Processing..." : "Cancel"}
 					</button>

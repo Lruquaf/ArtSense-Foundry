@@ -104,7 +104,7 @@ export function ParameterInput({
 					className={`w-full rounded border px-2 py-1 font-mono text-xs ${
 						displayError
 							? "border-red-500 focus:border-red-500 focus:ring-red-500"
-							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							: "border-neutral-500 focus:border-blue-500 focus:ring-blue-500"
 					}`}
 				/>
 				{displayError && (
@@ -187,7 +187,7 @@ export function ParameterInput({
 					className={`w-full rounded border px-2 py-1 text-xs ${
 						displayError
 							? "border-red-500 focus:border-red-500 focus:ring-red-500"
-							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							: "border-neutral-500 focus:border-blue-500 focus:ring-blue-500"
 					}`}
 				/>
 				{formatted && unixPreview && (
@@ -250,7 +250,7 @@ export function ParameterInput({
 							className={`w-full rounded border px-2 py-1 text-xs ${
 								displayError || exceedsBalanceError
 									? "border-red-500 focus:border-red-500 focus:ring-red-500"
-									: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+									: "border-neutral-500 focus:border-blue-500 focus:ring-blue-500"
 							}`}
 						/>
 						{paymentTokenInfo && (
@@ -288,7 +288,7 @@ export function ParameterInput({
 					className={`w-full rounded border px-2 py-1 text-xs ${
 						displayError
 							? "border-red-500 focus:border-red-500 focus:ring-red-500"
-							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							: "border-neutral-500 focus:border-blue-500 focus:ring-blue-500"
 					}`}
 				/>
 				{displayError && (
@@ -308,7 +308,7 @@ export function ParameterInput({
 							name={param.name}
 							checked={value === true || value === "true"}
 							onChange={() => handleChange(true)}
-							className="h-3 w-3 border-neutral-300 text-blue-600 focus:ring-blue-500"
+							className="h-3 w-3 border-neutral-500 text-blue-600 focus:ring-blue-500"
 						/>
 						<span className="text-xs text-neutral-700 dark:text-neutral-300">
 							True
@@ -320,7 +320,7 @@ export function ParameterInput({
 							name={param.name}
 							checked={value === false || value === "false"}
 							onChange={() => handleChange(false)}
-							className="h-3 w-3 border-neutral-300 text-blue-600 focus:ring-blue-500"
+							className="h-3 w-3 border-neutral-500 text-blue-600 focus:ring-blue-500"
 						/>
 						<span className="text-xs text-neutral-700 dark:text-neutral-300">
 							False
@@ -345,7 +345,7 @@ export function ParameterInput({
 					className={`w-full rounded border px-2 py-1 text-xs ${
 						displayError
 							? "border-red-500 focus:border-red-500 focus:ring-red-500"
-							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							: "border-neutral-500 focus:border-blue-500 focus:ring-blue-500"
 					}`}
 				/>
 				{displayError && (
@@ -367,7 +367,7 @@ export function ParameterInput({
 					className={`w-full rounded border px-2 py-1 text-xs ${
 						displayError
 							? "border-red-500 focus:border-red-500 focus:ring-red-500"
-							: "border-neutral-300 focus:border-blue-500 focus:ring-blue-500"
+							: "border-neutral-500 focus:border-blue-500 focus:ring-blue-500"
 					}`}
 				/>
 				{displayError && (

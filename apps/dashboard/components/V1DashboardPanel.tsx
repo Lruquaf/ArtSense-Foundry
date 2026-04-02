@@ -106,7 +106,7 @@ export function V1DashboardPanel() {
 				<button
 					onClick={handleRefresh}
 					disabled={isRefreshing || isLoading}
-					className="mt-1 flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 transition-colors"
+					className="mt-1 flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700 transition-colors"
 				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
@@ -228,7 +228,7 @@ export function V1DashboardPanel() {
 												href={`${etherscanBase}/token/${status.contractAddress}?a=${id}`}
 												target="_blank"
 												rel="noreferrer"
-												className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition-colors"
+												className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
 											>
 												#{id}
 											</a>
@@ -286,7 +286,7 @@ export function V1DashboardPanel() {
 					/>
 
 				{/* URIs */}
-				<div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-800 dark:bg-neutral-950 dark:ring-0 md:col-span-2">
+				<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-500 dark:bg-neutral-900 dark:ring-0 md:col-span-2">
 			<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
 					Metadata URIs
 				</p>
