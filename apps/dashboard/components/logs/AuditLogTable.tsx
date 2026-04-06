@@ -127,7 +127,7 @@ export function AuditLogTable({
 	return (
 		<div className="flex flex-col gap-4">
 			{/* Filters */}
-			<div className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-500 bg-neutral-100 p-4 dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-500 bg-neutral-50 p-4 dark:border-neutral-500 dark:bg-neutral-950">
 				<div className="flex flex-col gap-1">
 					<label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
 						Contract
@@ -138,7 +138,7 @@ export function AuditLogTable({
 							onContractAddressChange(e.target.value);
 							onPageChange(0);
 						}}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 					>
 						<option value="">All contracts</option>
 						<option value={getFactoryAddress().toLowerCase()}>Factory</option>
@@ -160,7 +160,7 @@ export function AuditLogTable({
 							onFromDateChange(e.target.value);
 							onPageChange(0);
 						}}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -174,7 +174,7 @@ export function AuditLogTable({
 							onToDateChange(e.target.value);
 							onPageChange(0);
 						}}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -187,7 +187,7 @@ export function AuditLogTable({
 							onStatusFilterChange(e.target.value);
 							onPageChange(0);
 						}}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 					>
 						<option value="">All</option>
 						<option value="pending">Pending</option>
@@ -205,7 +205,7 @@ export function AuditLogTable({
 							onModeFilterChange(e.target.value);
 							onPageChange(0);
 						}}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 					>
 						<option value="">All</option>
 						<option value="eoa">EOA</option>
@@ -218,7 +218,7 @@ export function AuditLogTable({
 						type="button"
 						onClick={onRefresh}
 						disabled={isLoading}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-700"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-700"
 					>
 						{isLoading ? "Refreshing..." : "Refresh"}
 					</button>
@@ -226,7 +226,7 @@ export function AuditLogTable({
 						<button
 							type="button"
 							onClick={onClearFilters}
-							className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
+							className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-700"
 						>
 							Clear filters
 						</button>
@@ -235,7 +235,7 @@ export function AuditLogTable({
 			</div>
 
 			{/* Table */}
-			<div className="overflow-hidden rounded-lg border border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="overflow-hidden rounded-lg border border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 				{error && (
 					<div className="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
 						{error.message}
@@ -244,7 +244,7 @@ export function AuditLogTable({
 				<div className="overflow-x-auto">
 					<table className="w-full min-w-[800px] text-sm">
 						<thead>
-							<tr className="border-b border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+							<tr className="border-b border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 								<th className="px-4 py-3 text-left text-xs font-semibold text-neutral-600 dark:text-neutral-400">
 									Time
 								</th>
@@ -297,7 +297,7 @@ export function AuditLogTable({
 										<Fragment key={log.id}>
 											<tr
 												onClick={() => toggleExpand(log.id)}
-												className={`cursor-pointer border-b border-neutral-100 dark:border-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-900/50 ${isExpanded ? "bg-neutral-100 dark:bg-neutral-900/70" : ""}`}
+												className={`cursor-pointer border-b border-neutral-100 dark:border-neutral-500 hover:bg-neutral-200 dark:hover:bg-neutral-900/50 ${isExpanded ? "bg-neutral-50 dark:bg-neutral-950/70" : ""}`}
 											>
 												<td className="whitespace-nowrap px-4 py-2 text-neutral-600 dark:text-neutral-400">
 													<span className="mr-1 inline-block w-4 text-neutral-400">
@@ -311,17 +311,17 @@ export function AuditLogTable({
 															{log.description || log.functionName}
 														</span>
 														{log.mode === "safe" && (
-															<span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] text-green-700 dark:bg-green-900/40 dark:text-green-300">
+															<span className="rounded bg-green-200 px-1.5 py-0.5 text-[10px] text-green-900 dark:bg-green-900/40 dark:text-green-300">
 																Safe{log.safeActionType ? ` · ${log.safeActionType}` : ""}
 															</span>
 														)}
 														{(log.mode as string) === "settings" && (
-															<span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
+															<span className="rounded bg-neutral-50 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">
 																Settings
 															</span>
 														)}
 														{factoryDeploy && (
-															<span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+															<span className="rounded bg-purple-200 px-1.5 py-0.5 text-[10px] text-purple-900 dark:bg-purple-900/40 dark:text-purple-300">
 																Factory deploy
 															</span>
 														)}
@@ -365,10 +365,10 @@ export function AuditLogTable({
 												</td>
 											</tr>
 											{isExpanded && (
-												<tr className="bg-neutral-100 dark:bg-neutral-900/50">
+												<tr className="bg-neutral-50 dark:bg-neutral-950/50">
 													<td colSpan={6} className="px-4 py-3">
 														<div
-															className="space-y-3 rounded-lg border border-neutral-500 bg-neutral-100 p-4 text-sm dark:border-neutral-500 dark:bg-neutral-900"
+															className="space-y-3 rounded-lg border border-neutral-500 bg-neutral-50 p-4 text-sm dark:border-neutral-500 dark:bg-neutral-950"
 															onClick={(e) => e.stopPropagation()}
 														>
 															{/* Note + ID yan yana */}
@@ -400,7 +400,7 @@ export function AuditLogTable({
 																	<div className="mb-1 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
 																		Params
 																	</div>
-																	<pre className="overflow-x-auto rounded bg-neutral-100 p-2 text-xs dark:bg-neutral-900 dark:text-neutral-300">
+																	<pre className="overflow-x-auto rounded bg-neutral-50 p-2 text-xs dark:bg-neutral-950 dark:text-neutral-300">
 																		{JSON.stringify(log.params, null, 2)}
 																	</pre>
 																</div>
@@ -480,7 +480,7 @@ export function AuditLogTable({
 								type="button"
 								onClick={() => onPageChange(page - 1)}
 								disabled={page === 0}
-								className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-700"
+								className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-700"
 							>
 								Previous
 							</button>
@@ -491,7 +491,7 @@ export function AuditLogTable({
 								type="button"
 								onClick={() => onPageChange(page + 1)}
 								disabled={page >= totalPages - 1}
-								className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-700"
+								className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-700"
 							>
 								Next
 							</button>

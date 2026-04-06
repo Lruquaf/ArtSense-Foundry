@@ -74,7 +74,7 @@ function ContractDropdown() {
 				)}
 			</button>
 		{open && (
-			<div className="absolute right-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded-lg border border-neutral-500 bg-neutral-100 shadow-lg dark:border-neutral-500 dark:bg-neutral-900 dark:shadow-neutral-900/50">
+			<div className="absolute right-0 top-full z-50 mt-1 max-h-72 w-72 overflow-auto rounded-lg border border-neutral-500 bg-neutral-50 shadow-lg dark:border-neutral-500 dark:bg-neutral-950 dark:shadow-neutral-900/50">
 				{(() => {
 					const v3Items = list.filter((i) => i.contractType !== "v1");
 					const v1Items = list.filter((i) => i.contractType === "v1");
@@ -97,7 +97,7 @@ function ContractDropdown() {
 							))}
 							{v1Items.length > 0 && (
 								<>
-									<div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-600 border-t border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900">
+									<div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-neutral-400 dark:text-neutral-600 border-t border-neutral-500 dark:border-neutral-500 bg-neutral-50 dark:bg-neutral-950">
 										Standalone
 									</div>
 									{v1Items.map((item) => (
@@ -110,7 +110,7 @@ function ContractDropdown() {
 											<div className="flex flex-col gap-0.5 min-w-0">
 												<span className="font-medium text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
 													{item.name}
-													<span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+													<span className="rounded-full bg-indigo-200 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300">
 														V1
 													</span>
 												</span>
@@ -178,7 +178,7 @@ function BackfillStatus() {
 	}
 
 	return (
-		<span className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
+		<span className="rounded-full bg-neutral-50 px-3 py-1.5 text-xs text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400">
 			Backfill: —
 		</span>
 	);
@@ -288,7 +288,7 @@ function AdminSession() {
 
 	if (isLoading) {
 		return (
-			<div className="h-5 w-32 animate-pulse rounded bg-neutral-100 dark:bg-neutral-700" />
+			<div className="h-5 w-32 animate-pulse rounded bg-neutral-50 dark:bg-neutral-700" />
 		);
 	}
 
@@ -301,7 +301,7 @@ function AdminSession() {
 
 	return (
 		<div className="flex items-center gap-2 ml-auto">
-			<div className="flex items-center gap-1.5 rounded-lg bg-neutral-100 px-3 py-1.5 dark:bg-neutral-900">
+			<div className="flex items-center gap-1.5 rounded-lg bg-neutral-50 px-3 py-1.5 dark:bg-neutral-950">
 				<span className="h-2 w-2 rounded-full bg-emerald-500 flex-shrink-0" />
 				<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
 					{truncateAddress(admin.address)}
@@ -366,7 +366,7 @@ export function Navigation() {
 	];
 
 	return (
-		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+		<nav className="sticky top-0 z-40 mb-6 border-b border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 			<SystemStatusBanner />
 			<div className="flex flex-wrap items-center gap-4 py-2">
 				<BackfillStatus />

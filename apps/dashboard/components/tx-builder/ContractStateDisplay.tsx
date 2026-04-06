@@ -17,7 +17,7 @@ export function ContractStateDisplay({ functionDef }: ContractStateDisplayProps)
 
 	if (isLoading) {
 		return (
-			<div className="mt-2 rounded-lg border border-neutral-500 bg-neutral-100 p-2 text-xs dark:bg-neutral-900 dark:border-neutral-500">
+			<div className="mt-2 rounded-lg border border-neutral-500 bg-neutral-50 p-2 text-xs dark:bg-neutral-950 dark:border-neutral-500">
 				<div className="flex items-center gap-1.5">
 					<span className="animate-spin">⏳</span>
 					<span className="text-neutral-600 dark:text-neutral-400">

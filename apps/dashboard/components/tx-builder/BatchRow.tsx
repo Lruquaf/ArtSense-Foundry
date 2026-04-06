@@ -159,8 +159,8 @@ export function BatchRow({
 						onClick={() => onRowChange(index, param.name, true)}
 						className={`text-xs px-2 py-1 rounded ${
 							value !== false
-								? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200"
-								: "bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400"
+								? "bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200"
+								: "bg-neutral-50 text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400"
 						}`}
 					>
 						On-chain
@@ -170,8 +170,8 @@ export function BatchRow({
 						onClick={() => onRowChange(index, param.name, false)}
 						className={`text-xs px-2 py-1 rounded ${
 							value === false
-								? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200"
-								: "bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400"
+								? "bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200"
+								: "bg-neutral-50 text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400"
 						}`}
 					>
 						Off-chain
@@ -191,7 +191,7 @@ export function BatchRow({
 	};
 
 	return (
-		<div className="flex gap-2 items-start rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900">
+		<div className="flex gap-2 items-start rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-50 dark:bg-neutral-950">
 			<div className="flex-1 grid grid-cols-1 gap-1.5 min-w-0">
 				{functionDef.params.map((param) => (
 					<div key={param.name}>

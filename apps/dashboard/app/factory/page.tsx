@@ -169,7 +169,7 @@ export default function FactoryPage() {
 						<p className="max-w-2xl text-sm text-neutral-600 dark:text-neutral-300">
 							Deploy new <strong>ArtSenseV3</strong> instances via{" "}
 							<strong>Safe proposals</strong> and track{" "}
-							<code className="mx-1 rounded bg-neutral-100 px-1 py-0.5 text-xs dark:bg-neutral-900">
+							<code className="mx-1 rounded bg-neutral-50 px-1 py-0.5 text-xs dark:bg-neutral-950">
 								ArtSenseCreated
 							</code>{" "}
 							events. Safe proposal management and full audit log live in the{" "}
@@ -184,7 +184,7 @@ export default function FactoryPage() {
 						connectButton={{
 							label: account ? "Disconnect" : "Connect Wallet",
 							className: account
-								? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-500 !bg-neutral-100 hover:!bg-neutral-200 dark:!border-neutral-500 dark:!bg-neutral-850 dark:hover:!bg-neutral-700 !transition-colors"
+								? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-500 !bg-neutral-50 hover:!bg-neutral-200 dark:!border-neutral-500 dark:!bg-neutral-850 dark:hover:!bg-neutral-700 !transition-colors"
 								: "!py-2 !px-4 !text-sm !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !transition-colors",
 						}}
 						connectModal={{
@@ -207,7 +207,7 @@ export default function FactoryPage() {
 					</div>
 				)}
 				{account && signerGuard === undefined && isCorrectChain && (
-					<div className="rounded-xl border border-neutral-500 bg-neutral-100 px-4 py-3 text-sm text-neutral-600 dark:border-neutral-500 dark:bg-neutral-900/50 dark:text-neutral-300">
+					<div className="rounded-xl border border-neutral-500 bg-neutral-50 px-4 py-3 text-sm text-neutral-600 dark:border-neutral-500 dark:bg-neutral-950/50 dark:text-neutral-300">
 						Verifying Safe signer status…
 					</div>
 				)}
@@ -266,7 +266,7 @@ export default function FactoryPage() {
 					<h2 className="text-lg font-semibold">New ArtSenseV3 deployment</h2>
 					<div className="flex flex-wrap items-center gap-2 text-xs">
 						{safeAddress ? (
-							<span className="inline-flex items-center gap-1 rounded-full border border-neutral-500 bg-neutral-100 px-3 py-1 text-neutral-700 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200">
+							<span className="inline-flex items-center gap-1 rounded-full border border-neutral-500 bg-neutral-50 px-3 py-1 text-neutral-700 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200">
 								<span className="font-medium">Safe:</span>
 								<span className="font-mono">
 									{safeAddress.slice(0, 8)}…{safeAddress.slice(-6)}
@@ -280,7 +280,7 @@ export default function FactoryPage() {
 						)}
 					</div>
 					{/* Info text removed per request to simplify UI */}
-					<div className="rounded-2xl border border-dashed border-neutral-500 bg-neutral-100 p-6 text-sm text-neutral-500 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+					<div className="rounded-2xl border border-dashed border-neutral-500 bg-neutral-50 p-6 text-sm text-neutral-500 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-400">
 						<div className="mb-3 font-medium text-neutral-700 dark:text-neutral-200">
 							InitParams
 						</div>

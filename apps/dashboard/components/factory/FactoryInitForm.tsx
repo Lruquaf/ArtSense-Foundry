@@ -297,7 +297,7 @@ export function FactoryInitForm({
 					value={values[name]}
 					onChange={(e) => setField(name, e.target.value)}
 					readOnly={isReadOnly}
-					className={`w-full rounded-lg border px-3 py-2 text-sm bg-neutral-100 dark:bg-neutral-900 dark:text-neutral-100 ${
+					className={`w-full rounded-lg border px-3 py-2 text-sm bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-100 ${
 						error
 							? "border-red-500 dark:border-red-500"
 							: "border-neutral-500 dark:border-neutral-500"
@@ -355,7 +355,7 @@ export function FactoryInitForm({
 						value={dueDateLocal}
 						onChange={(e) => handleDueDateLocalChange(e.target.value)}
 						min={computeDueDateMinIso()}
-						className={`w-full rounded-lg border px-3 py-2 text-sm bg-neutral-100 dark:bg-neutral-900 dark:text-neutral-100 ${
+						className={`w-full rounded-lg border px-3 py-2 text-sm bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-100 ${
 							fieldErrors.dueDate
 								? "border-red-500 dark:border-red-500"
 								: "border-neutral-500 dark:border-neutral-500"
@@ -434,7 +434,7 @@ export function FactoryInitForm({
 					disabled={readOnly}
 					className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
 						readOnly
-							? "cursor-not-allowed bg-neutral-100 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400"
+							? "cursor-not-allowed bg-neutral-50 text-neutral-500 dark:bg-neutral-950 dark:text-neutral-400"
 							: "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400"
 					}`}
 				>

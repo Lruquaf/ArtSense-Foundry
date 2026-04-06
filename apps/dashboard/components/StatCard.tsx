@@ -44,7 +44,7 @@ export function StatCard({
 	}
 
 	return (
-		<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-500 dark:bg-neutral-900 dark:ring-0">
+		<div className="rounded-xl border border-neutral-500 bg-neutral-50 p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-500 dark:bg-neutral-950 dark:ring-0">
 			<div className="flex items-start justify-between gap-2">
 			<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
 				{title}
@@ -80,7 +80,7 @@ export function StatCard({
 
 			<div className="mt-2">
 				{loading ? (
-					<div className="h-6 w-20 rounded bg-neutral-100 animate-pulse dark:bg-neutral-900" />
+					<div className="h-6 w-20 rounded bg-neutral-50 animate-pulse dark:bg-neutral-950" />
 				) : (
 					<div className="text-xl font-semibold leading-tight text-neutral-900 dark:text-neutral-50">
 						{value}

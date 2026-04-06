@@ -60,7 +60,7 @@ function ParamInput({
 										? opt
 											? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-950/40 dark:text-emerald-300"
 											: "border-rose-500 bg-rose-50 text-rose-700 dark:border-rose-400 dark:bg-rose-950/40 dark:text-rose-300"
-										: "border-neutral-500 bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-700"
+										: "border-neutral-500 bg-neutral-50 text-neutral-600 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-700"
 								} disabled:opacity-50 disabled:cursor-not-allowed`}
 						>
 							{opt ? "true" : "false"}
@@ -89,7 +89,7 @@ function ParamInput({
 					${
 						error
 							? "border-rose-300 bg-rose-50 focus:ring-rose-400 dark:border-rose-700 dark:bg-rose-950/30"
-							: "border-neutral-500 bg-neutral-100 focus:border-blue-400 focus:ring-blue-200 dark:border-neutral-500 dark:bg-neutral-900"
+							: "border-neutral-500 bg-neutral-50 focus:border-blue-400 focus:ring-blue-200 dark:border-neutral-500 dark:bg-neutral-950"
 					}
 					placeholder:text-neutral-400 placeholder:font-sans
 					focus:outline-none focus:ring-1
@@ -183,7 +183,7 @@ function V1BatchRows({
 				{batchRows.map((row, index) => (
 					<div
 						key={index}
-						className="flex gap-2 items-start rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900"
+						className="flex gap-2 items-start rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-50 dark:bg-neutral-950"
 					>
 						<div className="flex-1 grid grid-cols-1 gap-1.5 min-w-0">
 							{functionDef.params.map((param) => (
@@ -324,7 +324,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 
 	return (
 		<div
-			className={`flex flex-col gap-3 rounded-xl border bg-neutral-100 p-4 shadow-sm transition-shadow hover:shadow-md dark:bg-neutral-900 ${borderColor}`}
+			className={`flex flex-col gap-3 rounded-xl border bg-neutral-50 p-4 shadow-sm transition-shadow hover:shadow-md dark:bg-neutral-950 ${borderColor}`}
 		>
 			{/* Header */}
 			<div className="min-w-0">
@@ -339,7 +339,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 						</span>
 					)}
 					{functionDef.dangerLevel === "warning" && (
-						<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+						<span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
 							Critical
 						</span>
 					)}
@@ -356,7 +356,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 
 			{/* Batch mode toggle */}
 			{supportsBatch && (
-				<div className="flex items-center justify-between rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-100 dark:bg-neutral-900/50">
+				<div className="flex items-center justify-between rounded-lg border border-neutral-500 dark:border-neutral-500 p-2 bg-neutral-50 dark:bg-neutral-950/50">
 					<span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
 						Batch mode (EIP-5792)
 					</span>
@@ -371,7 +371,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 						}`}
 					>
 						<span
-							className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-neutral-100 shadow ring-0 transition ${
+							className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-neutral-50 shadow ring-0 transition ${
 								batchMode ? "translate-x-4" : "translate-x-0.5"
 							}`}
 						/>
@@ -418,7 +418,7 @@ export function V1TransactionCard({ functionDef }: V1TransactionCardProps) {
 								${
 									functionDef.dangerLevel === "danger"
 										? "bg-rose-600 hover:bg-rose-700 text-white disabled:bg-rose-300 dark:disabled:bg-rose-900/40"
-										: "bg-neutral-900 hover:bg-neutral-800 text-white disabled:bg-neutral-300 dark:bg-neutral-100 dark:hover:bg-white dark:text-neutral-900 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-500"
+										: "bg-neutral-900 hover:bg-neutral-800 text-white disabled:bg-neutral-300 dark:bg-neutral-50 dark:hover:bg-white dark:text-neutral-900 dark:disabled:bg-neutral-700 dark:disabled:text-neutral-500"
 								} disabled:cursor-not-allowed disabled:opacity-60`}
 						>
 							{isSinglePending ? (

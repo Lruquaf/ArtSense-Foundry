@@ -92,9 +92,9 @@ export function TransactionHistoryWidget() {
 	const hasItems = auditLogs.length > 0;
 
 	return (
-		<div className="flex flex-col rounded-lg border border-neutral-500 bg-neutral-100 dark:bg-neutral-900 dark:border-neutral-500 overflow-hidden shadow-sm box-border h-[300px] w-full">
+		<div className="flex flex-col rounded-lg border border-neutral-500 bg-neutral-50 dark:bg-neutral-950 dark:border-neutral-500 overflow-hidden shadow-sm box-border h-[300px] w-full">
 			{/* Header */}
-			<div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-500 dark:border-neutral-500 flex-shrink-0">
+			<div className="px-3 py-2 bg-neutral-50 dark:bg-neutral-950 border-b border-neutral-500 dark:border-neutral-500 flex-shrink-0">
 				<div className="flex items-center justify-between gap-2">
 					<div className="flex items-center gap-1.5">
 						<span className="text-xs">📜</span>
@@ -116,7 +116,7 @@ export function TransactionHistoryWidget() {
 						type="button"
 						onClick={() => refresh()}
 						disabled={isLoading}
-						className="inline-flex items-center gap-1 rounded-md border border-neutral-500 bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-900"
+						className="inline-flex items-center gap-1 rounded-md border border-neutral-500 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-900"
 					>
 						{isLoading ? (
 							<>
@@ -201,12 +201,12 @@ export function TransactionHistoryWidget() {
 													{log.description || log.functionName}
 												</span>
 												{log.mode === "safe" && (
-													<span className="text-[10px] px-1 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
+													<span className="text-[10px] px-1 py-0.5 rounded bg-green-200 text-green-900 dark:bg-green-900/40 dark:text-green-300">
 														Safe
 													</span>
 												)}
 												{factoryDeploy && (
-													<span className="text-[10px] px-1 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+													<span className="text-[10px] px-1 py-0.5 rounded bg-purple-200 text-purple-900 dark:bg-purple-900/40 dark:text-purple-300">
 														Deploy
 													</span>
 												)}

@@ -22,7 +22,7 @@ const wallets = [
 const ActionsSections = dynamic(() => import("./ActionsSections"), {
 	ssr: false,
 	loading: () => (
-		<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-6 text-sm text-neutral-500 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+		<div className="rounded-xl border border-neutral-500 bg-neutral-50 p-6 text-sm text-neutral-500 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-400">
 			Loading actions...
 		</div>
 	),
@@ -58,7 +58,7 @@ export default function ActionsPage() {
 						<div className="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
 							<span>{contractLabel} • {expectedNetwork.label}</span>
 							{isV1 && (
-								<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+								<span className="rounded-full bg-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300">
 									V1
 								</span>
 							)}
@@ -84,7 +84,7 @@ export default function ActionsPage() {
 						connectButton={{
 							label: account ? "Disconnect" : "Connect Wallet",
 							className: account
-								? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-500 !bg-neutral-100 hover:!bg-neutral-200 dark:!border-neutral-500 dark:!bg-neutral-850 dark:hover:!bg-neutral-700 !transition-colors"
+								? "!py-2 !px-4 !text-sm !rounded-lg !border !border-neutral-500 !bg-neutral-50 hover:!bg-neutral-200 dark:!border-neutral-500 dark:!bg-neutral-850 dark:hover:!bg-neutral-700 !transition-colors"
 								: "!py-2 !px-4 !text-sm !rounded-lg !bg-blue-600 hover:!bg-blue-700 !text-white !transition-colors",
 						}}
 						connectModal={{ showThirdwebBranding: false }}

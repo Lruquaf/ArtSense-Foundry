@@ -37,7 +37,7 @@ export function FactoryEventsList() {
 	}
 
 	return (
-		<div className="rounded-2xl border border-neutral-500 bg-neutral-100 p-4 dark:border-neutral-500 dark:bg-neutral-900 flex flex-col">
+		<div className="rounded-2xl border border-neutral-500 bg-neutral-50 p-4 dark:border-neutral-500 dark:bg-neutral-950 flex flex-col">
 			<div className="mb-4 flex items-center justify-between gap-2">
 				<div>
 					<h2 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">
@@ -45,14 +45,14 @@ export function FactoryEventsList() {
 					</h2>
 				</div>
 				<div className="flex items-center gap-2">
-					<span className="inline-flex items-center rounded-full bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+					<span className="inline-flex items-center rounded-full bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-600 dark:bg-neutral-950 dark:text-neutral-300">
 						Total: <span className="ml-1 font-semibold">{events.length}</span>
 					</span>
 					<button
 						type="button"
 						onClick={() => fetchEvents()}
 						disabled={loading}
-						className="inline-flex items-center gap-1 rounded-md border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-200 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-700"
+						className="inline-flex items-center gap-1 rounded-md border border-neutral-500 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-200 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:hover:bg-neutral-700"
 						title="Refresh ArtSenseCreated events"
 					>
 						{loading ? (
@@ -80,7 +80,7 @@ export function FactoryEventsList() {
 						{Array.from({ length: 3 }).map((_, i) => (
 							<div
 								key={i}
-								className="animate-pulse rounded-xl bg-neutral-200/60 p-6 dark:bg-neutral-800/60"
+								className="animate-pulse rounded-xl bg-neutral-200/60 p-6 dark:bg-neutral-950/60"
 							>
 								<div className="h-4 w-1/4 rounded bg-neutral-300 dark:bg-neutral-700" />
 							</div>
@@ -89,7 +89,7 @@ export function FactoryEventsList() {
 				)}
 
 				{!loading && events.length === 0 && !error && (
-					<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-8 text-center dark:border-neutral-500 dark:bg-neutral-900">
+					<div className="rounded-xl border border-neutral-500 bg-neutral-50 p-8 text-center dark:border-neutral-500 dark:bg-neutral-950">
 						<p className="text-neutral-500 dark:text-neutral-400">
 							No <code>ArtSenseCreated</code> events yet. Added via webhook.
 						</p>

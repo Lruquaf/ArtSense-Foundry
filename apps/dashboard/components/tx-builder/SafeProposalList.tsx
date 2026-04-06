@@ -265,7 +265,7 @@ export function SafeProposalList() {
 	}
 
 	return (
-		<div className="mb-6 flex flex-col rounded-xl border border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900 overflow-hidden box-border h-[300px]">
+		<div className="mb-6 flex flex-col rounded-xl border border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950 overflow-hidden box-border h-[300px]">
 			{/* Header */}
 			<div className="border-b border-neutral-500 px-4 py-3 dark:border-neutral-500 flex-shrink-0">
 				<div className="flex items-center justify-between">

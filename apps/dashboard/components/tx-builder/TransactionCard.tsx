@@ -70,7 +70,7 @@ function getCardBorderClass(
 		return {
 			wrapper: "rounded-xl p-[2px]",
 			inner:
-				"rounded-[10px] border-2 border-l-green-500 border-t-green-500 border-r-rose-700 border-b-rose-700 bg-neutral-100 dark:bg-neutral-900 hover:shadow-md transition-all duration-200",
+				"rounded-[10px] border-2 border-l-green-500 border-t-green-500 border-r-rose-700 border-b-rose-700 bg-neutral-50 dark:bg-neutral-950 hover:shadow-md transition-all duration-200",
 		};
 	}
 	if (functionDef.requiresSafe) {
@@ -87,7 +87,7 @@ function getCardBorderClass(
 	}
 	return {
 		wrapper: "rounded-xl p-[2px]",
-		inner: "rounded-[10px] border-2 border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900 hover:shadow-md transition-all duration-200",
+		inner: "rounded-[10px] border-2 border-neutral-500 dark:border-neutral-500 bg-neutral-50 dark:bg-neutral-950 hover:shadow-md transition-all duration-200",
 	};
 }
 
@@ -863,7 +863,7 @@ export function TransactionCard({
 								? requiresSafe && isSafeConnected
 									? "bg-green-600 hover:bg-green-700 text-white"
 									: "bg-blue-600 hover:bg-blue-700 text-white"
-								: "bg-neutral-100 text-neutral-500 cursor-not-allowed dark:bg-neutral-900 dark:text-neutral-400"
+								: "bg-neutral-50 text-neutral-500 cursor-not-allowed dark:bg-neutral-950 dark:text-neutral-400"
 						}`}
 					>
 						{isBatchLoading || (batchMode && batchTxStatus === "pending") ? (

@@ -63,7 +63,7 @@ function AddAdminModal({ onClose, onSave, isSaving, error, onResetError }: AddAd
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-			<div className="w-full max-w-md rounded-xl border border-neutral-500 bg-neutral-100 shadow-xl dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="w-full max-w-md rounded-xl border border-neutral-500 bg-neutral-50 shadow-xl dark:border-neutral-500 dark:bg-neutral-950">
 				{/* Header */}
 				<div className="flex items-center justify-between border-b border-neutral-500 px-5 py-4 dark:border-neutral-500">
 					<h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
@@ -93,7 +93,7 @@ function AddAdminModal({ onClose, onSave, isSaving, error, onResetError }: AddAd
 							placeholder="0x..."
 							autoComplete="off"
 							spellCheck={false}
-							className="w-full rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 font-mono text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+							className="w-full rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100"
 						/>
 					</div>
 					<div>
@@ -106,7 +106,7 @@ function AddAdminModal({ onClose, onSave, isSaving, error, onResetError }: AddAd
 							onChange={(e) => setLabel(e.target.value)}
 							placeholder="Orn. Yavuz - Signer 1"
 							maxLength={100}
-							className="w-full rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+							className="w-full rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100"
 						/>
 					</div>
 
@@ -123,7 +123,7 @@ function AddAdminModal({ onClose, onSave, isSaving, error, onResetError }: AddAd
 						<button
 							type="button"
 							onClick={onClose}
-							className="rounded-md border border-neutral-500 bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
+							className="rounded-md border border-neutral-500 bg-neutral-50 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-700"
 						>
 							İptal
 						</button>
@@ -160,7 +160,7 @@ function RemoveConfirmDialog({
 }: RemoveConfirmProps) {
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-			<div className="w-full max-w-sm rounded-xl border border-neutral-500 bg-neutral-100 shadow-xl dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="w-full max-w-sm rounded-xl border border-neutral-500 bg-neutral-50 shadow-xl dark:border-neutral-500 dark:bg-neutral-950">
 				<div className="px-5 py-5">
 					<h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
 						Admin'i Kaldır
@@ -184,7 +184,7 @@ function RemoveConfirmDialog({
 						<button
 							type="button"
 							onClick={onClose}
-							className="rounded-md border border-neutral-500 bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300"
+							className="rounded-md border border-neutral-500 bg-neutral-50 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-300"
 						>
 							İptal
 						</button>
@@ -310,7 +310,7 @@ export default function AdminWalletsPage() {
 			</div>
 
 			{/* Tablo */}
-			<div className="overflow-hidden rounded-lg border border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="overflow-hidden rounded-lg border border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 				{/* Genel hata */}
 				{error && (
 					<div className="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
@@ -320,7 +320,7 @@ export default function AdminWalletsPage() {
 
 				<table className="w-full text-sm">
 					<thead>
-						<tr className="border-b border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+						<tr className="border-b border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 							<th className="px-4 py-3 text-left text-xs font-semibold text-neutral-600 dark:text-neutral-400">
 								Adres
 							</th>
@@ -373,7 +373,7 @@ export default function AdminWalletsPage() {
 													{truncateAddress(admin.address)}
 												</span>
 												{isSelf && (
-													<span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+													<span className="rounded-full bg-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
 														Sen
 													</span>
 												)}

@@ -16,10 +16,10 @@ const SEVERITY_CONFIG: Record<
 	string,
 	{ label: string; className: string }
 > = {
-	critical: { label: "Kritik", className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200" },
-	high: { label: "High", className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200" },
-	medium: { label: "Orta", className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200" },
-	low: { label: "Bilgi", className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200" },
+	critical: { label: "Kritik", className: "bg-red-200 text-red-900 dark:bg-red-900/30 dark:text-red-200" },
+	high: { label: "High", className: "bg-orange-200 text-orange-900 dark:bg-orange-900/30 dark:text-orange-200" },
+	medium: { label: "Orta", className: "bg-yellow-200 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-200" },
+	low: { label: "Bilgi", className: "bg-blue-200 text-blue-900 dark:bg-blue-900/30 dark:text-blue-200" },
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -62,7 +62,7 @@ function AlertRow({
 	const isRead = alert.readAt !== null;
 	const severityConfig = SEVERITY_CONFIG[alert.severity] ?? {
 		label: alert.severity,
-		className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-900 dark:text-neutral-200",
+		className: "bg-neutral-50 text-neutral-800 dark:bg-neutral-950 dark:text-neutral-200",
 	};
 
 	// Yeni ve okunmamış alert için yanıp sönme efekti
@@ -194,9 +194,9 @@ function AlertRow({
 				</td>
 			</tr>
 			{expanded && meta && Object.keys(meta).length > 0 && (
-				<tr className="bg-neutral-100 dark:bg-neutral-900/50">
+				<tr className="bg-neutral-50 dark:bg-neutral-950/50">
 					<td colSpan={8} className="px-4 py-3">
-							<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-100 dark:bg-neutral-900 p-3 whitespace-pre-wrap break-all">
+							<pre className="text-xs text-neutral-600 dark:text-neutral-400 overflow-x-auto rounded bg-neutral-50 dark:bg-neutral-950 p-3 whitespace-pre-wrap break-all">
 							{JSON.stringify(meta, null, 2)}
 						</pre>
 					</td>
@@ -290,7 +290,7 @@ export default function AlertsPage() {
 					<select
 						value={filterSeverity}
 						onChange={(e) => setFilterSeverity(e.target.value)}
-						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200"
+						className="rounded-lg border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200"
 					>
 						<option value="all">Tümü</option>
 						<option value="critical">Kritik</option>
@@ -304,7 +304,7 @@ export default function AlertsPage() {
 					<select
 						value={filterType}
 						onChange={(e) => setFilterType(e.target.value)}
-						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200"
+						className="rounded-lg border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200"
 					>
 						<option value="all">Tümü</option>
 						<option value="operational">Operational</option>
@@ -319,7 +319,7 @@ export default function AlertsPage() {
 					<select
 						value={filterRange}
 						onChange={(e) => setFilterRange(e.target.value)}
-						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200"
+						className="rounded-lg border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200"
 					>
 						<option value="24h">Son 24 saat</option>
 						<option value="7d">Last 7 days</option>
@@ -331,7 +331,7 @@ export default function AlertsPage() {
 					<select
 						value={filterContractAddress}
 						onChange={(e) => setFilterContractAddress(e.target.value)}
-						className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-200 min-w-[180px]"
+						className="rounded-lg border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-200 min-w-[180px]"
 					>
 						<option value="">Tümü</option>
 						{contractList.map((c) => (
@@ -343,7 +343,7 @@ export default function AlertsPage() {
 				</div>
 				<button
 					onClick={() => refetch()}
-					className="rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm font-medium hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
+					className="rounded-lg border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm font-medium hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:hover:bg-neutral-700 transition-colors"
 				>
 					Yenile
 				</button>
@@ -351,7 +351,7 @@ export default function AlertsPage() {
 					<button
 						onClick={() => markAllAsRead()}
 						title="Mark all as read"
-						className="rounded-lg border border-green-300 bg-green-50 p-2 text-green-800 hover:bg-green-100 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200 dark:hover:bg-green-900/50 transition-colors"
+						className="rounded-lg border border-green-400 bg-green-100 p-2 text-green-900 hover:bg-green-200 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200 dark:hover:bg-green-900/50 transition-colors"
 					>
 						<svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4" />
@@ -368,7 +368,7 @@ export default function AlertsPage() {
 			</div>
 
 			{loading && items.length === 0 && (
-				<div className="rounded-xl border border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900 p-8 text-center text-neutral-500">
+				<div className="rounded-xl border border-neutral-500 dark:border-neutral-500 bg-neutral-50 dark:bg-neutral-950 p-8 text-center text-neutral-500">
 					Loading...
 				</div>
 			)}
@@ -389,11 +389,11 @@ export default function AlertsPage() {
 			)}
 
 			{!error && (
-				<div className="overflow-hidden rounded-xl border border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900">
+				<div className="overflow-hidden rounded-xl border border-neutral-500 dark:border-neutral-500 bg-neutral-50 dark:bg-neutral-950">
 					<div className="overflow-x-auto">
 						<table className="w-full">
 							<thead>
-								<tr className="border-b border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-800/50">
+								<tr className="border-b border-neutral-500 dark:border-neutral-500 bg-neutral-50 dark:bg-neutral-950/50">
 									<th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
 										Tarih/Saat
 									</th>
@@ -447,7 +447,7 @@ export default function AlertsPage() {
 							<button
 								onClick={() => loadMore()}
 								disabled={loadingMore}
-								className="rounded-lg border border-neutral-500 bg-neutral-100 px-4 py-2 text-sm font-medium hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
+								className="rounded-lg border border-neutral-500 bg-neutral-50 px-4 py-2 text-sm font-medium hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-950 dark:hover:bg-neutral-700 transition-colors"
 							>
 								{loadingMore ? "Loading…" : "Load More"}
 							</button>

@@ -58,7 +58,7 @@ function EventCard({
 			style={indentStyle}
 		>
 			<div className="mb-2 flex items-center gap-3">
-				<span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+				<span className="rounded-full bg-blue-200 px-3 py-1 text-sm font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
 					{formatEventType(event.type)}
 				</span>
 				<span className="text-sm text-neutral-500 dark:text-neutral-400">
@@ -120,7 +120,7 @@ function EventCard({
 			)}
 
 			{Object.keys(event.args).length > 0 && (
-				<div className="mt-3 rounded-lg bg-neutral-100 p-3 text-xs text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
+				<div className="mt-3 rounded-lg bg-neutral-50 p-3 text-xs text-neutral-700 dark:bg-neutral-950 dark:text-neutral-300">
 					<strong>Args:</strong> {formatArgs(event.args)}
 				</div>
 			)}
@@ -130,7 +130,7 @@ function EventCard({
 
 function EventGroup({ group }: { group: GroupedEvent }) {
 	return (
-		<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-6 transition-shadow hover:shadow-lg dark:border-neutral-500 dark:bg-neutral-900">
+		<div className="rounded-xl border border-neutral-500 bg-neutral-50 p-6 transition-shadow hover:shadow-lg dark:border-neutral-500 dark:bg-neutral-950">
 			<div className="flex flex-col gap-4">
 				<EventCard event={group.primary} isPrimary={true} />
 				{group.related.length > 0 && (

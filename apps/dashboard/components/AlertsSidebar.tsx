@@ -17,22 +17,22 @@ const SEVERITY_CONFIG: Record<
 > = {
 	critical: {
 		label: "Kritik",
-		className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200",
+		className: "bg-red-200 text-red-900 ring-1 ring-red-300/80 dark:ring-0 dark:bg-red-900/35 dark:text-red-200",
 		borderColor: "border-red-500",
 	},
 	high: {
 		label: "High",
-		className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200",
+		className: "bg-orange-200 text-orange-900 ring-1 ring-orange-300/80 dark:ring-0 dark:bg-orange-900/35 dark:text-orange-200",
 		borderColor: "border-orange-500",
 	},
 	medium: {
 		label: "Orta",
-		className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200",
+		className: "bg-yellow-200 text-yellow-900 ring-1 ring-yellow-400/70 dark:ring-0 dark:bg-yellow-900/35 dark:text-yellow-200",
 		borderColor: "border-yellow-500",
 	},
 	low: {
 		label: "Bilgi",
-		className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200",
+		className: "bg-blue-200 text-blue-900 ring-1 ring-blue-300/80 dark:ring-0 dark:bg-blue-900/35 dark:text-blue-200",
 		borderColor: "border-blue-500",
 	},
 };
@@ -134,12 +134,12 @@ function AlertsSidebarContent() {
 	
 	return (
 		<aside
-			className={`fixed right-0 top-[var(--nav-height)] bottom-0 w-80 border-l bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900 transition-all duration-300 z-30 ${
+			className={`fixed right-0 top-[var(--nav-height)] bottom-0 w-80 border-l border-black/15 bg-neutral-50 transition-all duration-300 dark:border-white/15 dark:bg-neutral-950 z-30 ${
 				isFlashing ? "animate-pulse" : ""
 			}`}
 			style={{
-				borderLeftWidth: isFlashing ? "4px" : "1px",
-				borderLeftColor: borderColor || (isFlashing ? undefined : "rgb(229 231 235)"),
+				borderLeftWidth: isFlashing ? "4px" : undefined,
+				borderLeftColor: borderColor || undefined,
 				boxShadow: isFlashing && borderColor 
 					? `0 0 30px ${borderColor}60, inset 0 0 20px ${borderColor}20` 
 					: undefined,
@@ -147,7 +147,7 @@ function AlertsSidebarContent() {
 		>
 			<div className="h-full overflow-y-auto">
 				{/* Header with badge */}
-				<div className="sticky top-0 z-10 border-b border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900 px-4 py-3 backdrop-blur-sm bg-opacity-95 dark:bg-opacity-95">
+				<div className="sticky top-0 z-10 border-b border-neutral-500 bg-neutral-50 px-4 py-3 backdrop-blur-sm bg-opacity-95 dark:border-neutral-500 dark:bg-neutral-950 dark:bg-opacity-95">
 					<div className="flex items-center justify-between mb-2">
 					<div className="flex items-center gap-2">
 						<h2 className="text-lg font-semibold text-neutral-900 dark:text-neutral-100">
@@ -156,8 +156,8 @@ function AlertsSidebarContent() {
 						{unreadCount > 0 && (
 							<span className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
 								isFlashing && flashSeverity
-									? SEVERITY_CONFIG[flashSeverity]?.className || "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
-									: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+									? SEVERITY_CONFIG[flashSeverity]?.className || "bg-blue-200 text-blue-900 ring-1 ring-blue-300/80 dark:ring-0 dark:bg-blue-900/35 dark:text-blue-200"
+									: "bg-blue-200 text-blue-900 ring-1 ring-blue-300/80 dark:ring-0 dark:bg-blue-900/35 dark:text-blue-200"
 							}`}>
 								{unreadCount} unread
 							</span>
@@ -178,7 +178,7 @@ function AlertsSidebarContent() {
 				{/* Alerts list */}
 				<div className="p-4">
 					{recentAlerts.length === 0 ? (
-						<div className="rounded-lg border border-neutral-500 bg-neutral-100 p-6 text-center dark:border-neutral-500 dark:bg-neutral-800/50">
+						<div className="rounded-lg border border-neutral-500 bg-neutral-50 p-6 text-center dark:border-neutral-500 dark:bg-neutral-950/60">
 							<p className="text-sm text-neutral-500 dark:text-neutral-400">
 								No unread alerts
 							</p>
@@ -188,7 +188,7 @@ function AlertsSidebarContent() {
 							{recentAlerts.map((alert) => {
 								const severityConfig = SEVERITY_CONFIG[alert.severity] ?? {
 									label: alert.severity,
-									className: "bg-neutral-100 text-neutral-800 dark:bg-neutral-900 dark:text-neutral-200",
+									className: "bg-neutral-200 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-200",
 									borderColor: "border-neutral-500",
 								};
 								const contractInfo = getContractInfo(alert);
@@ -198,7 +198,7 @@ function AlertsSidebarContent() {
 								return (
 									<li
 										key={alert.id}
-										className="group rounded-lg border-2 border-neutral-500 bg-neutral-100 p-3 shadow-sm transition-all hover:border-neutral-300 hover:shadow-md dark:border-neutral-500 dark:bg-neutral-800/80 dark:hover:border-neutral-600"
+										className="group rounded-lg border-2 border-neutral-500 bg-neutral-50 p-3 shadow-sm transition-all hover:border-neutral-400 hover:shadow-md dark:border-neutral-500 dark:bg-neutral-950/80 dark:hover:border-neutral-600"
 									>
 										<div className="mb-2 flex items-center justify-between gap-2">
 											<span

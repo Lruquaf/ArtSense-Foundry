@@ -32,7 +32,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
 										href={tab.href}
 										className={`flex items-center rounded-md px-3 py-2 text-sm font-medium transition-colors ${
 											isActive
-												? "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+												? "bg-blue-200 text-blue-900 dark:bg-blue-950/40 dark:text-blue-300"
 												: "text-neutral-700 hover:bg-neutral-200 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
 										}`}
 									>

@@ -58,7 +58,7 @@ function AddressModal({ initial, onClose, onSave, isSaving, error }: AddressModa
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-			<div className="w-full max-w-md rounded-xl border border-neutral-500 bg-neutral-100 shadow-xl dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="w-full max-w-md rounded-xl border border-neutral-500 bg-neutral-50 shadow-xl dark:border-neutral-500 dark:bg-neutral-950">
 				<div className="flex items-center justify-between border-b border-neutral-500 px-5 py-4 dark:border-neutral-500">
 					<h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
 						{isEdit ? "Adresi Düzenle" : "Adres Ekle"}
@@ -84,7 +84,7 @@ function AddressModal({ initial, onClose, onSave, isSaving, error }: AddressModa
 							onChange={(e) => setAddress(e.target.value)}
 							disabled={isEdit}
 							placeholder="0x..."
-							className="w-full rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 font-mono text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-500 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:disabled:bg-neutral-800/60"
+							className="w-full rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 font-mono text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-500 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:disabled:bg-neutral-800/60"
 						/>
 					</div>
 					<div>
@@ -97,7 +97,7 @@ function AddressModal({ initial, onClose, onSave, isSaving, error }: AddressModa
 							onChange={(e) => setName(e.target.value)}
 							placeholder="Örn. Yavuz (Signer 1)"
 							maxLength={100}
-							className="w-full rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+							className="w-full rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100"
 						/>
 					</div>
 					<div>
@@ -107,7 +107,7 @@ function AddressModal({ initial, onClose, onSave, isSaving, error }: AddressModa
 						<select
 							value={category}
 							onChange={(e) => setCategory(e.target.value)}
-							className="w-full rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+							className="w-full rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100"
 						>
 							<option value="">— Seçiniz —</option>
 							{CATEGORY_OPTIONS.map((c) => (
@@ -126,7 +126,7 @@ function AddressModal({ initial, onClose, onSave, isSaving, error }: AddressModa
 							onChange={(e) => setNote(e.target.value)}
 							rows={2}
 							placeholder="Opsiyonel açıklama..."
-							className="w-full resize-none rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100"
+							className="w-full resize-none rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100"
 						/>
 					</div>
 
@@ -140,7 +140,7 @@ function AddressModal({ initial, onClose, onSave, isSaving, error }: AddressModa
 						<button
 							type="button"
 							onClick={onClose}
-							className="rounded-md border border-neutral-500 bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700"
+							className="rounded-md border border-neutral-500 bg-neutral-50 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-700"
 						>
 							İptal
 						</button>
@@ -171,7 +171,7 @@ interface DeleteConfirmProps {
 function DeleteConfirmDialog({ entry, onClose, onConfirm, isDeleting }: DeleteConfirmProps) {
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-			<div className="w-full max-w-sm rounded-xl border border-neutral-500 bg-neutral-100 shadow-xl dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="w-full max-w-sm rounded-xl border border-neutral-500 bg-neutral-50 shadow-xl dark:border-neutral-500 dark:bg-neutral-950">
 				<div className="px-5 py-5">
 					<h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
 						Kaydı Sil
@@ -184,7 +184,7 @@ function DeleteConfirmDialog({ entry, onClose, onConfirm, isDeleting }: DeleteCo
 						<button
 							type="button"
 							onClick={onClose}
-							className="rounded-md border border-neutral-500 bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300"
+							className="rounded-md border border-neutral-500 bg-neutral-50 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-200 dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-300"
 						>
 							İptal
 						</button>
@@ -207,15 +207,15 @@ function DeleteConfirmDialog({ entry, onClose, onConfirm, isDeleting }: DeleteCo
 // CategoryBadge
 // ——————————————————————————————————————————
 const categoryColors: Record<string, string> = {
-	signer: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
-	wallet: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
-	contract: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300",
-	team: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+	signer: "bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-300",
+	wallet: "bg-emerald-200 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-300",
+	contract: "bg-purple-200 text-purple-900 dark:bg-purple-900/40 dark:text-purple-300",
+	team: "bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300",
 };
 
 function CategoryBadge({ category }: { category: string | null }) {
 	if (!category) return <span className="text-neutral-400 dark:text-neutral-500">—</span>;
-	const color = categoryColors[category] ?? "bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400";
+	const color = categoryColors[category] ?? "bg-neutral-50 text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400";
 	return (
 		<span className={`rounded px-1.5 py-0.5 text-xs font-medium ${color}`}>{category}</span>
 	);
@@ -352,7 +352,7 @@ export default function AddressBookPage() {
 					<button
 						type="button"
 						onClick={handleImportSigners}
-						className="rounded bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-200 dark:hover:bg-amber-900"
+						className="rounded bg-amber-200 px-3 py-1 text-xs font-medium text-amber-800 hover:bg-amber-200 dark:bg-amber-900/50 dark:text-amber-200 dark:hover:bg-amber-900"
 					>
 						Signer'ları İçe Aktar
 					</button>
@@ -366,13 +366,13 @@ export default function AddressBookPage() {
 					value={search}
 					onChange={(e) => setSearch(e.target.value)}
 					placeholder="İsim veya adres ara…"
-					className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+					className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 placeholder-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 				/>
 				{allCategories.length > 0 && (
 					<select
 						value={categoryFilter}
 						onChange={(e) => setCategoryFilter(e.target.value)}
-						className="rounded-md border border-neutral-500 bg-neutral-100 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100"
+						className="rounded-md border border-neutral-500 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-blue-500 focus:outline-none dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100"
 					>
 						<option value="">Tüm kategoriler</option>
 						{allCategories.map((c) => (
@@ -383,7 +383,7 @@ export default function AddressBookPage() {
 			</div>
 
 			{/* Table */}
-			<div className="overflow-hidden rounded-lg border border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+			<div className="overflow-hidden rounded-lg border border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 				{error && (
 					<div className="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
 						{error.message}
@@ -391,7 +391,7 @@ export default function AddressBookPage() {
 				)}
 				<table className="w-full text-sm">
 					<thead>
-						<tr className="border-b border-neutral-500 bg-neutral-100 dark:border-neutral-500 dark:bg-neutral-900">
+						<tr className="border-b border-neutral-500 bg-neutral-50 dark:border-neutral-500 dark:bg-neutral-950">
 							<th className="px-4 py-3 text-left text-xs font-semibold text-neutral-600 dark:text-neutral-400">
 								İsim
 							</th>

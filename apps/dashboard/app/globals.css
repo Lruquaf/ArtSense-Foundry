@@ -13,6 +13,13 @@ body {
 	@apply bg-neutral-100 text-neutral-900 dark:bg-neutral-900 dark:text-neutral-50;
 }
 
+/* Raised surfaces (cards, nav chrome, panels) — subtle contrast vs body */
+@layer utilities {
+	.bg-surface-raised {
+		@apply bg-neutral-50 dark:bg-neutral-950;
+	}
+}
+
 :root {
 	--nav-height: 73px;
 }

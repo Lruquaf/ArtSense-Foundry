@@ -277,7 +277,7 @@ export function SafeProposalCard({
 	};
 
 	return (
-		<div className="rounded-lg border border-neutral-500 bg-neutral-100 p-3 dark:border-neutral-500 dark:bg-neutral-900 h-full flex flex-col">
+		<div className="rounded-lg border border-neutral-500 bg-neutral-50 p-3 dark:border-neutral-500 dark:bg-neutral-950 h-full flex flex-col">
 			<div className="mb-2 flex items-start justify-between gap-2">
 				<div className="flex-1 min-w-0">
 					<h3 className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
@@ -305,7 +305,7 @@ export function SafeProposalCard({
 							Nonce {proposal.nonce}
 						</span>
 						{proposal.isNextInLine && (
-							<span className="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/40 dark:text-green-300">
+							<span className="rounded bg-green-200 px-1.5 py-0.5 text-xs font-medium text-green-900 dark:bg-green-900/40 dark:text-green-300">
 								Next in line
 							</span>
 						)}
@@ -319,10 +319,10 @@ export function SafeProposalCard({
 				<span
 					className={`rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap flex-shrink-0 ${
 						isExecuted
-							? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200"
+							? "bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200"
 							: proposal.canExecute
-								? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200"
-								: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+								? "bg-green-200 text-green-900 dark:bg-green-900/40 dark:text-green-200"
+								: "bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
 					}`}
 				>
 					{isExecuted
@@ -392,8 +392,8 @@ export function SafeProposalCard({
 								key={signer}
 								className={`rounded px-1.5 py-0.5 text-xs ${
 									signed
-										? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200"
-										: "bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400"
+										? "bg-green-200 text-green-900 dark:bg-green-900/40 dark:text-green-200"
+										: "bg-neutral-50 text-neutral-600 dark:bg-neutral-950 dark:text-neutral-400"
 								}`}
 								title={`${signer}${signed && signature.signedAt ? ` · Signed ${formatTimeAgo(signature.signedAt)}` : ""}`}
 							>
@@ -417,7 +417,7 @@ export function SafeProposalCard({
 					<button
 						onClick={handleDeleteClick}
 						disabled={isDeleting}
-						className="rounded border border-red-300 bg-neutral-100 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors dark:border-red-700 dark:bg-transparent dark:text-red-300 dark:hover:bg-red-950/40"
+						className="rounded border border-red-300 bg-neutral-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors dark:border-red-700 dark:bg-transparent dark:text-red-300 dark:hover:bg-red-950/40"
 						title="Remove this proposal from the queue (only proposer)"
 					>
 						{isDeleting ? (
@@ -453,7 +453,7 @@ export function SafeProposalCard({
 					<button
 						onClick={handleRejectClick}
 						disabled={isRejecting}
-						className="rounded border border-amber-400 bg-neutral-100 px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors dark:border-amber-600 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-950/40"
+						className="rounded border border-amber-400 bg-neutral-50 px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors dark:border-amber-600 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-950/40"
 						title="Propose a cancellation for this proposal (same nonce); when executed it cancels this tx"
 					>
 						{isRejecting ? (

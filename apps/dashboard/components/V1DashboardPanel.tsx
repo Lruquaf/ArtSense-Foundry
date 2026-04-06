@@ -10,9 +10,9 @@ import { useState } from "react";
 
 function ProgressBar({ percent, color = "blue" }: { percent: number; color?: "blue" | "emerald" | "amber" }) {
 	const track = {
-		blue: "bg-blue-100 dark:bg-blue-950/40",
-		emerald: "bg-emerald-100 dark:bg-emerald-950/40",
-		amber: "bg-amber-100 dark:bg-amber-950/40",
+		blue: "bg-blue-200 dark:bg-blue-950/40",
+		emerald: "bg-emerald-200 dark:bg-emerald-950/40",
+		amber: "bg-amber-200 dark:bg-amber-950/40",
 	}[color];
 	const fill = {
 		blue: "bg-blue-500",
@@ -80,7 +80,7 @@ export function V1DashboardPanel() {
 				<div>
 					<div className="flex items-center gap-2 text-xs font-medium text-neutral-400 dark:text-neutral-500">
 						<span>ArtSenseV1 • Status Dashboard • {activeNetwork.label}</span>
-						<span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+						<span className="rounded-full bg-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300">
 							V1
 						</span>
 					</div>
@@ -106,7 +106,7 @@ export function V1DashboardPanel() {
 				<button
 					onClick={handleRefresh}
 					disabled={isRefreshing || isLoading}
-					className="mt-1 flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-500 bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-700 transition-colors"
+					className="mt-1 flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-500 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-700 transition-colors"
 				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
@@ -228,7 +228,7 @@ export function V1DashboardPanel() {
 												href={`${etherscanBase}/token/${status.contractAddress}?a=${id}`}
 												target="_blank"
 												rel="noreferrer"
-												className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-700 transition-colors"
+												className="inline-block rounded bg-neutral-50 px-1.5 py-0.5 text-[10px] hover:bg-neutral-200 dark:bg-neutral-950 dark:hover:bg-neutral-700 transition-colors"
 											>
 												#{id}
 											</a>
@@ -286,7 +286,7 @@ export function V1DashboardPanel() {
 					/>
 
 				{/* URIs */}
-				<div className="rounded-xl border border-neutral-500 bg-neutral-100 p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-500 dark:bg-neutral-900 dark:ring-0 md:col-span-2">
+				<div className="rounded-xl border border-neutral-500 bg-neutral-50 p-4 shadow-sm ring-1 ring-black/[0.03] dark:border-neutral-500 dark:bg-neutral-950 dark:ring-0 md:col-span-2">
 			<p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">
 					Metadata URIs
 				</p>

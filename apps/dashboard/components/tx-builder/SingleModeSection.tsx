@@ -39,7 +39,7 @@ export function SingleModeSection({
 									(connected wallet)
 								</span>
 							</label>
-							<div className="px-3 py-2 rounded border border-neutral-500 dark:border-neutral-500 bg-neutral-100 dark:bg-neutral-900 text-xs font-mono text-neutral-600 dark:text-neutral-400">
+							<div className="px-3 py-2 rounded border border-neutral-500 dark:border-neutral-500 bg-neutral-50 dark:bg-neutral-950 text-xs font-mono text-neutral-600 dark:text-neutral-400">
 								{account?.address
 									? `${account.address.slice(0, 10)}...${account.address.slice(-8)}`
 									: "Connect wallet"}

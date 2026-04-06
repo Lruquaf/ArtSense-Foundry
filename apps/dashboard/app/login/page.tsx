@@ -152,7 +152,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-8">
         {/* Logo / Başlık */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-neutral-100 border border-neutral-500 dark:bg-white/5 dark:border-white/10 mb-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-neutral-50 border border-neutral-500 dark:bg-white/5 dark:border-white/10 mb-4">
             <span className="text-3xl">🎨</span>
           </div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white tracking-tight">
@@ -174,7 +174,7 @@ export default function LoginPage() {
         )}
 
         {/* Kart */}
-        <div className="bg-neutral-100 border border-neutral-500 shadow-sm rounded-2xl p-6 space-y-5 dark:bg-white/5 dark:border-white/10 dark:shadow-none">
+        <div className="bg-neutral-50 border border-neutral-500 shadow-sm rounded-2xl p-6 space-y-5 dark:bg-white/5 dark:border-white/10 dark:shadow-none">
           {/* Cüzdan Bağlantısı */}
           <div className="space-y-1">
             <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider dark:text-gray-400">
