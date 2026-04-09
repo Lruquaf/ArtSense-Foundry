@@ -140,20 +140,9 @@ start_prod() {
     
     check_requirements
     
-    # Pre-build check çalıştır
-    if [ -f "../scripts/pre-build-check.sh" ]; then
-        if command -v npm &> /dev/null && command -v npx &> /dev/null; then
-            echo -e "${BLUE}🔍 Pre-build check çalıştırıyorum...${NC}"
-            cd ..
-            bash scripts/pre-build-check.sh
-            cd "$SCRIPT_DIR"
-            echo ""
-        else
-            echo -e "${YELLOW}⚠️  npm/npx bulunamadı; pre-build check atlandı.${NC}"
-            echo -e "${YELLOW}   Doğrudan Docker build akışına devam ediliyor.${NC}"
-            echo ""
-        fi
-    fi
+    # Prod'da host üzerinde pre-build check yok: doğrulama Docker build aşamasında
+    # yapılır; sunucuda npm/node_modules veya Prisma engine izinleri gerekmez.
+    # Yerel/CI için: bash scripts/pre-build-check.sh
     
     echo -e "${BLUE}📦 Servisleri build ediyorum (cache olmadan)...${NC}"
     $COMPOSE_CMD -f "$COMPOSE_FILE" build --no-cache
