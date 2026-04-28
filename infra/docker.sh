@@ -31,6 +31,7 @@ show_help() {
     echo "  stop      - Tüm servisleri durdur"
     echo "  clean     - Tüm servisleri durdur ve temizle (volume'lar hariç)"
     echo "  clean-all - Tüm servisleri durdur, temizle VE volume'ları sil (VERİTABANI SİLİNİR!)"
+    echo "  db-migrate   - Prod veritabanına Prisma migration (boş DB / clean-all sonrası zorunlu)"
     echo "  logs      - Logları göster (tüm servisler)"
     echo "  restart   - Servisleri yeniden başlat"
     echo "  rebuild   - Servisleri rebuild et (yeni paketler için)"
@@ -40,7 +41,8 @@ show_help() {
     echo ""
     echo "Örnekler:"
     echo "  ./docker.sh dev          # Dev ortamını başlat"
-    echo "  ./docker.sh prod        # Production build ve start"
+    echo "  ./docker.sh prod        # Production build ve start (Prisma migrate dahil)"
+    echo "  ./docker.sh db-migrate  # Sadece migrate (stack çalışırken; tablo yoksa 500 gider)"
     echo "  ./docker.sh logs worker  # Sadece worker logları"
     echo "  ./docker.sh build dashboard  # Sadece dashboard image'ını build et"
     echo "  ./docker.sh start worker     # Durmuş worker'ı başlat"
@@ -133,6 +135,23 @@ start_dev() {
     echo -e "${YELLOW}💡 Logları görmek için: ./docker.sh logs${NC}"
 }
 
+# Prisma: container içi schema yolu (worker WORKDIR=/repo)
+PRISMA_SCHEMA="packages/db/prisma/schema.prisma"
+
+# Production: boş / yeni veritabanına migration uygular; clean-all sonrası zorunlu
+run_prod_migrations() {
+    check_requirements
+    echo -e "${BLUE}🗄️  Prisma migrasyonları uygulanıyor (prisma migrate deploy)...${NC}"
+    if ! $COMPOSE_CMD -f "$COMPOSE_FILE" run -T --rm worker \
+        npx prisma migrate deploy --schema="$PRISMA_SCHEMA"; then
+        echo -e "${RED}❌ Migrasyon başarısız. Önce: ./docker.sh prod veya en azından postgres+worker imajı hazır olmalı.${NC}"
+        exit 1
+    fi
+    echo -e "${GREEN}✅ Migrasyonlar uygulandı.${NC}"
+    echo -e "${BLUE}🔄 Worker yeniden başlatılıyor (tablolar oluştu; bootstrap tekrar denenir)...${NC}"
+    $COMPOSE_CMD -f "$COMPOSE_FILE" restart worker
+}
+
 # Production ortamını build et ve başlat
 start_prod() {
     echo -e "${GREEN}🏗️  Production ortamını build ediyorum...${NC}"
@@ -149,7 +168,10 @@ start_prod() {
     
     echo -e "${BLUE}🚀 Servisleri başlatıyorum...${NC}"
     $COMPOSE_CMD -f "$COMPOSE_FILE" up -d
-    
+
+    # clean-all / yeni volume: Postgres boş; Prisma tabloları yok. migrate olmadan auth 500 verir.
+    run_prod_migrations
+
     echo ""
     echo -e "${GREEN}✅ Production ortamı başlatıldı!${NC}"
     echo ""
@@ -393,6 +415,14 @@ case "${1:-}" in
         ;;
     clean-all)
         clean_all
+        ;;
+    db-migrate)
+        check_requirements
+        if ! $COMPOSE_CMD -f "$COMPOSE_FILE" ps 2>/dev/null | grep -q "Up"; then
+            echo -e "${RED}❌ Production stack çalışmıyor. Önce: ./docker.sh prod${NC}"
+            exit 1
+        fi
+        run_prod_migrations
         ;;
     logs)
         show_logs "$@"
