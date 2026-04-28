@@ -4,9 +4,13 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPublicClient, http } from "viem";
-import { sepolia } from "viem/chains";
-import { getArtSenseFactoryAddress, getArtSenseV1Address, type HexAddress } from "@fragmented-art/contracts";
-import { getV1Network } from "@/lib/config/v1-network";
+import { mainnet, sepolia } from "viem/chains";
+import {
+	getArtSenseFactoryAddress,
+	getArtSenseV1Address,
+	type HexAddress,
+} from "@fragmented-art/contracts";
+import { getDeploymentNetwork, getV1Network } from "@/lib/config/v1-network";
 import { getRpcUrl } from "@/lib/config/network";
 
 export interface ArtSenseContractItem {
@@ -43,17 +47,25 @@ const FACTORY_ABI = [
 function getFactoryAddress(): HexAddress | null {
 	const envAddr = process.env.NEXT_PUBLIC_ART_SENSE_FACTORY_ADDRESS as HexAddress | undefined;
 	if (envAddr) return envAddr;
-	return getArtSenseFactoryAddress("sepolia");
+	return getArtSenseFactoryAddress(getDeploymentNetwork());
 }
 
+/**
+ * Factory'den getAllArtSense (V3 listesi). Mainnet/Sepolia, SAFE_CONFIG ile hizalı.
+ * Adres yoksa veya RPC/okuma hata verirse boş dizi — hata fırlatma (V1 navbar inject edilebilsin).
+ */
 async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
+	const net = getDeploymentNetwork();
+	const chainId = net === "mainnet" ? 1 : 11155111;
+	const chain = net === "mainnet" ? mainnet : sepolia;
+
 	const factoryAddress = getFactoryAddress();
 	if (!factoryAddress) {
-		throw new Error("ArtSenseFactory address not configured");
+		return [];
 	}
 	const client = createPublicClient({
-		chain: sepolia,
-		transport: http(getRpcUrl(11155111)),
+		chain,
+		transport: http(getRpcUrl(chainId)),
 	});
 	const raw = await client.readContract({
 		address: factoryAddress,
@@ -67,7 +79,6 @@ async function fetchArtSenseList(): Promise<ArtSenseContractItem[]> {
 		symbol: row.symbol,
 		deployedAt: Number(row.deployedAt),
 	}));
-	// Newest contract first (temporal order in dropdown: latest deploy on top)
 	list.sort((a, b) => b.deployedAt - a.deployedAt);
 	return list;
 }
@@ -142,7 +153,21 @@ export function useArtSenseContractList() {
 		queryKey: ["artsense-contract-list"],
 		queryFn: async (): Promise<ArtSenseContractItem[]> => {
 			const fromApi = await fetchKnownContractsFromApi();
-			const base = (fromApi != null && fromApi.length > 0) ? fromApi : await fetchArtSenseList();
+			let base: ArtSenseContractItem[] = [];
+			if (fromApi != null && fromApi.length > 0) {
+				base = fromApi;
+			} else {
+				try {
+					base = await fetchArtSenseList();
+				} catch (e) {
+					// known-contracts boş + factory RPC/revert: V1 yine de gösterilsin
+					console.warn(
+						"[useArtSenseContractList] Factory getAllArtSense fallback failed:",
+						e,
+					);
+					base = [];
+				}
+			}
 			return appendV1Entry(base);
 		},
 		staleTime: 60_000,
