@@ -80,6 +80,8 @@ services:
             # Bootstrap: seed tamamlandıktan sonra kaldırılabilir
             - INITIAL_ADMIN_ADDRESS=${INITIAL_ADMIN_ADDRESS:-}
             - INITIAL_ADMIN_LABEL=${INITIAL_ADMIN_LABEL:-}
+            # Slack alert'lerinde Dashboard linki (varsayılan: localhost:5173)
+            - DASHBOARD_URL=${DASHBOARD_URL:-}
         env_file:
             - ../apps/worker/.env
         depends_on:
